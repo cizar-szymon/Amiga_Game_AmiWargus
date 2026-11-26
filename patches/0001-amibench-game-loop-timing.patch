@@ -39,6 +39,32 @@ index bec3eadd2..6e62e5353 100644
  		AiSendExplorers();
  	}
  }
+diff --git a/src/game/game.cpp b/src/game/game.cpp
+index ff4c86a47..844635f8a 100644
+--- a/src/game/game.cpp
++++ b/src/game/game.cpp
+@@ -118,6 +118,11 @@ void SaveGameSettings(CFile &file)
+ /// forward declaration
+ void CreateGame(const fs::path &filename, CMap *map);
+ 
++#ifdef AMIWARGUS
++/// AmiWargus: the empty container that is the top widget while a game runs without a menu
++const gcn::Widget *AmiwGameTop = nullptr;
++#endif
++
+ void StartMap(const std::string &filename, bool clean)
+ {
+ 	gcn::Widget *oldTop = Gui->getTop();
+@@ -125,6 +130,9 @@ void StartMap(const std::string &filename, bool clean)
+ 	container->setDimension(gcn::Rectangle(0, 0, Video.Width, Video.Height));
+ 	container->setOpaque(false);
+ 	Gui->setTop(container.get());
++#ifdef AMIWARGUS
++	AmiwGameTop = container.get(); // a menu is open when the top widget is another one
++#endif
+ 
+ 	NetConnectRunning = 0;
+ 	InterfaceState = IfaceState::Normal;
 diff --git a/src/include/amibench.h b/src/include/amibench.h
 new file mode 100644
 index 000000000..33d658db2
@@ -207,7 +233,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..e953fb209 100644
+index 1bcd3803b..28c47d9c7 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -219,8 +245,24 @@ index 1bcd3803b..e953fb209 100644
  
  #ifdef HAVE_COZ_PROFILER
  # include <coz.h>
-@@ -186,8 +188,13 @@ void UpdateDisplay()
+@@ -182,12 +184,29 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
+ **  This functions updates everything on screen. The map, the gui, the
+ **  cursors.
+ */
++#ifdef AMIWARGUS
++// AmiWargus (port/amiga, src/video/sdl.cpp): input counter and the invalidation of one area
++extern unsigned AmiwInputSerial;
++extern void AmiwInvalidateOnly(int x, int y, int w, int h);
++#include "widgets.h"
++extern std::unique_ptr<gcn::Gui> Gui;
++extern const gcn::Widget *AmiwGameTop;
++#endif
++
+ void UpdateDisplay()
  {
++#ifdef AMIWARGUS
++	bool amiwPanelDrawn = true;
++#endif
  	if (GameRunning || Editor.Running == EditorEditing) {
  		// to prevent empty spaces in the UI
 -		Video.FillRectangleClip(ColorBlack, 0, 0, Video.Width, Video.Height);
@@ -235,15 +277,28 @@ index 1bcd3803b..e953fb209 100644
  		// TODO: for e.g. environmental effects, we want to push to the renderer here with appropriate shaders set,
  		// then do the rest.
  		DrawMessages();
-@@ -200,6 +207,7 @@ void UpdateDisplay()
+@@ -200,7 +219,20 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
 +		amibench::Scope benchUi(amibench::DrawUi);
++#ifdef AMIWARGUS
++		// AmiWargus: the panel, the minimap and the bars are drawn every 4th frame, at once after any
++		// input and always while a menu is open. TheScreen is not cleared between frames, so on the
++		// other frames their pixels are still there and only the map area is sent to the card.
++		static unsigned amiwFrame, amiwSerial;
++		const bool amiwPanelDue = (++amiwFrame & 3) == 0 || amiwSerial != AmiwInputSerial
++		                          || !GameRunning || (Gui && Gui->getTop() != AmiwGameTop);
++		amiwSerial = AmiwInputSerial;
++		amiwPanelDrawn = amiwPanelDue || BigMapMode;
++		if (!BigMapMode && amiwPanelDue) {
++#else
  		if (!BigMapMode) {
++#endif
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
-@@ -223,6 +231,7 @@ void UpdateDisplay()
+ 			}
+@@ -223,6 +255,7 @@ void UpdateDisplay()
  		DrawTimer();
  	}
  
@@ -251,7 +306,21 @@ index 1bcd3803b..e953fb209 100644
  	DrawPieMenu(); // draw pie menu only if needed
  
  	DrawGuichanWidgets();
-@@ -263,10 +272,10 @@ static void GameLogicLoop()
+@@ -234,6 +267,13 @@ void UpdateDisplay()
+ 	//
+ 	// Update changes to display.
+ 	//
++#ifdef AMIWARGUS
++	if (GameRunning && !amiwPanelDrawn) {
++		AmiwInvalidateOnly(UI.MapArea.X, UI.MapArea.Y,
++		                   UI.MapArea.EndX - UI.MapArea.X + 1, UI.MapArea.EndY - UI.MapArea.Y + 1);
++		return;
++	}
++#endif
+ 	Invalidate();
+ }
+ 
+@@ -263,10 +303,10 @@ static void GameLogicLoop()
  		++GameCycle;
  		MultiPlayerReplayEachCycle();
  		NetworkCommands(); // Get network commands
@@ -266,7 +335,7 @@ index 1bcd3803b..e953fb209 100644
  		UpdateTimer();      // update game timer
  
  
-@@ -284,6 +293,7 @@ static void GameLogicLoop()
+@@ -284,6 +324,7 @@ static void GameLogicLoop()
  			case 0: // At cycle 0, start all ai players...
  				if (GameCycle == 0) {
  					for (int player = 0; player < NumPlayers; ++player) {
@@ -274,7 +343,7 @@ index 1bcd3803b..e953fb209 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -298,16 +308,17 @@ static void GameLogicLoop()
+@@ -298,16 +339,17 @@ static void GameLogicLoop()
  			case 4:
  				break;
  			case 5: // forest grow
@@ -294,7 +363,7 @@ index 1bcd3803b..e953fb209 100644
  					PlayersEachSecond(player);
  				}
  			}
-@@ -320,12 +331,32 @@ static void GameLogicLoop()
+@@ -320,12 +362,32 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -329,7 +398,7 @@ index 1bcd3803b..e953fb209 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -346,6 +377,7 @@ static void DisplayLoop()
+@@ -346,6 +408,7 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -337,7 +406,7 @@ index 1bcd3803b..e953fb209 100644
  		UI.Minimap.Update();
  		UI.Minimap.UpdateCache = false;
  	}
-@@ -362,10 +394,11 @@ static void DisplayLoop()
+@@ -362,10 +425,11 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  

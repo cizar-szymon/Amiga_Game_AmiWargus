@@ -403,6 +403,47 @@ na piksel, a silnik rysuje i wysyła cały ekran w każdej klatce. Dwie drogi (d
 
 Niezależnie od wyboru: czyszczenie całego ekranu przed klatką (18,8 ms) jest do usunięcia, bo mapa i panel zakrywają ekran.
 
+**Decyzja (użytkownik przez koordynatora, 26.11.2026):** cel to grywalność na Warpie; obraz drogą 2 – 32 bity,
+rysowanie i wysyłanie tylko zmian, co najmniej 15–20 kl./s w zwykłej potyczce. Kolejność prac: sterowanie → szybkość
+obrazu → dźwięk → przebieg gry (menu, potyczka, kampania, zapis) → ikona i Tool Types. Lokalny commit po każdym
+sprawdzonym kroku (własne repozytorium projektu, bez danych gry i zrzutów ekranu), bez wysyłania.
+
+### Kroki drogi obrazu (Amiga 1, A1200 + Warp 1260; `sh tools/frame_amiga.sh`)
+
+Scena „menu” = początek gry z oknem „Tips”; scena „gra” = to samo po zamknięciu okna klawiszem Esc (zwykły obraz gry,
+kilka jednostek). Czas w ms na klatkę.
+
+| Krok | Scena | Rysowanie | Wysłanie | Klatka razem | Kl./s |
+|---|---|---|---|---|---|
+| po łatce 0005 (punkt wyjścia) | menu | 119 | 44,5 | 166 | 6,0 |
+| 1. bez czyszczenia całego ekranu przed klatką | menu | 100 | 44,5 | 153 | 6,5 |
+| 1. to samo | gra | 64–67 | 44,5 | 116 | 8,6 |
+| 2. panel co 4. klatkę, na kartę tylko obszar mapy | gra | **45** | **33** | **85** | **11,8** |
+
+- **Krok 1:** w działającej grze nie ma już `FillRectangleClip` całego ekranu (edytor zostaje bez zmian).
+- **Krok 2:** panel, minimapa i paski (28 ms) rysowane co 4. klatkę, od razu po zdarzeniu myszy lub klawiatury
+  i zawsze przy otwartym menu (górny widżet inny niż pusty kontener gry, `AmiwGameTop`). `TheScreen` nie jest
+  czyszczony, więc w pozostałych klatkach piksele panelu zostają, a na kartę idzie tylko obszar mapy
+  (`AmiwInvalidateOnly` → `AMIW_PresentRect`). Obraz sprawdzony zrzutem w WinUAE. W kroku 2 rysowanie = tło mapy 34 ms
+  + jednostki 4 ms + panel średnio 6,7 ms.
+- **Zostaje:** tło mapy 34 ms (kafelki 8 → 32 bity rysowane od nowa co klatkę) i wysłanie obszaru mapy 33 ms –
+  następny krok to tło mapy z pamięci podręcznej i wysyłanie tylko zmienionych części.
+
+**Zawieszenia Amigi 1 w tym etapie (trzy resety, 27.11.2026) – czego się nauczyłem:**
+
+1. Kod kursora sprzętowego zwalniał obiekty wskaźnika i pusty wskaźnik (Chip RAM) **przed** `CloseWindow()` i zaraz
+   po `ClearPointer()`. Intuition używa wskaźnika jeszcze chwilę po zmianie, więc pamięć musi zostać ważna.
+   Poprawione: zwalnianie dopiero po zamknięciu okna, kursory zwalniane w trakcie gry czekają do końca (`retired`).
+   Czy to było przyczyną któregoś zawieszenia – nie udowodnione.
+2. Budowa z wysyłaniem fragmentu przez `p96WritePixelArray(ri, SrcX = x, SrcY = y, …)` przestała odpowiadać agentowi
+   na Warpie w ciągu kilkudziesięciu sekund (dwa razy, raz przy pierwszym uruchomieniu po resecie); w WinUAE ten sam
+   kod działał. Po zmianie na wskaźnik do pierwszego piksela fragmentu i `SrcX = SrcY = 0` (ta sama postać wywołania
+   co dla całej klatki) oraz **bez zrzutu ekranu przez AmiAgenta w trakcie gry** trzy przebiegi pod rząd są stabilne.
+   Która z dwóch zmian pomogła – nie rozdzielone (każda próba to ryzyko resetu). Do tego czasu: bez `shot` na Amidze
+   w trakcie gry z częściowym wysyłaniem; wygląd sprawdzać zrzutem w WinUAE albo przez użytkownika.
+3. Skrypt pomiarowy po nieudanej budowie uruchomił starą wersję z Amigi – teraz bez gotowej budowy niczego nie startuje.
+4. Test w WinUAE musi naprawdę przejść przez sprawdzany kod (pierwsza próba kończyła grę, zanim Esc zamknął okno).
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

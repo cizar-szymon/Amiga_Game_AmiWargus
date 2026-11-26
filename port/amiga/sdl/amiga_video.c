@@ -61,6 +61,7 @@ typedef struct AmiCursor {
     struct BitMap *bm;
     Object *pointer;
     ULONG rgb[3][3];          /* 32-bit colour values of pens 17..19 */
+    int retired;              /* SDL freed the cursor; the data waits for the window to close */
 } AmiCursor;
 
 static AmiCursor *amiCursors[AMI_MAX_CURSORS];
@@ -88,14 +89,12 @@ static void AMI_ApplyPointer(AmiCursor *c)
     }
 }
 
+/* Frees the pointer object and its bitmap. Only when the window does not use them any more:
+   Intuition keeps using a pointer for a while after ClearPointer() / SetWindowPointer(), and the
+   memory of a pointer that is still shown must stay valid. In the first version this ran before
+   CloseWindow() and right after ClearPointer(); the Amiga hung on a later start (27.11.2026). */
 static void AMI_ReleaseCursorData(AmiCursor *c)
 {
-    if (amiShown == c) {
-        amiShown = NULL;
-        if (amiWindow) {
-            ClearPointer(amiWindow);
-        }
-    }
     if (c->pointer) {
         DisposeObject(c->pointer);
         c->pointer = NULL;
@@ -126,6 +125,8 @@ static SDL_Cursor *AMI_CreateCursor(SDL_Surface *surface, int hot_x, int hot_y)
     }
     cursor = (SDL_Cursor *)SDL_calloc(1, sizeof(*cursor));
     c = (AmiCursor *)calloc(1, sizeof(*c));
+    /* slot < 0: 96 cursors in one run (retired ones are kept until the window closes); the game
+       then draws this cursor itself */
     if (!cursor || !c || slot < 0) {
         SDL_free(cursor);
         free(c);
@@ -205,14 +206,27 @@ static void AMI_FreeCursor(SDL_Cursor *cursor)
     if (cursor) {
         AmiCursor *c = (AmiCursor *)cursor->driverdata;
         if (c) {
-            int i;
+            int i, listed = 0;
+            if (amiShown == c) {
+                amiShown = NULL;
+                AMI_ApplyPointer(NULL);
+            }
             for (i = 0; i < AMI_MAX_CURSORS; ++i) {
                 if (amiCursors[i] == c) {
-                    amiCursors[i] = NULL;
+                    listed = 1;
                 }
             }
-            AMI_ReleaseCursorData(c);
-            free(c);
+            if (listed && amiWindow) {
+                c->retired = 1; /* freed in AMI_CloseDisplay, after the window is closed */
+            } else {
+                for (i = 0; i < AMI_MAX_CURSORS; ++i) {
+                    if (amiCursors[i] == c) {
+                        amiCursors[i] = NULL;
+                    }
+                }
+                AMI_ReleaseCursorData(c);
+                free(c);
+            }
         }
         SDL_free(cursor);
     }
@@ -223,23 +237,10 @@ static void AMI_FreeCursor(SDL_Cursor *cursor)
 static void AMI_CloseDisplay(void)
 {
     int i;
-    /* pointers first: their bitmaps and objects belong to the window being closed; the small
-       structs stay in the table, SDL may still free the cursors afterwards */
-    for (i = 0; i < AMI_MAX_CURSORS; ++i) {
-        if (amiCursors[i]) {
-            AMI_ReleaseCursorData(amiCursors[i]);
-        }
-    }
-    if (amiWindow) {
-        ClearPointer(amiWindow);
-    }
     amiShown = NULL;
-    if (amiBlankPointer) {
-        FreeVec(amiBlankPointer);
-        amiBlankPointer = NULL;
-    }
     if (amiWindow) {
         struct Message *m;
+        ClearPointer(amiWindow);
         Forbid();
         while ((m = GetMsg(amiWindow->UserPort)) != NULL) {
             ReplyMsg(m);
@@ -247,6 +248,22 @@ static void AMI_CloseDisplay(void)
         Permit();
         CloseWindow(amiWindow);
         amiWindow = NULL;
+    }
+    /* only now, with the window gone, the pointer objects, their bitmaps and the blank pointer;
+       structs of cursors that SDL still holds stay in the table (their data pointers are cleared) */
+    for (i = 0; i < AMI_MAX_CURSORS; ++i) {
+        AmiCursor *c = amiCursors[i];
+        if (c) {
+            AMI_ReleaseCursorData(c);
+            if (c->retired) {
+                amiCursors[i] = NULL;
+                free(c);
+            }
+        }
+    }
+    if (amiBlankPointer) {
+        FreeVec(amiBlankPointer);
+        amiBlankPointer = NULL;
     }
     if (amiScreen) {
         p96CloseScreen(amiScreen);
@@ -346,6 +363,30 @@ void AMIW_PresentARGB(const void *pixels, int pitch, int w, int h)
     if (w > amiWindow->Width) w = amiWindow->Width;
     if (h > amiWindow->Height) h = amiWindow->Height;
     p96WritePixelArray(&ri, 0, 0, amiWindow->RPort, 0, 0, (UWORD)w, (UWORD)h);
+}
+
+/* One area of the frame: x, y, w, h in pixels of the frame, clipped to the screen. */
+void AMIW_PresentRect(const void *pixels, int pitch, int x, int y, int w, int h)
+{
+    struct RenderInfo ri;
+    if (!amiWindow || !pixels) {
+        return;
+    }
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > amiWindow->Width) w = amiWindow->Width - x;
+    if (y + h > amiWindow->Height) h = amiWindow->Height - y;
+    if (w <= 0 || h <= 0) {
+        return;
+    }
+    /* the source is given as a pointer to the first pixel of the area with SrcX = SrcY = 0, the
+       same shape of call as for the whole frame (a call with SrcX/SrcY other than 0 was in the
+       build that stopped answering on the Warp 1260, cause not proven) */
+    ri.Memory = (APTR)((const UBYTE *)pixels + (LONG)y * pitch + (LONG)x * 4);
+    ri.BytesPerRow = (WORD)pitch;
+    ri.pad = 0;
+    ri.RGBFormat = RGBFB_A8R8G8B8;
+    p96WritePixelArray(&ri, 0, 0, amiWindow->RPort, (UWORD)x, (UWORD)y, (UWORD)w, (UWORD)h);
 }
 
 /* 1 when a real screen is open (0: headless) */
