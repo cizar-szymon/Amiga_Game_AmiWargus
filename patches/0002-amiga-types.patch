@@ -1,0 +1,135 @@
+diff --git a/src/network/netconnect.cpp b/src/network/netconnect.cpp
+index 48ca4fb27..58cc5e07d 100644
+--- a/src/network/netconnect.cpp
++++ b/src/network/netconnect.cpp
+@@ -1873,8 +1873,13 @@ void NetworkServerStartGame()
+ 		if (humanSlotIndices.empty() || humanHostIndices.empty()) {
+ 			DebugPrint("Skipping random player assignment: no human slots or hosts\n");
+ 		} else {
++#ifdef AMIWARGUS
++			// std::random_device never returns on AmigaOS with libnix
++			std::mt19937 rng_engine(static_cast<unsigned>(time(nullptr)));
++#else
+ 			std::random_device dev;
+ 			std::mt19937 rng_engine(dev());
++#endif
+ 			std::uniform_int_distribution<size_t> hostDist(0, humanHostIndices.size() - 1);
+ 			for (int i = 0; i < 100; i++) {
+ 				std::shuffle(humanSlotIndices.begin(), humanSlotIndices.end(), rng_engine);
+diff --git a/src/stratagus/util.cpp b/src/stratagus/util.cpp
+index b4c4a141d..e99255a58 100644
+--- a/src/stratagus/util.cpp
++++ b/src/stratagus/util.cpp
+@@ -63,7 +63,7 @@
+ --  Random
+ ----------------------------------------------------------------------------*/
+ 
+-uint32_t SyncRandSeed;               /// sync random seed value.
++unsigned SyncRandSeed;               /// sync random seed value (same type as in util.h; uint32_t is unsigned long on m68k).
+ uint32_t FileChecksums = 0;              /// checksums of all loaded lua files
+ 
+ /**
+@@ -111,8 +111,14 @@ int SyncRand(int max)
+ 	return SyncRand() % max;
+ }
+ 
++#ifdef AMIWARGUS
++// std::random_device never returns on AmigaOS with libnix (the program hung before main()):
++// seed from the clock instead
++static std::mt19937 rng_engine(static_cast<unsigned>(time(nullptr)));
++#else
+ static std::random_device dev;
+ static std::mt19937 rng_engine(dev());
++#endif
+ static std::uniform_int_distribution<std::mt19937::result_type> rng_dist(0,RAND_MAX);
+ 
+ int MyRand()
+@@ -300,6 +306,11 @@ int to_number(std::string_view s, int base)
+ 	int res{};
+ 	auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), res, base);
+ 	if (ec != std::errc()) {
++#ifdef AMIW_TRACE
++		// who called: offset of the return address from to_number itself (resolve with nm)
++		ErrorPrint("to_number: size %d base %d, caller at to_number%+ld\n", (int)s.size(), base,
++		           (long)((char *)__builtin_return_address(0) - (char *)(int (*)(std::string_view, int))to_number));
++#endif
+ 		if (ec == std::errc::invalid_argument) {
+ 			ErrorPrint("That isn't a number '%s'.\n", s.data());
+ 		} else if (ec == std::errc::result_out_of_range) {
+diff --git a/src/video/graphic.cpp b/src/video/graphic.cpp
+index b69851420..cd090d022 100644
+--- a/src/video/graphic.cpp
++++ b/src/video/graphic.cpp
+@@ -1142,8 +1142,8 @@ void CGraphic::OverlayGraphic(CGraphic *other, bool mask)
+ 	}
+ 
+ 	int bpp = mSurface->format->BytesPerPixel;
+-	unsigned int srcColorKey;
+-	unsigned int dstColorKey;
++	Uint32 srcColorKey; // Uint32 is unsigned long on m68k-amigaos, not unsigned int
++	Uint32 dstColorKey;
+ 
+ 	if (!((bpp == 1 && SDL_GetColorKey(other->mSurface, &srcColorKey) == 0 && SDL_GetColorKey(mSurface, &dstColorKey) == 0) || bpp == 4)) {
+ 		PrintOnStdOut(Format("ERROR: OverlayGraphic only supported for 8-bit graphics with "
+@@ -1344,7 +1344,7 @@ void CFiller::bits_map::Init(CGraphic *g)
+ {
+ 	SDL_Surface *s = g->getSurface();
+ 	int bpp = s->format->BytesPerPixel;
+-	unsigned int ckey;
++	Uint32 ckey;
+ 
+ 	if (bstore) {
+ 		free(bstore);
+diff --git a/src/video/sdl.cpp b/src/video/sdl.cpp
+index 18af13249..da42293e1 100644
+--- a/src/video/sdl.cpp
++++ b/src/video/sdl.cpp
+@@ -321,6 +321,11 @@ static void setDpiAware() {
+ }
+ #endif
+ 
++#ifdef AMIWARGUS
++extern "C" void AMIW_PresentARGB(const void *pixels, int pitch, int w, int h);
++extern "C" int AMIW_HasDisplay(void);
++#endif
++
+ /**
+ **  Initialize the video part for SDL.
+ */
+@@ -455,7 +460,8 @@ void InitVideoSdl()
+ // 	}
+ // #endif
+ 
+-#if !defined(USE_WIN32) && !defined(USE_MAEMO)
++// AmiWargus: no window icon search in /usr/share/pixmaps on AmigaOS (fs::exists() of such a path throws)
++#if !defined(USE_WIN32) && !defined(USE_MAEMO) && !defined(AMIWARGUS)
+ 		std::string FullGameNameL = FullGameName;
+ 		for (size_t i = 0; i < FullGameNameL.size(); ++i) {
+ 			FullGameNameL[i] = tolower(FullGameNameL[i]);
+@@ -497,6 +503,11 @@ void InitVideoSdl()
+ 		if (icon) {
+ 			SDL_SetWindowIcon(TheWindow, icon);
+ 		}
++#endif
++#ifdef AMIWARGUS
++	// AmiWargus: the game cursor is the hardware pointer of the Amiga (it follows the mouse at once,
++	// whatever the frame rate is); set here, after the scripts loaded the saved preference
++	Preference.HardwareCursor = AMIW_HasDisplay() != 0;
+ #endif
+ 	Video.FullScreen = (SDL_GetWindowFlags(TheWindow) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
+ 	Video.Depth = TheScreen->format->BitsPerPixel;
+@@ -839,6 +850,14 @@ void RealizeVideoMemory()
+ 	if (Preference.FrameSkip && (FrameCounter & Preference.FrameSkip)) {
+ 		return;
+ 	}
++#ifdef AMIWARGUS
++	// AmiWargus: the frame goes straight from TheScreen to the RTG screen (port/amiga/sdl/amiga_video.c),
++	// not through a texture and the window surface of SDL's software renderer (two more copies of 1.2 MB)
++	if (NumRects && AMIW_HasDisplay()) {
++		AMIW_PresentARGB(TheScreen->pixels, TheScreen->pitch, TheScreen->w, TheScreen->h);
++		NumRects = 0;
++	}
++#endif
+ 	if (NumRects) {
+ 		//SDL_UpdateWindowSurfaceRects(TheWindow, Rects, NumRects);
+ 		SDL_UpdateTexture(TheTexture, nullptr, TheScreen->pixels, TheScreen->pitch);

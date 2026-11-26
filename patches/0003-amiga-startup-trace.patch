@@ -1,0 +1,65 @@
+diff --git a/src/stratagus/stratagus.cpp b/src/stratagus/stratagus.cpp
+index 9fe29133b..8bb68fc71 100644
+--- a/src/stratagus/stratagus.cpp
++++ b/src/stratagus/stratagus.cpp
+@@ -697,8 +697,17 @@ static LONG WINAPI CreateDumpFile(EXCEPTION_POINTERS *ExceptionInfo)
+ **  @param argc  Number of arguments.
+ **  @param argv  Vector of arguments.
+ */
++// AmiWargus: start-up trace (port/amiga/src/amiga_trace.c), only with -DAMIW_TRACE
++#ifdef AMIW_TRACE
++extern "C" void amiw_trace(const char *text);
++#define AMIW_T(text) amiw_trace(text)
++#else
++#define AMIW_T(text)
++#endif
++
+ int stratagusMain(int argc, char **argv)
+ try {
++	AMIW_T("main");
+ 	for (int i = 0; i < argc; i++) {
+ 		OriginalArgv.push_back(std::string(argv[i]));
+ 	}
+@@ -730,6 +739,7 @@ try {
+ 		Parameters &parameters = Parameters::Instance;
+ 		parameters.SetDefaultValues();
+ 		parameters.SetLocalPlayerNameFromEnv();
++		AMIW_T("parameters set");
+ 
+ #ifdef REDIRECT_OUTPUT
+ 		RedirectOutput();
+@@ -741,14 +751,17 @@ try {
+ 
+ 	// FIXME: Parse options before or after scripts?
+ 	ParseCommandLine(argc, argv, parameters);
++	AMIW_T("command line parsed");
+ 	// Init the random number generator.
+ 	InitSyncRand();
+ 
+ 	fs::create_directories(parameters.GetUserDirectory());
++	AMIW_T("user directory made");
+ 
+ 	// Init Lua and register lua functions!
+ 	InitLua();
+ 	LuaRegisterModules();
++	AMIW_T("lua ready");
+ 
+ 	// Initialise AI module
+ 	InitAiModule();
+@@ -762,12 +775,16 @@ try {
+ 	// init globals
+ 	UnitManager = new CUnitManager();
+ 	FogOfWar = std::make_unique<CFogOfWar>();
++	AMIW_T("sound ready");
+ 	InitOnlineService();
++	AMIW_T("online service ready");
+ 
+ 	LoadCcl(parameters.luaStartFilename, parameters.luaScriptArguments);
++	AMIW_T("scripts loaded");
+ 
+ 	// Setup video display
+ 	InitVideo();
++	AMIW_T("video ready");
+ 
+ 	PrintHeader();
+ 	PrintLicense();

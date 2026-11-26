@@ -1,0 +1,7 @@
+# Blizzard data (never in git), upstream clones, build output
+warcraft2/
+upstream/
+build/
+private/
+# screenshots show game graphics: kept locally, not in git
+docs/*.png

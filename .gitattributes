@@ -1,0 +1,3 @@
+# No line-ending conversion: shell scripts for Docker and AmigaDOS scripts must keep LF,
+# and releases/** must be byte-identical with the ZIP (WARP HUB).
+* -text

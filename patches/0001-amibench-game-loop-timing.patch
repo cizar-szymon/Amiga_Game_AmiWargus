@@ -1,0 +1,354 @@
+diff --git a/src/ai/ai.cpp b/src/ai/ai.cpp
+index bec3eadd2..6e62e5353 100644
+--- a/src/ai/ai.cpp
++++ b/src/ai/ai.cpp
+@@ -137,6 +137,7 @@
+ -- Includes
+ ----------------------------------------------------------------------------*/
+ 
++#include "amibench.h"
+ #include "stratagus.h"
+ 
+ #include "ai.h"
+@@ -1025,22 +1026,23 @@ void AiEachSecond(CPlayer &player)
+ #endif
+ 
+ 	//  Advance script
+-	AiExecuteScript();
++	{ amibench::Scope b(amibench::AiScript); AiExecuteScript(); }
+ 
+ 	//  Look if everything is fine.
+-	AiCheckUnits();
++	{ amibench::Scope b(amibench::AiUnits); AiCheckUnits(); }
+ 
+ 	//  Handle the resource manager.
+-	AiResourceManager();
++	{ amibench::Scope b(amibench::AiResource); AiResourceManager(); }
+ 
+ 	//  Handle the force manager.
+-	AiForceManager();
++	{ amibench::Scope b(amibench::AiForce); AiForceManager(); }
+ 
+ 	//  Check for magic actions.
+-	AiCheckMagic();
++	{ amibench::Scope b(amibench::AiMagic); AiCheckMagic(); }
+ 
+ 	// At most 1 explorer each 5 seconds
+ 	if (GameCycle > AiPlayer->LastExplorationGameCycle + 5 * CYCLES_PER_SECOND) {
++		amibench::Scope b(amibench::AiExplore);
+ 		AiSendExplorers();
+ 	}
+ }
+diff --git a/src/include/amibench.h b/src/include/amibench.h
+new file mode 100644
+index 000000000..33d658db2
+--- /dev/null
++++ b/src/include/amibench.h
+@@ -0,0 +1,102 @@
++//  AmiWargus: benchmark of the game loop (time per section, fixed end cycle).
++//
++//  Off unless the environment variable AMIW_BENCH=<last game cycle> is set.
++//  AMIW_BENCH_STEP=<cycles per report line> (default 1800 = one game minute),
++//  AMIW_BENCH_OUT=<file> (default amibench.txt in the current directory),
++//  AMIW_BENCH_FF=<cycle>: no drawing and no frame waits before this cycle.
++//  PC measurement tool: uses the SDL performance counter and 64-bit sums.
++
++#ifndef AMIBENCH_H
++#define AMIBENCH_H
++
++#include <SDL.h>
++#include <cstdio>
++#include <cstdlib>
++
++namespace amibench
++{
++enum Section {
++	Units, Missiles, Players, Ai, Triggers, LogicOther,
++	Minimap, Fow, Draw, Present, Events,
++	Path, // nested: already counted inside Units / Ai
++	AiScript, AiUnits, AiResource, AiForce, AiMagic, AiExplore, // nested: parts of Ai
++	DrawClear, DrawMap, DrawMapBg, DrawMapFog, DrawUi, DrawGui, // nested: parts of Draw (DrawMapBg/Fog inside DrawMap)
++	Count
++};
++
++inline const char *const Names[Count] = {
++	"units", "missiles", "players", "ai", "triggers", "logic-other",
++	"minimap", "fow", "draw", "present", "events", "(path)",
++	"(ai-script)", "(ai-units)", "(ai-resource)", "(ai-force)", "(ai-magic)", "(ai-explore)",
++	"(d-clear)", "(d-map)", "(d-map-bg)", "(d-map-fog)", "(d-ui)", "(d-gui)"
++};
++
++inline Uint64 Acc[Count];
++inline unsigned long Calls[Count];
++inline long LastCycle = -1;   // -1: not read yet, 0: off
++inline long Step = 1800;
++inline FILE *Out = nullptr;
++inline Uint64 StepStart;
++inline unsigned long Frames;
++
++inline bool Enabled()
++{
++	if (LastCycle < 0) {
++		const char *e = getenv("AMIW_BENCH");
++		LastCycle = e ? atol(e) : 0;
++		if (LastCycle > 0) {
++			const char *s = getenv("AMIW_BENCH_STEP");
++			if (s && atol(s) > 0) {
++				Step = atol(s);
++			}
++			const char *o = getenv("AMIW_BENCH_OUT");
++			Out = fopen(o ? o : "amibench.txt", "w");
++			if (!Out) {
++				LastCycle = 0;
++			}
++			StepStart = SDL_GetPerformanceCounter();
++		}
++	}
++	return LastCycle > 0;
++}
++
++struct Scope {
++	explicit Scope(Section s) : section(s), start(Enabled() ? SDL_GetPerformanceCounter() : 0) {}
++	~Scope()
++	{
++		if (LastCycle > 0) {
++			Acc[section] += SDL_GetPerformanceCounter() - start;
++			++Calls[section];
++		}
++	}
++	Section section;
++	Uint64 start;
++};
++
++/// Called once per game cycle. Returns true when the game has to stop.
++inline bool EndOfCycle(unsigned long cycle, unsigned long units, unsigned hash)
++{
++	if (!Enabled()) {
++		return false;
++	}
++	if (cycle % Step == 0 || (long)cycle >= LastCycle) {
++		const Uint64 now = SDL_GetPerformanceCounter();
++		const double toUs = 1000000.0 / SDL_GetPerformanceFrequency();
++		const double n = Step;
++		fprintf(Out, "cycle %lu units %lu hash %08x frames %lu wall_us_per_cycle %.1f |",
++		        cycle, units, hash, Frames, (now - StepStart) * toUs / n);
++		for (int i = 0; i < Count; ++i) {
++			fprintf(Out, " %s %.1f/%lu", Names[i], Acc[i] * toUs / n, Calls[i]);
++			Acc[i] = 0;
++			Calls[i] = 0;
++		}
++		fprintf(Out, "\n");
++		fflush(Out);
++		Frames = 0;
++		StepStart = SDL_GetPerformanceCounter();
++	}
++	return (long)cycle >= LastCycle;
++}
++} // namespace amibench
++
++#endif
+diff --git a/src/map/map_draw.cpp b/src/map/map_draw.cpp
+index 5b0eccbea..fd71a1ea3 100644
+--- a/src/map/map_draw.cpp
++++ b/src/map/map_draw.cpp
+@@ -29,6 +29,7 @@
+ 
+ //@{
+ 
++#include "amibench.h"
+ #include "stratagus.h"
+ 
+ #include "viewport.h"
+@@ -427,10 +428,13 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+ 	this->SetClipping();
+ 
+ 	/* this may take while */
+-	if (Map.Tileset.getLogicalToGraphicalTileSizeShift() > 0) {
+-		this->DrawMapBackgroundInViewport<false>(highlightChecker);
+-	} else {
+-		this->DrawMapBackgroundInViewport<true>(highlightChecker);
++	{
++		amibench::Scope bench(amibench::DrawMapBg);
++		if (Map.Tileset.getLogicalToGraphicalTileSizeShift() > 0) {
++			this->DrawMapBackgroundInViewport<false>(highlightChecker);
++		} else {
++			this->DrawMapBackgroundInViewport<true>(highlightChecker);
++		}
+ 	}
+ 
+ 	Missile *clickMissile = nullptr;
+@@ -521,7 +525,7 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+ 	}
+ 
+ 	/// Draw Fog of War
+-	this->DrawMapFogOfWar();
++	{ amibench::Scope bench(amibench::DrawMapFog); this->DrawMapFogOfWar(); }
+ 
+ 	// If there was a click missile, draw it again here above the fog
+ 	if (clickMissile != nullptr) {
+diff --git a/src/pathfinder/pathfinder.cpp b/src/pathfinder/pathfinder.cpp
+index a4a3020e4..42f1a9ede 100644
+--- a/src/pathfinder/pathfinder.cpp
++++ b/src/pathfinder/pathfinder.cpp
+@@ -35,6 +35,7 @@
+ --  Includes
+ ----------------------------------------------------------------------------*/
+ 
++#include "amibench.h"
+ #include "stratagus.h"
+ 
+ #include "pathfinder.h"
+@@ -386,6 +387,7 @@ PathFinderOutput::PathFinderOutput()
+ */
+ static int NewPath(PathFinderInput &input, PathFinderOutput &output)
+ {
++	amibench::Scope bench(amibench::Path);
+ 	char *path = output.Path;
+ 	int i = AStarFindPath(input.GetUnitPos(),
+ 						  input.GetGoalPos(),
+diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
+index 1bcd3803b..e953fb209 100644
+--- a/src/stratagus/mainloop.cpp
++++ b/src/stratagus/mainloop.cpp
+@@ -53,6 +53,8 @@
+ #include "unit.h"
+ #include "video.h"
+ #include "parameters.h"
++#include "amibench.h"
++#include "unit_manager.h"
+ 
+ #ifdef HAVE_COZ_PROFILER
+ # include <coz.h>
+@@ -186,8 +188,13 @@ void UpdateDisplay()
+ {
+ 	if (GameRunning || Editor.Running == EditorEditing) {
+ 		// to prevent empty spaces in the UI
+-		Video.FillRectangleClip(ColorBlack, 0, 0, Video.Width, Video.Height);
+-		DrawMapArea();
++#ifdef AMIWARGUS
++		// AmiWargus: no clear of the whole screen before every frame in a running game (1.2 MB,
++		// 19 ms on a 68060): the map view and the panel cover the screen. The editor keeps it.
++		if (!GameRunning)
++#endif
++		{ amibench::Scope b(amibench::DrawClear); Video.FillRectangleClip(ColorBlack, 0, 0, Video.Width, Video.Height); }
++		{ amibench::Scope b(amibench::DrawMap); DrawMapArea(); }
+ 		// TODO: for e.g. environmental effects, we want to push to the renderer here with appropriate shaders set,
+ 		// then do the rest.
+ 		DrawMessages();
+@@ -200,6 +207,7 @@ void UpdateDisplay()
+ 			UiToggleBigMap();
+ 		}
+ 
++		amibench::Scope benchUi(amibench::DrawUi);
+ 		if (!BigMapMode) {
+ 			for (auto &filler : UI.Fillers) {
+ 				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
+@@ -223,6 +231,7 @@ void UpdateDisplay()
+ 		DrawTimer();
+ 	}
+ 
++	amibench::Scope benchGui(amibench::DrawGui);
+ 	DrawPieMenu(); // draw pie menu only if needed
+ 
+ 	DrawGuichanWidgets();
+@@ -263,10 +272,10 @@ static void GameLogicLoop()
+ 		++GameCycle;
+ 		MultiPlayerReplayEachCycle();
+ 		NetworkCommands(); // Get network commands
+-		TriggersEachCycle();// handle triggers
+-		UnitActions();      // handle units
+-		MissileActions();   // handle missiles
+-		PlayersEachCycle(); // handle players
++		{ amibench::Scope b(amibench::Triggers); TriggersEachCycle(); } // handle triggers
++		{ amibench::Scope b(amibench::Units); UnitActions(); }      // handle units
++		{ amibench::Scope b(amibench::Missiles); MissileActions(); }   // handle missiles
++		{ amibench::Scope b(amibench::Players); PlayersEachCycle(); } // handle players
+ 		UpdateTimer();      // update game timer
+ 
+ 
+@@ -284,6 +293,7 @@ static void GameLogicLoop()
+ 			case 0: // At cycle 0, start all ai players...
+ 				if (GameCycle == 0) {
+ 					for (int player = 0; player < NumPlayers; ++player) {
++						amibench::Scope b(amibench::Ai);
+ 						PlayersEachSecond(player);
+ 					}
+ 				}
+@@ -298,16 +308,17 @@ static void GameLogicLoop()
+ 			case 4:
+ 				break;
+ 			case 5: // forest grow
+-				Map.RegenerateForest();
++				{ amibench::Scope b(amibench::LogicOther); Map.RegenerateForest(); }
+ 				break;
+ 			case 6: // overtaking units
+-				RescueUnits();
++				{ amibench::Scope b(amibench::LogicOther); RescueUnits(); }
+ 				break;
+ 			default: {
+ 				// FIXME: assume that NumPlayers < (CYCLES_PER_SECOND - 7)
+ 				int player = (GameCycle % CYCLES_PER_SECOND) - 7;
+ 				Assert(player >= 0);
+ 				if (player < NumPlayers) {
++					amibench::Scope b(amibench::Ai);
+ 					PlayersEachSecond(player);
+ 				}
+ 			}
+@@ -320,12 +331,32 @@ static void GameLogicLoop()
+ 		}
+ 	}
+ 
+-	UpdateMessages();     // update messages
+-	ParticleManager.update(); // handle particles
++	{
++		amibench::Scope b(amibench::LogicOther);
++		UpdateMessages();     // update messages
++		ParticleManager.update(); // handle particles
++	}
+ 
+ 	if (FastForwardCycle <= GameCycle || !(GameCycle & CallPeriod::cEvery256th)) {
++		amibench::Scope b(amibench::Events);
+ 		WaitEventsOneFrame();
+ 	}
++	if (amibench::Enabled() && GameRunning) {
++		// The benchmark runs unattended: a window without focus must not pause it.
++		GamePaused = false;
++		if (GameCycle == 1 && getenv("AMIW_BENCH_FF")) {
++			// Skip drawing and frame waits up to this cycle (as in a replay fast forward).
++			FastForwardCycle = atol(getenv("AMIW_BENCH_FF"));
++		}
++		if (FastForwardCycle > GameCycle) {
++			// WaitEventsOneFrame() is skipped while fast forwarding and it is the one that counts this down.
++			SkipGameCycle = 0;
++		}
++	}
++	if (!GamePaused && amibench::EndOfCycle(GameCycle, UnitManager->GetUnits().size(), SyncHash)) {
++		GameResult = GameExit;
++		GameRunning = false;
++	}
+ 
+ 	if (!NetworkInSync) {
+ 		NetworkRecover(); // recover network
+@@ -346,6 +377,7 @@ static void DisplayLoop()
+ 	 *	FIXME: still not secure
+ 	 */
+ 	if (UI.Minimap.UpdateCache) {
++		amibench::Scope b(amibench::Minimap);
+ 		UI.Minimap.Update();
+ 		UI.Minimap.UpdateCache = false;
+ 	}
+@@ -362,10 +394,11 @@ static void DisplayLoop()
+ 		// program, as we now still have a game on the background and
+ 		// need to go through the game-menu or supply a map file
+ 
+-		FogOfWar->Update(FastForwardCycle > GameCycle);
++		{ amibench::Scope b(amibench::Fow); FogOfWar->Update(FastForwardCycle > GameCycle); }
+ 
+-		UpdateDisplay();
+-		RealizeVideoMemory();
++		{ amibench::Scope b(amibench::Draw); UpdateDisplay(); }
++		{ amibench::Scope b(amibench::Present); RealizeVideoMemory(); }
++		++amibench::Frames;
+ 	}
+ }
+ 

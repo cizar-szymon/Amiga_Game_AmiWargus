@@ -1,0 +1,41 @@
+diff --git a/third-party/SDL/src/video/SDL_pixels.c b/third-party/SDL/src/video/SDL_pixels.c
+index 034b47c..43e277e 100644
+--- a/third-party/SDL/src/video/SDL_pixels.c
++++ b/third-party/SDL/src/video/SDL_pixels.c
+@@ -726,6 +726,16 @@ int SDL_SetPaletteColors(SDL_Palette *palette, const SDL_Color *colors,
+     }
+ 
+     if (colors != (palette->colors + firstcolor)) {
++#ifdef __amigaos__
++        /* AmiWargus: the same colours again change nothing, so the palette version stays and the
++           blit maps of the surfaces that use this palette stay valid. Stratagus sets the font
++           palette before every character and the player colours before every unit; each time
++           the next blit rebuilt its 256-entry map (74% of the frame time on a 68060). */
++        if (ncolors <= 0 ||
++            SDL_memcmp(palette->colors + firstcolor, colors, ncolors * sizeof(*colors)) == 0) {
++            return status;
++        }
++#endif
+         SDL_memcpy(palette->colors + firstcolor, colors,
+                    ncolors * sizeof(*colors));
+     }
+@@ -978,10 +988,19 @@ static Uint8 *Map1toN(SDL_PixelFormat *src, Uint8 Rmod, Uint8 Gmod, Uint8 Bmod,
+ 
+     /* We memory copy to the pixel map so the endianness is preserved */
+     for (i = 0; i < pal->ncolors; ++i) {
++#ifdef __amigaos__
++        /* AmiWargus: no division when the modulation is 255 (the usual case): four divisions per
++           colour made one map cost about 0.4 ms on a 68060. (c * 255) / 255 == c. */
++        Uint8 R = (Rmod == 255) ? pal->colors[i].r : (Uint8)((pal->colors[i].r * Rmod) / 255);
++        Uint8 G = (Gmod == 255) ? pal->colors[i].g : (Uint8)((pal->colors[i].g * Gmod) / 255);
++        Uint8 B = (Bmod == 255) ? pal->colors[i].b : (Uint8)((pal->colors[i].b * Bmod) / 255);
++        Uint8 A = (Amod == 255) ? pal->colors[i].a : (Uint8)((pal->colors[i].a * Amod) / 255);
++#else
+         Uint8 R = (Uint8)((pal->colors[i].r * Rmod) / 255);
+         Uint8 G = (Uint8)((pal->colors[i].g * Gmod) / 255);
+         Uint8 B = (Uint8)((pal->colors[i].b * Bmod) / 255);
+         Uint8 A = (Uint8)((pal->colors[i].a * Amod) / 255);
++#endif
+         ASSEMBLE_RGBA(&map[i * bpp], dst->BytesPerPixel, dst, (Uint32)R, (Uint32)G, (Uint32)B, (Uint32)A);
+     }
+     return map;

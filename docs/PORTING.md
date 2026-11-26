@@ -1,0 +1,458 @@
+# AmiWargus – stan portu (Stratagus + Wargus na Amigę 68k)
+
+Zasady ogólne: `../PORTING_PLAN.md`. Zasady projektu: `CLAUDE.md`. Ten plik: stan prac, decyzje, liczby.
+
+## Stan prac
+
+| Krok | Stan |
+|---|---|
+| F0.1 Klon upstreamu, zapisane commity | ✅ 26.11.2026 |
+| F0.2 Zależności i standard C++ – spis | ✅ spis; decyzje ⏳ (użytkownik) |
+| F0.3 Ślady portów amigowych / big endian w upstreamie | ✅ sprawdzone: brak |
+| F0.4 Wzorzec na PC (MSYS2 UCRT64), dane z `wartool`, kampania i potyczka | ⏳ zbudowany, dane wyciągnięte, menu i potyczka startują (log); kampania i ocena obrazu/dźwięku przez użytkownika – do zrobienia |
+| F0.5 Najcięższa powtarzalna scena, podział czasu na PC | ✅ 8 AI 30 min: poziom 1 (~200 jednostek, powtarzalna) i poziom 5 (~500 jednostek) |
+| F0.6 Szacunek kosztu na 68060 | ✅ zgrubny (stosunek 35–70× z Syndicate Wars); pomiar dopiero w F3 |
+| F0.7 Decyzje i akceptacja użytkownika (wyjście z fazy 0) | ✅ 26.11.2026 (sposób, kompilator, backend, punkt startu); otwarte: prośba o źródła OS4, zakres 1. wersji |
+| F3.1 Narzędzia: Docker z gcc dla m68k-amigaos, próbna kompilacja C++17 | ✅ 26.11.2026: 227/251 plików przechodzi kontrolę składni bez zmian; `std::filesystem` zawiesza Amigę 2 |
+| F3.2 Skrypt budowy Amigi, pierwsze linkowanie | ✅ 26.11.2026: `build/amiga/stratagus` 5,85 MB, sterowniki SDL „dummy”; jeszcze nieuruchomiony |
+| F3.3 Pierwsze uruchomienie: WinUAE | ✅ 26.11.2026: scena 8 AI gra 900 cykli, `SyncHash` w cyklu 900 = PC (`5610f896`) |
+| F3.3b Pomiar logiki na Amidze 2 (ta sama scena, sterowniki `dummy`) | ✅ 26.11.2026: `SyncHash` = PC; z szybkim przydziałem pamięci 9–59 ms na cykl (budżet 33,3) |
+| F4.0 Pierwsze optymalizacje logiki (z pomiaru): szybki `malloc`, łatka 0004 AI | ✅ 26.11.2026: scena kontrolna 73 → 6 ms na cykl (Amiga 1) |
+| F3.4a Sterownik obrazu RTG (Picasso96) + mysz i klawiatura | ⏳ pierwszy obraz w WinUAE 26.11.2026 (`docs/first-picture-winuae-2026-11-26.png`); prawdziwa Amiga, sterowanie i pomiar klatki do zrobienia |
+| F3.4b Sterownik dźwięku (bez wątków SDL) | ⏳ |
+
+## Źródła (punkt startu)
+
+| Repo | Commit | Data | Opis |
+|---|---|---|---|
+| `github.com/Wargus/stratagus` → `upstream/stratagus` | `f9e030b2c7d22c5b5289d957d4e8ffb55dff5135` | 23.11.2026 | `master`, `v3.3.2` + 1127 commitów |
+| `github.com/Wargus/wargus` → `upstream/wargus` | `24672aed09c5732f555fad4d52f24ce6f050ae32` | 16.11.2026 | `master`, `v3.3.2` + 155 commitów |
+
+Najnowszy tag w obu repo to `v3.3.2`; tagu `v3.3.3` (wersja portu OS4 Steffena Häusera) nie ma.
+Do decyzji: start z `v3.3.2` (stabilny) czy z `master`. Submoduł `third-party`
+(`github.com/Wargus/dependencies`) nie jest pobrany.
+
+## Co wynika z kodu upstreamu (26.11.2026)
+
+- **Rozmiar:** silnik ok. 121 tys. linii C++ (`src/`), największe: `ui` 13,9 tys., `unit` 13,5 tys.,
+  `stratagus` 10,6 tys., `action` 9,2 tys., `map` 8,9 tys., `network` 8,7 tys., `video` 7,0 tys.
+- **Standard: C++17** (`CMAKE_CXX_STANDARD 17`, tak samo w `v3.3.2` i w Wargusie), CMake ≥ 3.25.
+  Użycie w plikach `src/`: `std::string_view` 176, `std::optional`/`variant` 46, `std::filesystem` 33,
+  `<charconv>` 2, `<regex>` 1, wątki 1, OpenMP 3 (opcja `WITH_OPENMP`).
+  Wniosek: bebbo gcc 6.5 (C++11/14) nie wystarczy. Kandydat: obraz Diablo
+  `amigadev/crosstools:m68k-amigaos-gcc10` (nowy gcc, C++23). Do sprawdzenia: `std::filesystem`
+  i `<charconv>` w libstdc++ dla m68k-amigaos (w Diablo – jak rozwiązane).
+- **Tempo logiki: 30 cykli/s** (`CYCLES_PER_SECOND = 30`, `src/include/settings.h:69`) przy prędkości normalnej.
+- **Zależności wymagane:** SDL2, SDL2_mixer, SDL2_image, Lua 5.1 (dokładnie), tolua++, libpng, zlib.
+  **Opcjonalne:** BZip2, Ogg/Vorbis, Theora, StackTrace, OpenMP.
+- **Obraz:** klatka składana w powierzchni **32-bitowej** (`TheScreen`, `video.cpp:283`), wysyłana
+  teksturą ARGB8888 przez `SDL_Renderer` (`video.cpp:300`). Grafiki jednostek są 8-bitowe z paletą
+  (`graphic.cpp:879`), kursory i przezroczystości 32-bitowe. Ryzyko z `CLAUDE.md` potwierdzone:
+  bez zmiany drogi obrazu każda klatka 640×480 to 1,2 MB w 32 bitach.
+- **SDL w kodzie:** 47 plików; głównie `SDL_Surface` (102 użycia), `SDL_Rect`, `SDL_BlitSurface`,
+  `SDL_CreateRGBSurface`, zdarzenia, `SDL_GetTicks`, `SDL_RWops`; shadery OpenGL (`SDL_GL_GetProcAddress`, 30) do wyłączenia.
+- **Ślady Amigi:** żadnych (`__amigaos4__`, `__MORPHOS__`, `__AROS__`, `AMIGA` – 0 trafień).
+  **Big endian:** tylko 4 miejsca w 3 plikach (`fow.h`, `script_tileset.cpp`, `movie.cpp`) – kod
+  w praktyce nie jest przygotowany na big endian. Poprawek z portu OS4 w upstreamie nie ma.
+- **Arytmetyka:** `double`/`float` w 52 plikach, typy 64-bitowe w 7 – do przejrzenia pod kątem 060
+  (FPU jest na 060 pełnym; 64-bit MULS/DIVS – `-mtune=68060`, `find64.sh`).
+
+## Wzorzec na PC (26.11.2026)
+
+- **Budowa:** `tools/build_pc_ref.sh` (MSYS2 UCRT64, gcc 16.2, Ninja) → `build/pc-ref/stratagus/stratagus.exe`
+  (Stratagus **3.3.3**, `master` f9e030b2c – ten sam numer co port OS4) i `build/pc-ref/wargus/wartool.exe`.
+  Skrypt jest złożony z kroków wykonanych ręcznie; w całości jeszcze nie był uruchomiony.
+  Zależności z submodułu `third-party` (Lua 5.1.5 + tolua++, SDL2, SDL2_image, SDL2_mixer, zlib, png, ogg, vorbis);
+  bez Theory, OpenMP, StackTrace. Kod upstreamu bez zmian.
+- **Przeszkody przy budowie** (obejścia w skrypcie): Ninja nie ma reguł dla bibliotek projektów zewnętrznych
+  (budować cele po kolei); wyścig o `lua.h` (drugi przebieg); SDL2_image bierze WebP/AVIF/TIFF z MSYS2, a Stratagus
+  ich nie linkuje (wyłączone); Wargus wymaga `-DWITH_STORMLIB=OFF` i bibliotek `shlwapi ole32 comdlg32 shell32`.
+- **Dane użytkownika:** `warcraft2/war2/DATA` (paczka DOSBox, pliki z 2.12.1995). `wartool` rozpoznaje
+  „UK/Australian original DOS CD”, **bez dodatku** (Beyond the Dark Portal). Braki paczki:
+  - `SNDDAT.WAR` jest kopią `STRDAT.WAR` (bajt w bajt) – nie ma mowy do odpraw kampanii (88 wpisów);
+  - nie ma `MUDDAT.CUD` (filmy) ani ścieżek CD-Audio (muzyka tylko jako MIDI z `MAINDAT.WAR`, 18 plików).
+  `wartool` na obu brakach zawisa (błąd → okno komunikatu, proces czeka bez końca). Obejście:
+  `tools/make_empty_war.py` robi w kopii danych (`build/pc-ref/src-data`) poprawne, puste archiwa
+  (`SNDDAT.WAR` typ 2000, `MUDDAT.CUD` typ 6000). Mowa w odprawach wychodzi wtedy jako puste pliki.
+- **Wyciąganie:** `wartool build/pc-ref/src-data build/pc-ref/data` z plikiem `portable-install` w katalogu
+  docelowym (bez niego `wartool` kończy się wyjątkiem `filesystem error: Illegal byte sequence` przy katalogu
+  dokumentów Windows). Potem dokopiować bez nadpisywania z `upstream/wargus`: `campaigns`, `maps`, `shaders`,
+  `scripts` oraz `contrib` → `graphics/ui`. Wynik: **44 MB** (390 PNG, 446 `.gz`, 18 MIDI).
+  W `scripts/wc2-config.lua` `wartool` wpisał `music_extension = ".wav"`, a muzyka jest w `.mid` – poprawione ręcznie.
+- **Uruchomienie:** `stratagus.exe -d ../data -u ../user -W 640x480 -r [maps/skirmish/<mapa>.smp.gz]`
+  (w `PATH` `C:/msys64/ucrt64/bin`). Sprawdzone z logu: start do menu (25 s bez błędu poza brakiem muzyki
+  `.wav`), start potyczki `(2)2-players` z AI `wc2-air-attack` (30 s). Obrazu nie oglądałem – ocena użytkownika.
+
+## Scena pomiarowa i podział czasu na PC (26.11.2026)
+
+- **Łatka `patches/0001-amibench-game-loop-timing.patch`** (`src/include/amibench.h`, `mainloop.cpp`,
+  `pathfinder.cpp`): wyłączona, dopóki nie ma zmiennej `AMIW_BENCH=<ostatni cykl>`. Mierzy czas sekcji pętli gry,
+  co `AMIW_BENCH_STEP` cykli pisze linię do `AMIW_BENCH_OUT` (cykl, liczba jednostek, `SyncHash`, µs na cykl
+  dla każdej sekcji / liczba wywołań) i kończy grę na zadanym cyklu. `AMIW_BENCH_FF=<cykl>`: do tego cyklu bez
+  rysowania i bez czekania na klatkę. W trybie pomiaru gra nie pauzuje się po utracie fokusu okna.
+  Narzędzie PC (licznik SDL, sumy 64-bit) – na Amigę trzeba je przepisać na `ReadEClock`.
+- **Scena:** `tools/bench_pc.sh` – upstreamowy tryb „maszyna kontra maszyna”
+  (`-b -c scripts/singleplayer.lua -G map=maps/skirmish/(8)garden-of-war.smp.gz,type=1,aiplayers=8`),
+  mapa 128×128, 8 graczy AI, poziom trudności łatwy (tak ustawia skrypt), 54 000 cykli = 30 minut gry.
+- **Powtarzalność:** dwa przebiegi dały identyczne `SyncHash` i liczby jednostek w 31 punktach (co 1800 cykli);
+  przebieg z rysowaniem i bez rysowania ma te same sumy. Na big endian jeszcze niesprawdzone.
+- **Pułapki:** sterownik SDL `dummy` blokuje pętlę gry (nie używać); bez okna z fokusem gra stoi w pauzie
+  (`PauseOnLeave`), stąd wymuszenie w łatce; `-g` nie było przyczyną. Okno gry pojawia się na pulpicie.
+- **Wyniki** (ten PC, gcc 16.2 `-O3`; pełny zapis `docs/bench-pc-8ai-2026-11-26.txt`), µs na cykl gry:
+
+  | Okres gry | Jednostek | Jednostki (`UnitActions`) | AI (`PlayersEachSecond`) | Triggery (Lua) | Rysowanie | Uwagi |
+  |---|---|---|---|---|---|---|
+  | 0–2 min, z rysowaniem | 58–87 | 37–76 | 28–37 | 33 | 1,9 ms na klatkę | 1,58 klatki na cykl |
+  | 8–12 min, bez rysowania | 147–180 | 30–33 | **448–2032** | 10–12 | – | szczyt AI |
+  | 24–28 min, bez rysowania | 175–198 | 49–79 | 142–530 | 12–14 | – | bitwy, drugi szczyt AI |
+  | 28–30 min, z rysowaniem | 184 | 162–170 | 46–59 | 45 | 1,9–2,3 ms na klatkę | prezentacja 14 ms/klatkę = karta PC, bez znaczenia |
+
+  Szukanie drogi (`NewPath`, liczone wewnątrz powyższych): 1–12 µs na cykl, do 12 600 wywołań na minutę gry.
+  Minimapa 3 µs, mgła wojny 59 µs na cykl przy rysowaniu, pociski < 3 µs.
+- **Wnioski (PC, nie Amiga):**
+  1. **AI ma szczyty:** średnio 2 ms na cykl przez całe minuty gry, czyli ok. **3,8 ms na jedno wywołanie**
+     `PlayersEachSecond` (960 wywołań na minutę). To o rząd wielkości więcej niż cała reszta logiki –
+     pierwszy kandydat do profilowania (co dokładnie liczy: Lua, szukanie miejsca na budynek, drogi).
+  2. Logika jednostek rośnie z rysowaniem (37 → 162 µs przy tej samej liczbie jednostek co bez rysowania 50) –
+     prawdopodobnie animacje / pamięć podręczna; do sprawdzenia.
+  3. **Rysowanie klatki 640×480 w 32 bitach: ok. 2 ms na PC** – największa stała pozycja; na Amidze przy 30 cyklach/s
+     budżet cyklu to 33,3 ms na wszystko.
+  4. Scena jest lekka: AI na poziomie łatwym dochodzi tylko do ~200 jednostek razem. Do fazy 4 potrzebna cięższa
+     scena (wyższy poziom AI albo przełącznik stawiający armie, jak `ZOD_BENCHARMY`).
+- **Szacunek dla 68060 (zgrubny, nie pomiar):** jedyny zmierzony stosunek PC → 68060 w naszych portach to
+  **35–70×** dla kodu C w Syndicate Wars (`Syndicate Wars/docs/amiga/arm-plan.md`, Amiga 2, Warp 7060). To C, nie C++,
+  i mocno zależy od wzorca dostępu do pamięci (chybienie do DDR3 600–800 ns, L2 96 KB). Przeliczenie wyników PC:
+
+  | Pozycja | PC | 68060 przy 35–70× | Budżet 33,3 ms na cykl |
+  |---|---|---|---|
+  | Logika w końcówce (jednostki + AI + triggery) | 0,27 ms na cykl | 9–19 ms na cykl | mieści się, zostaje 14–24 ms |
+  | AI w szczytach, średnio | 2 ms na cykl | 70–140 ms na cykl | 2–4 razy za dużo, przez minuty gry |
+  | AI, jedno wywołanie w szczycie | 3,8 ms | 130–270 ms | przycięcie co sekundę na każdego gracza AI |
+  | Rysowanie klatki drogą upstreamu (32 bity) | 2 ms na klatkę | 70–140 ms na klatkę | 7–14 kl./s – droga obrazu do wymiany |
+
+  Wniosek: przy ~200 jednostkach zwykła logika powinna się zmieścić, ale szczyty AI i rysowanie całej klatki
+  w 32 bitach nie. Prawdziwa liczba: pierwszy build Amigi (F3), ta sama scena, ten sam `SyncHash`.
+
+### Cięższa scena: 8 AI, poziom trudności 5 (26.11.2026)
+
+`sh tools/bench_pc.sh <plik> 54000 50400 5` (skrypt robi `scripts/amibench.lua` = upstreamowy `singleplayer.lua`
+z podmienionym poziomem trudności). Zapis: `docs/bench-pc-8ai-d5-2026-11-26.txt`. Jeden przebieg (powtarzalność
+tej odmiany jeszcze niesprawdzona drugim przebiegiem).
+
+| Okres gry | Jednostek | Jednostki | AI | Triggery | Szukanie drogi (w tym) | Rysowanie |
+|---|---|---|---|---|---|---|
+| 2–4 min, bez rysowania | 186–286 | 68–89 µs | **373–611 µs** | 8 µs | 7–12 µs | – |
+| 10–28 min, bez rysowania | 388–508 | 98–243 µs | 110–167 µs | 9–13 µs | 14–38 µs | – |
+| 28–30 min, z rysowaniem | 509–515 | **452–523 µs** | 214–303 µs | 59–71 µs | 48–52 µs | 2,9–3,6 ms na klatkę |
+
+Przeliczenie zgrubne na 68060 (35–70×, nie pomiar): logika w końcówce 0,72–0,90 ms na cykl na PC →
+**25–63 ms na cykl** przy budżecie 33,3 ms; rysowanie drogą upstreamu 100–250 ms na klatkę. Wniosek: przy ~500
+jednostkach sama logika jest na granicy albo ponad budżetem, więc optymalizacja logiki jednostek i AI będzie potrzebna,
+nie tylko nowa droga obrazu. To jest scena do fazy 4.
+
+## Próby kompilatora dla Amigi (26.11.2026)
+
+Obraz `amigadev/crosstools:m68k-amigaos-gcc10` (jest lokalnie): **gcc 16.2.1b (AmigaDev)**, CMake 4.4.5.
+Flagi jak w Diablo: `-m68040 -mtune=68060 -mhard-float -mcrt=nix20 -fno-threadsafe-statics`.
+
+- **Biblioteka C++17:** `string_view`, `optional`, `variant`, `from_chars` (całkowite), `map`, `unique_ptr` –
+  kompilują się i **działają na Amidze 2** (program próbny wypisał poprawny wynik).
+- **`std::filesystem`:** kompiluje się i linkuje, ale program próbny (`fs::path("PROGDIR:data") / "scripts"`,
+  `fs::exists`) **zawiesił Amigę 2** (potrzebny reset). Potwierdza to zalecenie z Diablo: nie używać
+  `std::filesystem` na Amidze, tylko własna cienka warstwa.
+- **Wątki:** nie ma `std::mutex` / `std::thread` (jak w Diablo – atrapa). `<regex>` niesprawdzony osobno.
+- **Kontrola składni całego silnika** (`tools/probe_syntax_amiga.sh`, 251 plików z budowy PC, nagłówki SDL2 /
+  Lua / guisan z `third-party`, bez żadnych zmian w kodzie): **227 plików przechodzi, 24 nie**:
+  - 13 × Theora (wyłączona), 1 × `win32/` (nie dla Amigi);
+  - 6 × sieć (`ifaddrs.h`, `mdns.h`) – `net_lowlevel`, `net_message`, `mdns_wrapper`, `netsockets`, `netconnect`,
+    `network`, a przez nagłówek także `ai/script_ai.cpp`;
+  - `stratagus/util.cpp`: `uint32_t SyncRandSeed` kontra deklaracja (na m68k `uint32_t` to `unsigned long`);
+  - `video/graphic.cpp`: 4 × `unsigned int*` → `Uint32*` (ta sama przyczyna);
+  - `video/sdl.cpp`: brak `PIXMAPS`, lista `std::filesystem::path`.
+  Czyli poza siecią do poprawienia są 3 pliki silnika. To tylko składnia: linkowanie, brakujące funkcje SDL
+  i big endian wyjdą dopiero w budowie.
+
+- **Kompilacja do plików obiektowych** (`tools/probe_objects_amiga.sh`, `-O2`, te same 227 plików): wszystkie
+  się kompilują. Rozmiar razem: kod 3,0 MB, dane 108 KB, BSS 646 KB (bez Lua, zlib, png i 24 plików z listy wyżej).
+  **64-bitowych `MULS.L`/`DIVS.L`: 0** (z `-mtune=68060`).
+  Symbole, których nie definiuje żaden plik: 540 (`docs/amiga-undefined-symbols-2026-11-26.txt`), w tym to, co musi
+  dać warstwa Amigi: **59 funkcji `SDL_`, 29 `Mix_`, 7 `IMG_`** (powierzchnie, blit, kursor, tekstura / renderer,
+  `SDL_GetTicks`, RWops; lista wzrośnie o okno i zdarzenia z `video/sdl.cpp`, który jeszcze się nie kompiluje),
+  55 `lua`, 31 `tolua`, 7 `gz` (biblioteki do zbudowania), reszta to biblioteka C++ i libc.
+- Uwaga do skryptów: w tym obrazie Dockera nie montować niczego w `/tools` – kompilator przestaje być widoczny.
+
+## Budowa dla Amigi (26.11.2026)
+
+`sh tools/build_amiga.sh [clean]` → `build/amiga/stratagus` (bez symboli), `stratagus.debug`, `build.log`, `stratagus.map`.
+Drzewo budowy w wolumenie Dockera `amiwargus-build`; źródła = `git HEAD` upstreamu + wszystkie `patches/*.patch`
+(zmiany w drzewie roboczym `upstream/stratagus` nie wchodzą, dopóki nie trafią do łatki). Potrzebny wcześniej wzorzec PC
+(`tolua.cpp`, `version-generated.h` z `build/pc-ref/stratagus`).
+
+- **`port/amiga/CMakeLists.txt`** buduje wszystko ze źródeł dołączonych do Stratagusa (`third-party`):
+  SDL 2.32.10, SDL_image (PNG z paletą przez stb_image), SDL_mixer (WAV, Ogg przez stb_vorbis, bez MIDI),
+  Lua 5.1.5 + tolua++, zlib, guisan i silnik. Flagi: `-O2 -m68040 -mtune=68060 -mhard-float -mcrt=nix20
+  -fno-threadsafe-statics`.
+- **Warstwa SDL (decyzja robocza Claude, w ramach „natywny backend z podzbiorem SDL2”):** zamiast pisać własne
+  powierzchnie i blity jak w Diablo, port używa **oryginalnego kodu SDL2** dla powierzchni, blitów, palet, zdarzeń,
+  RWops i renderera programowego, a własne są tylko sterowniki: konfiguracja `port/amiga/sdl/SDL_config.h`,
+  zegar `amiga_timer.c` (`ReadEClock`), a w F3.4 obraz RTG, zdarzenia Intuition i dźwięk. Powód: Stratagus używa
+  59 funkcji `SDL_` z pełną semantyką (8 i 32 bity, klucz koloru, alfa), a kod SDL jest sprawdzony. Na razie sterowniki
+  obrazu i dźwięku to `dummy` z SDL. Szybka droga obrazu (zmiany do VRAM) zastąpi później `SDL_Renderer`.
+- **Zmiany w kodzie upstreamu:** tylko `patches/0002-amiga-types.patch` (`Uint32` w `graphic.cpp`, typ `SyncRandSeed`
+  w `util.cpp`; na m68k `uint32_t` to `unsigned long`). Reszta poza upstreamem: `port/amiga/compat/ifaddrs.h` (atrapa),
+  `compat/mdns.h` + `src/mdns_amiga.cpp` (wykrywanie gier LAN wyłączone – mDNS wymaga IPv6), `src/amiga_start.c`
+  (stos 1 MB z `__stkinit`, `$VER`, `memalign`), definicje `PIXMAPS` i `INADDR_LOOPBACK`.
+- **Wynik:** 0 nieudanych kroków, program 5,85 MB (z symbolami 6,57 MB): kod 5,24 MB, dane 57 KB, BSS 1,33 MB.
+  Sprawdzenie binarki: `___stkinit` jest (stos z ikony będzie powiększany), 64-bitowych `MULS.L`/`DIVS.L` **0**.
+- **Znane ryzyka przed pierwszym uruchomieniem:** `std::filesystem` (zawiesił Amigę 2 w programie próbnym), kod
+  nieprzygotowany na big endian, `libsocket` z libnix otwiera `bsdsocket.library` (do sprawdzenia start bez stosu TCP).
+- Konfiguracja WinUAE: `C:miga-dev\winuae\AmiWargus_A1200_OS32_net.uae` (`tools/make_winuae_cfg.py`), woluminy
+  `AMIW:` = `build/amiga`, `AMIWDATA:` = `build/pc-ref/data`. Program próbny `tools/amiga/fsprobe.cpp`
+  (`build/amiga/fsprobe`) sprawdza operacje `std::filesystem` krok po kroku – jeszcze nieuruchomiony.
+
+## Pierwsze uruchomienie w WinUAE (26.11.2026)
+
+Uruchamianie: `Execute AMIW:run-bench AMIW: AMIWDATA: <ostatni cykl> <krok> <cykl z rysowaniem> scripts/singleplayer.lua`
+(`tools/amiga/run-bench`); wyniki w `RAM:amibench.txt`, `RAM:amiw-out.txt`, a w budowie ze śladem
+(`sh tools/build_amiga.sh -DAMIW_TRACE=ON`) także `RAM:amiw-trace.txt` i `RAM:amiw-err.txt` (stderr).
+Restart zawieszonego emulatora: `tools/winuae_restart.ps1`. `tools/trace_run.sh` pokazuje, gdzie kończy się ślad.
+
+**Wynik:** silnik wczytuje skrypty Wargusa i mapę z `AMIWDATA:`, gra 900 cykli sceny 8 AI i kończy się czysto.
+`SyncHash` w cyklu 900 = **`5610f896`, tak samo jak na PC** (cykle 300 i 600 nie mają odpowiednika w zapisie PC).
+Czyli logika gry jest zgodna z PC także na big endian. Zapis: `docs/bench-winuae-first-run-2026-11-26.txt` –
+czasy z emulatora nie są pomiarem.
+
+**Błędy znalezione po drodze (wszystkie w kompilatorze / bibliotekach, nie w grze):**
+
+1. **libstdc++ tego kompilatora nie pasuje do libnix w dwóch symbolach** (`tools/check_stdcxx_libc.sh`):
+   - `___errno`: libstdc++ woła go jak funkcję `int *__errno(void)`, w libnix to zmienna → skok w dane przy
+     każdym odczycie `errno` w bibliotece. To był powód zawieszenia Amigi 2 przez `fs::exists()` brakującego pliku
+     (nie dwukropek w ścieżce).
+   - `__ctype_`: libstdc++ bierze jego adres jako tablicę klas znaków, w libnix to wskaźnik na tablicę →
+     `strumień >> słowo` dzielił tekst w losowych miejscach (błąd „That isn't a number 'ange'”).
+   **Poprawka:** budowa linkuje kopię `libstdc++.a`, w której te symbole (oraz `_stat`, `_lstat`) są przemianowane
+   (`objcopy --redefine-sym`) na funkcje i tablicę z `port/amiga/src/amiga_start.c`. Dotyczy każdego portu C++ na
+   tym obrazie Dockera z `-mcrt=nix20`.
+2. **Globalne obiekty, których konstruktory nie wracają** (program wisiał przed `main`): `std::regex` w
+   `video/shaders.cpp` (plik zastąpiony przez `port/amiga/src/shaders_amiga.cpp`, bez shaderów) i `std::random_device`
+   w `stratagus/util.cpp` oraz `network/netconnect.cpp` (na Amidze ziarno z zegara, łatka 0002).
+3. **`std::filesystem`:** po poprawce `errno` działają operacje używane przez silnik (`tools/amiga/fsprobe.cpp`:
+   `exists`, `is_directory`, `create_directories`, `file_size`, `directory_iterator`, `remove`, `absolute`,
+   `current_path`). Nadal wisi `remove_all` (silnik go nie używa). `stat` dla ścieżki prowadzącej przez plik daje
+   w libnix `EPERM` i `fs::exists()` rzucało wyjątek → `amiw_stat()`: każdy nieudany `stat` to „nie ma pliku”.
+   `fs::path` nie zna dwukropka: `is_absolute("RAM:x")` = fałsz, `absolute("data")` = `System:/data`,
+   łączenie daje `AMIWDATA:/maps/...` – AmigaDOS to przyjmuje.
+4. **SDL:** `SDL_timer.c` wymaga wątków także przy `SDL_THREADS_DISABLED` → cały zegar w `port/amiga/sdl/amiga_timer.c`.
+   Sterownik dźwięku `dummy` wymaga wątku (brak dźwięku do czasu własnego sterownika).
+5. **Szukanie ikony okna** w `/usr/share/pixmaps` wyłączone dla Amigi (łatka 0002).
+6. **`getenv()` z libnix widzi tylko zmienne lokalne Shella (`Set`), nie globalne (`SetEnv`)** – skrypt używa `Set`.
+7. AmiAgent: `run` czeka na koniec programu, więc przy zawieszonym programie agent nie odpowiada na `ping`,
+   choć system żyje; programy mogące się zawiesić uruchamiać przez `start`.
+
+Łatki na upstream: `0001` pomiar pętli gry, `0002` typy + `random_device` + ikona okna, `0003` ślad startu
+(tylko z `-DAMIW_TRACE`).
+
+## Pierwsze pomiary na Amidze 2 (A4000 + Warp 7060, 26.11.2026)
+
+Program i dane testowe: `WorkSD:Games/AmiWargus-test` (dane: `tools/make_data_zip.py` → `amiw-data.zip`, 27 MB,
+1365 plików, przesłanie 11 s, `UnZip` 35 s). Scena kontrolna: 8 AI, „Garden of war”, poziom 1, 900 cykli, sterowniki
+SDL `dummy` (rysowanie do pamięci jest liczone, wysyłania obrazu nie ma), rysowanie tylko w pierwszych cyklach.
+`SyncHash` w cyklach 300 / 600 / 900 = `1dc4c3f5` / `151fa4b4` / `5610f896` w każdym przebiegu; cykl 900 zgodny z PC.
+
+Narzędzia: sondy `AMIW_BENCH` (łatka 0001, także 6 kroków AI) i **profiler próbkujący** `port/amiga/src/amiga_prof.c`
+(z Diablo; `Set AMIW_PROFILE 1`, wynik `RAM:amiw-prof.txt`, zestawienie `sh tools/prof.sh [N]`).
+
+| Zmiana | Czas całej sceny | ms na cykl: cykle 1–300 / 301–600 / 601–900 | AI (`AiForceManager`), ms na cykl | Uwagi |
+|---|---|---|---|---|
+| pierwsza działająca wersja, `malloc` z libnix | ~90 s | 93 / 89 / 64 | 69–80 | profil: `malloc` 34,5% + `free` 29,0% próbek |
+| + `port/amiga/src/amiga_fastmalloc.c` (klasy rozmiarów, z Settlers) | ~45 s | 59 / 30 / 9 | 23 / 22 / 2,8 | `malloc`/`free` poza profilem; pamięć po wyjściu bez straty |
+
+**Amiga 1 (A1200 + Warp 1260, ta sama scena, A/B jedno po drugim, 26.11.2026):**
+
+| Zmiana | Czas całej sceny | ms na cykl: cykle 1–300 / 301–600 / 601–900 | `AiForceManager`, ms na cykl | Uwagi |
+|---|---|---|---|---|
+| A: szybki przydział pamięci, bez łatki AI | ~70 s | 73 / 43 / 8,7 | 38 / 36 / 2,7 | |
+| B: + `patches/0004` (`AiForce::IsBelongsTo` bez tablicy 2049 liczników) | ~48 s | 34 / 7,6 / 6,0 | 0,04 / 0,05 / 0,05 | `SyncHash` w 300/600/900 bez zmian, cykl 900 = PC |
+
+Przyczyna z łatki 0004: `IsBelongsTo` wołało `CountTypes()`, które przy każdym wywołaniu (wolna jednostka × 50
+oddziałów × 8 graczy AI, co sekundę gry) przydzielało i zerowało `std::vector` z 2049 licznikami (8 KB, duży blok
+z puli exec – stąd próbki w ROM-ie). Teraz liczony jest tylko potrzebny typ, bez przydziału; pod `#ifdef AMIWARGUS`,
+żeby wzorzec PC został bez zmian.
+
+Po obu zmianach logika na początku gry (58 jednostek): jednostki 1,2–1,5 ms + AI 0,4–1,9 ms + triggery 1,7–1,9 ms +
+minimapa 0,64 ms ≈ **4,5–6 ms na cykl, czyli ok. 15–18% budżetu 33,3 ms**. Pierwszy okres (34 ms) zawiera 12 klatek
+rysowania po ~0,45 s. Pamięć: `Avail FLUSH` przed i po dwóch przebiegach – różnica 25 KB Fast (w granicach szumu).
+Do zrobienia: ta sama scena przez 30 minut gry (poziom 1 i 5) na Amidze, żeby zobaczyć koszt przy 200–500 jednostkach.
+
+**Dłuższa gra na Amidze 1 (ta sama scena, bez ekranu, krok 1800 cykli = 1 minuta gry, 26.11.2026):**
+
+| Minuta gry | Jednostek | ms na cykl, przed | ms na cykl, po łatce punktu zbiórki | `AiForceManager` ms na cykl, przed → po | Uwagi |
+|---|---|---|---|---|---|
+| 1–4 | 66–94 | 9,4–12,2 | 9,5–12,3 | 0,05–0,09 | |
+| 5 | 101 | 21,9 | 22,1 | 0,09 | zapis automatyczny (co 5 min gry) – ok. 25 s |
+| 7 | 127 | 18,9 | 12,8 | 6,4 → 0,2 | |
+| 9 | 147 | **437** | **23,1** | **422 → 7,5** | początek szczytu AI |
+| 10–12 | 165–180 | 346 / 148 / 104 | nie zmierzono (limit 5 min testu) | 321 / 133 / 88 → ? | |
+| 13–17 | 171–190 | 15,9–27,3 | nie zmierzono | 0,13–0,17 | jednostki 9–17 ms na cykl |
+
+`SyncHash` zgodny z PC we wszystkich punktach obu przebiegów (do cyklu 30 600 przed łatką, do 16 200 po niej).
+Przebieg „przed” mógł być zakłócony pracą użytkownika na Amidze (czasy orientacyjne) i został zatrzymany po 36 minutach.
+
+- **Szczyt AI = szukanie punktu zbiórki oddziału** (`AiForceRallyPointFinder`): dla każdego odwiedzanego pola mapy
+  wołało `AiEnemyUnitsInDistance(…, 15)`, które przegląda 31×31 pól – do 16 384 × 961 odczytów pól na jedno szukanie;
+  profil: 64% próbek w `SelectFixed<1, IsAEnemyUnitOf<true>>`, ok. 1,6 s na wywołanie `AiForceManager`.
+  **Łatka 0004** (druga część): mapa „wróg w promieniu 15 pól” liczona raz na szukanie (`AmiwMarkEnemiesNear`).
+  Zostaje ok. 28 ms na wywołanie (przegląd całej mapy raz na szukanie) – do dalszego ograniczenia, jeśli będzie trzeba.
+- W tej samej łatce: `EnemyUnitFinder::Visit` przegląda jednostki bez budowania `std::vector` na każde pole
+  (nie było to wąskie gardło – zmiana z błędnego odczytu profilu, wynik identyczny).
+- **Błąd metody (do zapamiętania):** profil trzeba rozwiązywać symbolami z **tej samej budowy**, która działała na
+  Amidze. Raz użyłem nowszej `stratagus.debug` i dostałem fałszywą funkcję (73% w `vector::_M_realloc_append`).
+  `tools/prof_range.py` pokazuje, gdzie wewnątrz symbolu leżą próbki.
+- **Logika jednostek rośnie liniowo:** ok. 55 µs na jednostkę na cykl (1,7 ms przy 66, 10 ms przy 190 jednostkach).
+  Przy 500 jednostkach byłoby to ok. 27 ms, czyli prawie cały budżet – następny cel optymalizacji logiki.
+- **Zapis gry trwa ok. 25 s** (zapis automatyczny co 5 minut gry zatrzymuje grę; w profilu `crc32` i `vfprintf`) –
+  do poprawy (szybszy zapis, komunikat na ekranie) albo wyłączenia zapisu automatycznego na Amidze.
+- W profilu przebiegu bez ekranu nadal 9% próbek to `SDL_MapSurface` (rysowanie co 256 cykli) – do drogi obrazu.
+- **Testy na Amidze mają być krótkie (uwaga użytkownika):** `tools/bench_amiga.sh` zatrzymuje grę po
+  `AMIW_BENCH_TIMEOUT` sekundach (domyślnie 300).
+
+Pozostałe pozycje z Amigi 2 (µs na cykl, prawie bez zmian między przebiegami): jednostki 1600–2000 (58 jednostek), triggery
+1750–2000, minimapa 65 na cykl (650 µs co sekundę), szukanie drogi ~140. **Jedna klatka rysowania (640×480, 32 bity,
+droga upstreamu, bez wysyłania): ok. 0,45 s** (12 klatek w pierwszych 300 cyklach = 18 ms na cykl) – 240 razy wolniej
+niż na PC, czyli dużo gorzej niż zgrubne 35–70×; to potwierdza, że droga obrazu musi być napisana od nowa.
+
+Profil po zmianie przydziału (2258 próbek, w tym ładowanie): `SDL_MapSurface` 12,4%, `memset` 8,9%, wczytywanie
+obrazów 6,7%, `ColorCycleSurface` 5,9%, `CGraphic::Flip` 3,9%, `SDL_CalculateBlit0` 3,7%; ok. 30% próbek poza kodem
+gry w ROM-ie (`00f8xxxx`) – do wyjaśnienia (wywołania systemu: pamięć, pliki). `AiForceManager` w pierwszych 600
+cyklach nadal 22–23 ms na cykl – do wyjaśnienia.
+
+Stosunek PC → 68060 z tej sceny: logika jednostek 37 µs → 1,7–2,0 ms (ok. 50×), triggery Lua 33 µs → 1,8 ms (ok. 55×).
+Mieści się w zakresie 35–70× z Syndicate Wars.
+
+## Sterownik obrazu (26.11.2026)
+
+`port/amiga/sdl/amiga_video.c` – sterownik SDL2 dla Picasso96. SDL ma stałą listę sterowników, więc plik definiuje
+`DUMMY_bootstrap` (katalog `video/dummy` SDL nie jest budowany) i SDL nie wymaga łatki.
+
+- **Ekran:** własny ekran RTG o rozmiarze okna gry (`p96BestModeIDTags`, głębie próbowane po kolei 32, 24, 16, 15),
+  okno tła bez ramki. Jeden ekran na całe życie programu; zamykany w `VideoQuit` i przez `atexit` (wyjście przez `exit()`).
+- **Klatka:** gra składa obraz w `TheScreen` (Fast RAM, 32 bity, bajty X R G B); `AMIW_PresentARGB()` wysyła go
+  `p96WritePixelArray()`. Łatka 0002 w `RealizeVideoMemory` omija teksturę i renderer programowy SDL (dwie kopie 1,2 MB).
+  **Na razie zawsze cała klatka** – bez listy zmian, bez przewijania w VRAM.
+- **Zdarzenia:** IDCMP – mysz, przyciski, klawisze surowe → kody SDL (tablica), tekst przez `MapRawKey`;
+  Ctrl-C i zamknięcie okna → `SDL_QUIT`.
+- **Bez ekranu:** zmienna `AMIW_HEADLESS` (pomiary logiki); `run-bench ... ON` otwiera ekran.
+- **Sprawdzone w WinUAE:** obraz gry poprawny (mapa, minimapa, panel, okno „Tips”); Ctrl-C (`stop stratagus`) kończy grę,
+  ekran się zamyka, wraca Workbench.
+- **Sprawdzone przez użytkownika na Amidze 1 (26.11.2026):** menu gry, klawisze i mysz działają; normalny start
+  `Execute run-game <katalog>/ <katalog>/data` (`tools/amiga/run-game`).
+- **Kursor sprzętowy:** kursor gry jest wskaźnikiem Intuition okna (`pointerclass`, 32 piksele szerokości, 3 kolory:
+  obrazek kursora dzielony według jasności na ciemny / średni / jasny, każdy ze średnim kolorem swoich pikseli,
+  kolory w pisakach 17–19 ekranu). Porusza nim karta, więc nadąża za myszą niezależnie od liczby klatek. Silnik ma
+  do tego gotową drogę (`Preference.HardwareCursor`, `SDL_CreateColorCursor`); łatka 0002 włącza ją na Amidze po
+  wczytaniu ustawień. Powód: przy ~6 kl./s rysowany kursor wlókł się za systemowym (uwaga użytkownika); po zmianie
+  użytkownik potwierdził, że działa dobrze.
+- Dźwięku nie ma.
+
+### Pierwszy obraz na Warpie i czas klatki (Amiga 1, A1200 + Warp 1260, 26.11.2026)
+
+Scena: początek gry 8 AI z oknem „Tips” na ekranie, 640×480, własny ekran RTG, rysowana każda klatka
+(`run-bench … 150 50 0 scripts/singleplayer.lua ON`, limit 2,5 min). Obraz poprawny
+(`docs/first-picture-amiga1-2026-11-26.png`, identyczny z WinUAE). Po wyjściu ekran zamknięty, `Avail FLUSH`
+przed/po: +65 KB Fast (bez straty).
+
+| Zmiana | Rysowanie klatki (`UpdateDisplay`) | Wysłanie (`p96WritePixelArray`, cała klatka) | Mgła | Razem klatka | Kl./s |
+|---|---|---|---|---|---|
+| droga upstreamu + bezpośrednie wysyłanie | 445 ms | 44 ms | 3,4 ms | ~493 ms | ~2 |
+| + `patches/0005` (SDL: paleta i tablice przeliczania) | **119 ms** | 44 ms | 3,4 ms | ~166 ms | ~6 |
+
+- **Przyczyna (profil: 58% `SDL_MapSurface` + 16% pętle blitów):** silnik ustawia paletę czcionki przed **każdym
+  znakiem** (`VideoDrawChar`) i kolory gracza przed każdą jednostką; `SDL_SetPaletteColors` zawsze podbija wersję
+  palety, więc następny blit przebudowuje 256-elementową tablicę 8 → 32 bity, a `Map1toN` robi 4 dzielenia na kolor
+  (ok. 0,4 ms na tablicę na 68060).
+- **Łatka 0005** (tylko `__amigaos__`, wynik identyczny): te same kolory nie zmieniają wersji palety; `Map1toN`
+  bez dzieleń, gdy modulacja = 255. `tools/build_amiga_inner.sh` bierze teraz także `third-party` z gita (`git archive`),
+  żeby łatki na SDL nakładały się na czyste drzewo.
+- Po łatce w profilu: 39% pętle blitów 8 → 32 bity SDL (`SDL_blit_1.c`, funkcje statyczne liczone pod poprzedni
+  symbol), reszta rozproszona. Wysłanie całej klatki 1,2 MB = 27 MB/s.
+- **Do zrobienia w drodze obrazu (kolejność wg zysku):** rysować i wysyłać tylko zmiany (teraz cała klatka co klatkę),
+  pętle blitów z kluczem koloru w asemblerze / 8-bitowy bufor ramki z paletą zamiast 32 bitów, przewijanie w VRAM.
+- Logika w tej scenie: jednostki 1,0 ms + AI 0,4 ms + triggery 1,8 ms na cykl.
+
+**Podział klatki po łatce 0005** (ta sama scena, sondy `(d-…)` z łatki 0001, Amiga 1, `docs/bench-amiga1-frame-parts-2026-11-26.txt`):
+
+| Część klatki | ms | Co to jest |
+|---|---|---|
+| czyszczenie całego ekranu | 18,8 | `FillRectangleClip` 640×480×4 = 1,2 MB przed każdą klatką |
+| tło mapy (kafelki 8 → 32 bity) | 34,9 | widok ok. 15×15 kafelków 32×32 |
+| jednostki, pociski | ~3,5 | kilka jednostek na początku gry |
+| mgła wojny (rysowanie) | 0,4 | + 3,4 ms liczenia mgły poza `UpdateDisplay` |
+| panel i paski (UI) | 28,1 | wypełniacze panelu, minimapa, zasoby, przyciski |
+| widżety menu (guichan) | 33,1 | w tej scenie okno „Tips”; bez okna mniej |
+| **rysowanie razem** | **119** | |
+| wysłanie całej klatki na kartę | 44,5 | 1,2 MB, 27 MB/s |
+
+Wniosek: nie ma jednej drogiej pętli – wszystko jest ograniczone przepustowością pamięci (30–65 MB/s) przy 4 bajtach
+na piksel, a silnik rysuje i wysyła cały ekran w każdej klatce. Dwie drogi (decyzja użytkownika):
+
+1. **8 bitów z paletą (ekran CLUT)** – jak oryginał (256 kolorów): 4 razy mniej bajtów w każdej z powyższych pozycji,
+   cykl kolorów przez paletę karty zamiast przemalowywania. Wymaga sprawdzenia miejsc silnika, które zakładają
+   32 bity (mgła z przezroczystością, cienie, kursory, widżety) – większa przebudowa, największy zysk.
+2. **Zostać przy 32 bitach i rysować tylko zmiany** – panel i tło mapy z pamięci podręcznej, wysyłanie zmienionych
+   prostokątów, przewijanie w VRAM. Mniej ryzyka dla wyglądu, ale każda zmieniona część nadal kosztuje 4 bajty na piksel.
+
+Niezależnie od wyboru: czyszczenie całego ekranu przed klatką (18,8 ms) jest do usunięcia, bo mapa i panel zakrywają ekran.
+
+## Decyzje
+
+| Data | Decyzja | Kto |
+|---|---|---|
+| 26.11.2026 | „robić 1–4”, dane w `warcraft2/` – odczytane jako: wykonać kroki 1–4 fazy 0. Czy to także zgoda na propozycje 1–4 poniżej – do potwierdzenia | użytkownik |
+| 26.11.2026 | **Sposób D**, port ze źródeł, łatki w `patches/` | użytkownik |
+| 26.11.2026 | **Kompilator:** gcc z obrazu Dockera używanego w Diablo (C++17), nie bebbo 6.5 | użytkownik |
+| 26.11.2026 | **Warstwa platformy:** natywny backend AmigaOS z własnym podzbiorem SDL2 (wzór: Diablo `port/sdl`) | użytkownik |
+| 26.11.2026 | **Punkt startu: `master`** Stratagusa (f9e030b2c, 3.3.3) i Wargusa (24672aed) | użytkownik |
+| 26.11.2026 | Testy na **Amidze 2** (A4000 + Warp 7060); Amiga 1 niedostępna | użytkownik |
+
+### Propozycje do decyzji użytkownika (❓)
+
+1. **Sposób D (port ze źródeł)**, upstream w `upstream/`, zmiany jako łatki w `patches/`.
+2. **Kompilator:** gcc z obrazu Diablo (C++17 wymagane), nie bebbo 6.5. Alternatywa: starszy tag
+   silnika z C++11 – traci się poprawki i zgodność z obecnym Wargusem.
+3. **Warstwa platformy:** natywny backend AmigaOS (wzór: C&C `video_amiga.cpp`, Diablo – własny
+   podzbiór SDL2), nie pełne SDL. Powód: reguły Warpa (bufor w Fast RAM, do VRAM tylko zmiany,
+   nigdy odczyt VRAM, jeden ekran RTG na życie programu). Bez pomiarów – to propozycja, nie wynik.
+4. **Źródła portu OS4:** w upstreamie ich nie ma. Użytkownik może poprosić autora (Steffen Häuser,
+   adres w readme paczki OS4) – zaoszczędziłoby to szukania błędów big endian.
+5. **Wyłączyć w pierwszej wersji:** Theora (filmy), OpenMP, StackTrace, shadery OpenGL, sieć, edytor.
+6. **Punkt startu:** `v3.3.2` czy `master`.
+
+## Ustalenia koordynatora WARP HUB (26.11.2026)
+
+- Nazwa programu i szuflady krótka (`AmiWargus`), klucz katalogu `amiwargus`; nazwy plików ≤ 30 znaków z `.info`.
+- W nazwie programu i ikonie nie używać słowa „Warcraft”; dane tylko z oryginalnej płyty użytkownika.
+- Znane błędy kompilacji bebbo 6.5 (C&C `-O3`, OpenDUNE `-O2`) → od początku tryb porównania PC–Amiga.
+- PC jest w sieci domowej (Amiga 1, RP4); Amiga 2 po przełączeniu przez koordynatora. RP4 tylko przez koordynatora.
+- Commit i push tylko na słowo użytkownika.
+- **`std::filesystem` (wzór z Diablo, niesprawdzone tutaj):** na Amidze go nie używać – ścieżki
+  z dwukropkiem (`PROGDIR:`, `Work:Games`) traktuje jak zwykły znak. DevilutionX definiuje
+  `DVL_NO_FILESYSTEM` dla `__amigaos__` (`Source/utils/stdcompat/filesystem.hpp`) i ma zamienniki
+  w `Source/utils/file_util.cpp`. Dla Stratagusa: jedna cienka warstwa (exists, is_directory,
+  create_directories, lista katalogu) nad 33 plikami z `std::filesystem`, z implementacją AmigaOS.
+- **`<charconv>`:** sprawdzić w gcc z obrazu crosstools, czy jest `from_chars` dla liczb całkowitych;
+  dla zmiennoprzecinkowych zapas `strtod`.
+- Wzory w Diablo: `Diablo/docs/PORTING.md` (F0, kompilator), `Diablo/port/sdl` (podzbiór SDL2),
+  `CMake/platforms/amiga.cmake` (bez sieci, format 8-bit, atrapa wątków).
+
+## Ryzyka
+
+Lista w `CLAUDE.md`. Dodane po przeglądzie kodu: C++17 na m68k (`std::filesystem`), klatka 32-bitowa,
+brak obsługi big endian w całym silniku (zapisy, powtórki, PUD, sieć).
+
+## Tabela wydajności
+
+(pusta – pierwsze pomiary po fazie 3, tylko na prawdziwej Amidze)
+
+## Znane różnice
+
+(brak)

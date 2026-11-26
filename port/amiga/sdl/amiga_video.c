@@ -1,0 +1,597 @@
+/* AmiWargus: SDL2 video driver for AmigaOS 3 with Picasso96 (RTG).
+
+   It takes the place of SDL's dummy driver (SDL/src/video/dummy is not built): the list of
+   drivers in SDL_video.c is fixed, so this file defines DUMMY_bootstrap and SDL needs no change.
+   With the variable AMIW_HEADLESS set the driver stays headless (benchmarks: no screen, no
+   events); otherwise it opens its own RTG screen of the window size and a backdrop window.
+
+   One screen is opened for the whole life of the program and closed in VideoQuit, or by the
+   atexit handler when the program leaves through exit() (PORTING_PLAN: every open and close of
+   an RTG screen loses a screen bitmap on the Warp, and a screen left open blocks the machine).
+
+   Picture: the game composes the frame in Fast RAM (32 bits, bytes X R G B). AMIW_PresentARGB()
+   sends it with p96WritePixelArray(); this first version always sends the whole frame.
+   Input: IDCMP mouse and raw keys -> SDL events. Ctrl-C and the close request -> SDL_QUIT. */
+#include "SDL_internal.h"
+
+#include <exec/types.h>
+#include <intuition/intuition.h>
+#include <intuition/screens.h>
+#include <graphics/gfx.h>
+#include <devices/inputevent.h>
+#include <dos/dos.h>
+#include <libraries/Picasso96.h>
+#include <proto/exec.h>
+#include <proto/dos.h>
+#include <proto/intuition.h>
+#include <proto/graphics.h>
+#include <proto/keymap.h>
+#include <proto/Picasso96.h>
+
+#include <stdlib.h>
+
+#include "SDL_video.h"
+#include "SDL_hints.h"
+#include "video/SDL_sysvideo.h"
+#include "video/SDL_pixels_c.h"
+#include "events/SDL_events_c.h"
+#include "events/SDL_mouse_c.h"
+#include "events/SDL_keyboard_c.h"
+
+struct Library *P96Base;
+struct Library *KeymapBase;
+
+static int amiHeadless;                 /* variable AMIW_HEADLESS */
+static struct Screen *amiScreen;
+static struct Window *amiWindow;
+static SDL_Window *amiSdlWindow;
+static void *amiFrame;                  /* window framebuffer of the SDL software renderer */
+static int amiFrameW, amiFrameH;
+static int amiCleanupSet;
+
+/* ---- mouse pointer ------------------------------------------------------------------------
+   The cursor of the game becomes the Intuition pointer of our window (a sprite moved by the
+   card), so it follows the mouse at once, whatever the frame rate is. An Intuition pointer has
+   three colours: the cursor picture (up to 32x32, true colour with alpha) is reduced to dark,
+   middle and light by brightness, each with the average colour of its pixels. */
+#include <intuition/pointerclass.h>
+
+#define AMI_MAX_CURSORS 96
+typedef struct AmiCursor {
+    struct BitMap *bm;
+    Object *pointer;
+    ULONG rgb[3][3];          /* 32-bit colour values of pens 17..19 */
+} AmiCursor;
+
+static AmiCursor *amiCursors[AMI_MAX_CURSORS];
+static AmiCursor *amiShown;
+static UWORD *amiBlankPointer;
+
+static void AMI_ApplyPointer(AmiCursor *c)
+{
+    if (!amiWindow) {
+        return;
+    }
+    if (c && c->pointer) {
+        int i;
+        for (i = 0; i < 3; ++i) {
+            SetRGB32(&amiScreen->ViewPort, 17 + i, c->rgb[i][0], c->rgb[i][1], c->rgb[i][2]);
+        }
+        SetWindowPointer(amiWindow, WA_Pointer, (ULONG)c->pointer, TAG_DONE);
+    } else {
+        if (!amiBlankPointer) {
+            amiBlankPointer = (UWORD *)AllocVec(16, MEMF_CHIP | MEMF_CLEAR);
+        }
+        if (amiBlankPointer) {
+            SetPointer(amiWindow, amiBlankPointer, 1, 16, 0, 0);
+        }
+    }
+}
+
+static void AMI_ReleaseCursorData(AmiCursor *c)
+{
+    if (amiShown == c) {
+        amiShown = NULL;
+        if (amiWindow) {
+            ClearPointer(amiWindow);
+        }
+    }
+    if (c->pointer) {
+        DisposeObject(c->pointer);
+        c->pointer = NULL;
+    }
+    if (c->bm) {
+        FreeBitMap(c->bm);
+        c->bm = NULL;
+    }
+}
+
+static SDL_Cursor *AMI_CreateCursor(SDL_Surface *surface, int hot_x, int hot_y)
+{
+    /* surface: SDL_PIXELFORMAT_ARGB8888 (SDL converts before the call) */
+    SDL_Cursor *cursor;
+    AmiCursor *c;
+    const int w = surface->w > 32 ? 32 : surface->w;
+    const int h = surface->h > 48 ? 48 : surface->h;
+    int x, y, i, slot = -1;
+    int minL = 255, maxL = 0, t1, t2;
+    ULONG sum[3][3] = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } };
+    ULONG count[3] = { 0, 0, 0 };
+
+    for (i = 0; i < AMI_MAX_CURSORS; ++i) {
+        if (!amiCursors[i]) {
+            slot = i;
+            break;
+        }
+    }
+    cursor = (SDL_Cursor *)SDL_calloc(1, sizeof(*cursor));
+    c = (AmiCursor *)calloc(1, sizeof(*c));
+    if (!cursor || !c || slot < 0) {
+        SDL_free(cursor);
+        free(c);
+        SDL_OutOfMemory();
+        return NULL;
+    }
+    cursor->driverdata = c;
+    amiCursors[slot] = c;
+    if (amiHeadless || !amiWindow) {
+        return cursor; /* nothing to show */
+    }
+
+    /* brightness range of the visible pixels */
+    for (y = 0; y < h; ++y) {
+        const Uint32 *row = (const Uint32 *)((const Uint8 *)surface->pixels + y * surface->pitch);
+        for (x = 0; x < w; ++x) {
+            const Uint32 p = row[x];
+            if ((p >> 24) >= 128) {
+                const int l = (int)((((p >> 16) & 255) * 77 + ((p >> 8) & 255) * 150 + (p & 255) * 29) >> 8);
+                if (l < minL) minL = l;
+                if (l > maxL) maxL = l;
+            }
+        }
+    }
+    t1 = minL + (maxL - minL) / 3;
+    t2 = minL + (maxL - minL) * 2 / 3;
+
+    c->bm = AllocBitMap(32, h, 2, BMF_CLEAR, NULL);
+    if (c->bm) {
+        for (y = 0; y < h; ++y) {
+            const Uint32 *row = (const Uint32 *)((const Uint8 *)surface->pixels + y * surface->pitch);
+            UBYTE *p0 = c->bm->Planes[0] + y * c->bm->BytesPerRow;
+            UBYTE *p1 = c->bm->Planes[1] + y * c->bm->BytesPerRow;
+            for (x = 0; x < w; ++x) {
+                const Uint32 p = row[x];
+                if ((p >> 24) >= 128) {
+                    const int r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
+                    const int l = (r * 77 + g * 150 + b * 29) >> 8;
+                    const int k = l <= t1 ? 0 : (l <= t2 ? 1 : 2);   /* pen k + 1 */
+                    const UBYTE bit = (UBYTE)(0x80 >> (x & 7));
+                    if ((k + 1) & 1) p0[x >> 3] |= bit;
+                    if ((k + 1) & 2) p1[x >> 3] |= bit;
+                    sum[k][0] += r;
+                    sum[k][1] += g;
+                    sum[k][2] += b;
+                    ++count[k];
+                }
+            }
+        }
+        for (i = 0; i < 3; ++i) {
+            int j;
+            for (j = 0; j < 3; ++j) {
+                const ULONG v = count[i] ? sum[i][j] / count[i] : (ULONG)(i * 127);
+                c->rgb[i][j] = v * 0x01010101UL;
+            }
+        }
+        c->pointer = NewObject(NULL, (UBYTE *)"pointerclass",
+                               POINTERA_BitMap, (ULONG)c->bm,
+                               POINTERA_XOffset, -hot_x, POINTERA_YOffset, -hot_y,
+                               POINTERA_WordWidth, 2,
+                               POINTERA_XResolution, POINTERXRESN_SCREENRES,
+                               POINTERA_YResolution, POINTERYRESN_SCREENRES,
+                               TAG_DONE);
+    }
+    return cursor;
+}
+
+static int AMI_ShowCursor(SDL_Cursor *cursor)
+{
+    amiShown = cursor ? (AmiCursor *)cursor->driverdata : NULL;
+    AMI_ApplyPointer(amiShown);
+    return 0;
+}
+
+static void AMI_FreeCursor(SDL_Cursor *cursor)
+{
+    if (cursor) {
+        AmiCursor *c = (AmiCursor *)cursor->driverdata;
+        if (c) {
+            int i;
+            for (i = 0; i < AMI_MAX_CURSORS; ++i) {
+                if (amiCursors[i] == c) {
+                    amiCursors[i] = NULL;
+                }
+            }
+            AMI_ReleaseCursorData(c);
+            free(c);
+        }
+        SDL_free(cursor);
+    }
+}
+
+/* ---- closing: one place, also reached through atexit ------------------------------------- */
+
+static void AMI_CloseDisplay(void)
+{
+    int i;
+    /* pointers first: their bitmaps and objects belong to the window being closed; the small
+       structs stay in the table, SDL may still free the cursors afterwards */
+    for (i = 0; i < AMI_MAX_CURSORS; ++i) {
+        if (amiCursors[i]) {
+            AMI_ReleaseCursorData(amiCursors[i]);
+        }
+    }
+    if (amiWindow) {
+        ClearPointer(amiWindow);
+    }
+    amiShown = NULL;
+    if (amiBlankPointer) {
+        FreeVec(amiBlankPointer);
+        amiBlankPointer = NULL;
+    }
+    if (amiWindow) {
+        struct Message *m;
+        Forbid();
+        while ((m = GetMsg(amiWindow->UserPort)) != NULL) {
+            ReplyMsg(m);
+        }
+        Permit();
+        CloseWindow(amiWindow);
+        amiWindow = NULL;
+    }
+    if (amiScreen) {
+        p96CloseScreen(amiScreen);
+        amiScreen = NULL;
+    }
+    if (amiFrame) {
+        free(amiFrame);
+        amiFrame = NULL;
+    }
+    if (KeymapBase) {
+        CloseLibrary(KeymapBase);
+        KeymapBase = NULL;
+    }
+    if (P96Base) {
+        CloseLibrary(P96Base);
+        P96Base = NULL;
+    }
+}
+
+/* ---- screen ------------------------------------------------------------------------------ */
+
+static ULONG AMI_FindMode(int w, int h, int *depth)
+{
+    static const int depths[] = { 32, 24, 16, 15 };
+    unsigned i;
+    for (i = 0; i < sizeof(depths) / sizeof(depths[0]); ++i) {
+        ULONG id = p96BestModeIDTags(P96BIDTAG_NominalWidth, w, P96BIDTAG_NominalHeight, h,
+                                     P96BIDTAG_Depth, depths[i], TAG_DONE);
+        if (id != INVALID_ID
+            && (int)p96GetModeIDAttr(id, P96IDA_WIDTH) == w && (int)p96GetModeIDAttr(id, P96IDA_HEIGHT) == h) {
+            *depth = depths[i];
+            return id;
+        }
+    }
+    return INVALID_ID;
+}
+
+static int AMI_OpenDisplay(SDL_Window *window)
+{
+    int depth = 0;
+    ULONG id;
+
+    if (amiScreen) {
+        return 0; /* one screen for the whole life of the program */
+    }
+    if (!P96Base) {
+        P96Base = OpenLibrary((CONST_STRPTR)"Picasso96API.library", 2);
+    }
+    if (!P96Base) {
+        return SDL_SetError("Picasso96API.library v2 not found (an RTG card is needed)");
+    }
+    if (!KeymapBase) {
+        KeymapBase = OpenLibrary((CONST_STRPTR)"keymap.library", 37);
+    }
+    id = AMI_FindMode(window->w, window->h, &depth);
+    if (id == INVALID_ID) {
+        return SDL_SetError("no RTG screen mode %dx%d with 15 to 32 bits", window->w, window->h);
+    }
+    amiScreen = p96OpenScreenTags(P96SA_DisplayID, id,
+                                  P96SA_Width, window->w, P96SA_Height, window->h,
+                                  P96SA_Depth, depth,
+                                  P96SA_Quiet, TRUE, P96SA_ShowTitle, FALSE,
+                                  P96SA_Title, (ULONG)"AmiWargus",
+                                  TAG_DONE);
+    if (!amiScreen) {
+        return SDL_SetError("cannot open the RTG screen %dx%d, %d bits", window->w, window->h, depth);
+    }
+    amiWindow = OpenWindowTags(NULL,
+                               WA_CustomScreen, (ULONG)amiScreen,
+                               WA_Left, 0, WA_Top, 0, WA_Width, window->w, WA_Height, window->h,
+                               WA_Backdrop, TRUE, WA_Borderless, TRUE, WA_Activate, TRUE,
+                               WA_RMBTrap, TRUE, WA_ReportMouse, TRUE,
+                               WA_SimpleRefresh, TRUE, WA_NoCareRefresh, TRUE,
+                               WA_IDCMP, IDCMP_MOUSEMOVE | IDCMP_MOUSEBUTTONS | IDCMP_RAWKEY
+                                         | IDCMP_CLOSEWINDOW | IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW,
+                               TAG_DONE);
+    if (!amiWindow) {
+        p96CloseScreen(amiScreen);
+        amiScreen = NULL;
+        return SDL_SetError("cannot open the window on the RTG screen");
+    }
+    return 0;
+}
+
+/* The game calls this in place of SDL_UpdateTexture + SDL_RenderCopy + SDL_RenderPresent:
+   pixels are 32 bits per pixel, bytes X R G B (SDL_PIXELFORMAT_RGB888 on big endian). */
+void AMIW_PresentARGB(const void *pixels, int pitch, int w, int h)
+{
+    struct RenderInfo ri;
+    if (!amiWindow || !pixels) {
+        return;
+    }
+    ri.Memory = (APTR)pixels;
+    ri.BytesPerRow = (WORD)pitch;
+    ri.pad = 0;
+    ri.RGBFormat = RGBFB_A8R8G8B8;
+    if (w > amiWindow->Width) w = amiWindow->Width;
+    if (h > amiWindow->Height) h = amiWindow->Height;
+    p96WritePixelArray(&ri, 0, 0, amiWindow->RPort, 0, 0, (UWORD)w, (UWORD)h);
+}
+
+/* 1 when a real screen is open (0: headless) */
+int AMIW_HasDisplay(void)
+{
+    return amiWindow != NULL;
+}
+
+/* ---- window framebuffer for SDL's software renderer (menus drawn through SDL_Renderer) ----- */
+
+static void AMI_DestroyWindowFramebuffer(_THIS, SDL_Window *window)
+{
+    (void)_this;
+    (void)window;
+    if (amiFrame) {
+        free(amiFrame);
+        amiFrame = NULL;
+    }
+}
+
+static int AMI_CreateWindowFramebuffer(_THIS, SDL_Window *window, Uint32 *format, void **pixels, int *pitch)
+{
+    AMI_DestroyWindowFramebuffer(_this, window);
+    amiFrameW = window->w;
+    amiFrameH = window->h;
+    amiFrame = calloc((size_t)amiFrameW * amiFrameH, 4);
+    if (!amiFrame) {
+        return SDL_OutOfMemory();
+    }
+    *format = SDL_PIXELFORMAT_RGB888;
+    *pixels = amiFrame;
+    *pitch = amiFrameW * 4;
+    return 0;
+}
+
+static int AMI_UpdateWindowFramebuffer(_THIS, SDL_Window *window, const SDL_Rect *rects, int numrects)
+{
+    (void)_this;
+    (void)window;
+    (void)rects;
+    (void)numrects;
+    if (amiFrame) {
+        AMIW_PresentARGB(amiFrame, amiFrameW * 4, amiFrameW, amiFrameH);
+    }
+    return 0;
+}
+
+/* ---- events ------------------------------------------------------------------------------ */
+
+static const SDL_Scancode amiRawToScancode[0x68] = {
+    /* 00 */ SDL_SCANCODE_GRAVE, SDL_SCANCODE_1, SDL_SCANCODE_2, SDL_SCANCODE_3, SDL_SCANCODE_4, SDL_SCANCODE_5,
+             SDL_SCANCODE_6, SDL_SCANCODE_7,
+    /* 08 */ SDL_SCANCODE_8, SDL_SCANCODE_9, SDL_SCANCODE_0, SDL_SCANCODE_MINUS, SDL_SCANCODE_EQUALS,
+             SDL_SCANCODE_BACKSLASH, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_KP_0,
+    /* 10 */ SDL_SCANCODE_Q, SDL_SCANCODE_W, SDL_SCANCODE_E, SDL_SCANCODE_R, SDL_SCANCODE_T, SDL_SCANCODE_Y,
+             SDL_SCANCODE_U, SDL_SCANCODE_I,
+    /* 18 */ SDL_SCANCODE_O, SDL_SCANCODE_P, SDL_SCANCODE_LEFTBRACKET, SDL_SCANCODE_RIGHTBRACKET,
+             SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_KP_1, SDL_SCANCODE_KP_2, SDL_SCANCODE_KP_3,
+    /* 20 */ SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_D, SDL_SCANCODE_F, SDL_SCANCODE_G, SDL_SCANCODE_H,
+             SDL_SCANCODE_J, SDL_SCANCODE_K,
+    /* 28 */ SDL_SCANCODE_L, SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_APOSTROPHE, SDL_SCANCODE_NONUSHASH,
+             SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_KP_4, SDL_SCANCODE_KP_5, SDL_SCANCODE_KP_6,
+    /* 30 */ SDL_SCANCODE_NONUSBACKSLASH, SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_V,
+             SDL_SCANCODE_B, SDL_SCANCODE_N, SDL_SCANCODE_M,
+    /* 38 */ SDL_SCANCODE_COMMA, SDL_SCANCODE_PERIOD, SDL_SCANCODE_SLASH, SDL_SCANCODE_UNKNOWN,
+             SDL_SCANCODE_KP_PERIOD, SDL_SCANCODE_KP_7, SDL_SCANCODE_KP_8, SDL_SCANCODE_KP_9,
+    /* 40 */ SDL_SCANCODE_SPACE, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_TAB, SDL_SCANCODE_KP_ENTER,
+             SDL_SCANCODE_RETURN, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_DELETE, SDL_SCANCODE_UNKNOWN,
+    /* 48 */ SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_KP_MINUS, SDL_SCANCODE_UNKNOWN,
+             SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_RIGHT, SDL_SCANCODE_LEFT,
+    /* 50 */ SDL_SCANCODE_F1, SDL_SCANCODE_F2, SDL_SCANCODE_F3, SDL_SCANCODE_F4, SDL_SCANCODE_F5, SDL_SCANCODE_F6,
+             SDL_SCANCODE_F7, SDL_SCANCODE_F8,
+    /* 58 */ SDL_SCANCODE_F9, SDL_SCANCODE_F10, SDL_SCANCODE_KP_LEFTPAREN, SDL_SCANCODE_KP_RIGHTPAREN,
+             SDL_SCANCODE_KP_DIVIDE, SDL_SCANCODE_KP_MULTIPLY, SDL_SCANCODE_KP_PLUS, SDL_SCANCODE_HELP,
+    /* 60 */ SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT, SDL_SCANCODE_CAPSLOCK, SDL_SCANCODE_LCTRL,
+             SDL_SCANCODE_LALT, SDL_SCANCODE_RALT, SDL_SCANCODE_LGUI, SDL_SCANCODE_RGUI
+};
+
+static void AMI_SendText(UWORD code, UWORD qualifier)
+{
+    struct InputEvent ie;
+    char buf[8];
+    LONG n;
+    if (!KeymapBase) {
+        return;
+    }
+    SDL_zero(ie);
+    ie.ie_Class = IECLASS_RAWKEY;
+    ie.ie_Code = code;
+    ie.ie_Qualifier = qualifier;
+    n = MapRawKey(&ie, (STRPTR)buf, sizeof(buf) - 1, NULL);
+    if (n == 1 && (unsigned char)buf[0] >= 32 && (unsigned char)buf[0] < 127) {
+        buf[1] = 0;
+        SDL_SendKeyboardText(buf);
+    }
+}
+
+static void AMI_PumpEvents(_THIS)
+{
+    struct IntuiMessage *m;
+    (void)_this;
+
+    if (SetSignal(0, 0) & SIGBREAKF_CTRL_C) {
+        SetSignal(0, SIGBREAKF_CTRL_C);
+        SDL_SendQuit();
+    }
+    if (!amiWindow) {
+        return;
+    }
+    while ((m = (struct IntuiMessage *)GetMsg(amiWindow->UserPort)) != NULL) {
+        const ULONG cls = m->Class;
+        const UWORD code = m->Code;
+        const UWORD qual = m->Qualifier;
+        const int x = m->MouseX;
+        const int y = m->MouseY;
+        ReplyMsg((struct Message *)m);
+
+        switch (cls) {
+            case IDCMP_MOUSEMOVE:
+                SDL_SendMouseMotion(amiSdlWindow, 0, 0, x, y);
+                break;
+            case IDCMP_MOUSEBUTTONS: {
+                const Uint8 state = (code & IECODE_UP_PREFIX) ? SDL_RELEASED : SDL_PRESSED;
+                Uint8 button = 0;
+                switch (code & ~IECODE_UP_PREFIX) {
+                    case IECODE_LBUTTON: button = SDL_BUTTON_LEFT; break;
+                    case IECODE_MBUTTON: button = SDL_BUTTON_MIDDLE; break;
+                    case IECODE_RBUTTON: button = SDL_BUTTON_RIGHT; break;
+                }
+                if (button) {
+                    SDL_SendMouseMotion(amiSdlWindow, 0, 0, x, y);
+                    SDL_SendMouseButton(amiSdlWindow, 0, state, button);
+                }
+                break;
+            }
+            case IDCMP_RAWKEY: {
+                const UWORD raw = code & 0x7F;
+                const int up = (code & IECODE_UP_PREFIX) != 0;
+                if (raw < 0x68 && amiRawToScancode[raw] != SDL_SCANCODE_UNKNOWN) {
+                    SDL_SendKeyboardKey(up ? SDL_RELEASED : SDL_PRESSED, amiRawToScancode[raw]);
+                    if (!up) {
+                        AMI_SendText(code, qual);
+                    }
+                }
+                break;
+            }
+            case IDCMP_CLOSEWINDOW:
+                SDL_SendQuit();
+                break;
+            case IDCMP_ACTIVEWINDOW:
+                SDL_SetKeyboardFocus(amiSdlWindow);
+                SDL_SetMouseFocus(amiSdlWindow);
+                break;
+            case IDCMP_INACTIVEWINDOW:
+                break;
+        }
+    }
+}
+
+/* ---- SDL driver ---------------------------------------------------------------------------- */
+
+static int AMI_CreateSDLWindow(_THIS, SDL_Window *window)
+{
+    (void)_this;
+    amiSdlWindow = window;
+    if (amiHeadless) {
+        return 0;
+    }
+    if (AMI_OpenDisplay(window) < 0) {
+        return -1;
+    }
+    SDL_SetKeyboardFocus(window);
+    SDL_SetMouseFocus(window);
+    return 0;
+}
+
+static void AMI_DestroyWindow(_THIS, SDL_Window *window)
+{
+    /* the screen stays open until VideoQuit: the game destroys and creates its window when the
+       video mode changes, and every screen open/close costs memory on the Warp */
+    (void)_this;
+    if (amiSdlWindow == window) {
+        amiSdlWindow = NULL;
+    }
+}
+
+static int AMI_VideoInit(_THIS)
+{
+    SDL_DisplayMode mode;
+    SDL_zero(mode);
+    mode.format = SDL_PIXELFORMAT_RGB888;
+    mode.w = 640;
+    mode.h = 480;
+    mode.refresh_rate = 60;
+    if (SDL_AddBasicVideoDisplay(&mode) < 0) {
+        return -1;
+    }
+    SDL_AddDisplayMode(&_this->displays[0], &mode);
+    if (!amiCleanupSet) {
+        amiCleanupSet = 1;
+        atexit(AMI_CloseDisplay);
+    }
+    {
+        SDL_Mouse *mouse = SDL_GetMouse();
+        mouse->CreateCursor = AMI_CreateCursor;
+        mouse->ShowCursor = AMI_ShowCursor;
+        mouse->FreeCursor = AMI_FreeCursor;
+    }
+    return 0;
+}
+
+static void AMI_VideoQuit(_THIS)
+{
+    (void)_this;
+    AMI_CloseDisplay();
+}
+
+static void AMI_DeleteDevice(SDL_VideoDevice *device)
+{
+    SDL_free(device);
+}
+
+static SDL_VideoDevice *AMI_CreateDevice(void)
+{
+    SDL_VideoDevice *device = (SDL_VideoDevice *)SDL_calloc(1, sizeof(SDL_VideoDevice));
+    if (!device) {
+        SDL_OutOfMemory();
+        return NULL;
+    }
+    amiHeadless = getenv("AMIW_HEADLESS") != NULL;
+    device->is_dummy = amiHeadless ? SDL_TRUE : SDL_FALSE;
+    device->VideoInit = AMI_VideoInit;
+    device->VideoQuit = AMI_VideoQuit;
+    device->PumpEvents = AMI_PumpEvents;
+    device->CreateSDLWindow = AMI_CreateSDLWindow;
+    device->DestroyWindow = AMI_DestroyWindow;
+    device->CreateWindowFramebuffer = AMI_CreateWindowFramebuffer;
+    device->UpdateWindowFramebuffer = AMI_UpdateWindowFramebuffer;
+    device->DestroyWindowFramebuffer = AMI_DestroyWindowFramebuffer;
+    device->free = AMI_DeleteDevice;
+    return device;
+}
+
+/* DUMMY_bootstrap is the name SDL_video.c lists; the driver is called "amiga" */
+VideoBootStrap DUMMY_bootstrap = {
+    "amiga", "AmiWargus Picasso96 video driver",
+    AMI_CreateDevice,
+    NULL
+};
