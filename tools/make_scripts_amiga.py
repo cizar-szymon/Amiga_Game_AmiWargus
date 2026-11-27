@@ -3,7 +3,8 @@
 Only the changed and the new files are written; tools/make_data_zip.py lays them over the data.
 - translate/pl_PL.po, translate/stratagus-pl.po: the Polish translation (port/wargus/pl_strings.py),
   and "Polski" in translate/translate.lua;
-- menus/options.lua: no Video menu (the Amiga version has one screen mode, 640x480).
+- menus/options.lua: no Video menu (the Amiga version has one screen mode, 640x480); the game
+  speed slider ends at 30; stratagus.lua: default game speed 25.
 Usage: python tools/make_scripts_amiga.py
 """
 import io
@@ -72,7 +73,14 @@ edit("translate/translate.lua", [
      '\t"English", "", "",\n\t"Polski", "scripts/translate/stratagus-pl.po", "scripts/translate/pl_PL.po",\n'),
 ])
 
+edit("stratagus.lua", [
+    # default game speed: 34 logic cycles a second (setting 30 gives 38, the top on the Amiga)
+    ('\tGameSpeed = 30,\n', '\tGameSpeed = 25, -- AmiWargus: 34 cycles a second, 30 is the top\n'),
+])
+
 edit("menus/options.lua", [
+    # the game speed slider ends at 30: faster settings only drop frames on a 68060
+    ('gamespeed = menu:addImageSlider(15, 75, ', 'gamespeed = menu:addImageSlider(15, 30, '),
     # the menu inside a game shows Video only before a game (GameCycle == 0); Language moves up
     ('      menu:addFullButton(_("Video (~<F9~>)"), "f9", 16, 40 + 36*3,\n'
      '\t\t\t function() RunVideoOptionsMenu() end)\n'

@@ -1136,6 +1136,29 @@ ustawienia 30 – szybsze ustawienia nic nie robiły. Teraz liczba klatek idzie 
 
 Powyżej 30 gra przyspiesza kosztem obrazu (pomijanie klatek); w ciężkiej bitwie procesor nie utrzyma tych temp.
 
+### Prędkość gry: góra 30, domyślnie 25; koszt ustawień z preferencji (27.11.2026)
+
+**Prędkość (decyzja użytkownika):** suwak Game Speed kończy się na 30 (38 cykli/s), klawisze + i - też nie idą
+wyżej (`GetRefreshRate`: `CyclesPerSecond` najwyżej 19), domyślnie **25 = 34 cykle/s** (29,4 ms na cykl; 35 się
+nie da, tempo to 2 x liczba całkowita). Tabela wyżej (ustawienia 60 i 100) opisuje stan sprzed tej zmiany.
+
+**Koszt ustawień** (`tools/pref_cost.py`, Amiga 2, początek potyczki 8 AI z mgłą, widok przewijany tam i z powrotem,
+bez pomijania klatek, prędkość 25; ms na cykl, wyniki: `docs/pref-cost-amiga2-2026-11-27.txt`):
+
+| Ustawienie | rysowanie | wysyłanie | razem cykl |
+|---|---|---|---|
+| jak ustawione (mgła „fast”, jeden widok) | 11,7 | 6,3 | 29,6 (czeka na takt) |
+| rodzaj mgły „tiled” | 222 | 46 | 274 |
+| rodzaj mgły „enhanced” (też z dwuliniową) | – | – | przebieg nie skończył się w 4 min |
+| widoki 1 + 1 | 66 | 46 | 118 |
+| widoki x4 | 69 | 46 | 120 |
+| lepsze efekty wył., obrażenia wł., odbite budynki, kursor sprzętowy, prostsze celowanie wył., minimapa bez terenu | 11,7 | 6,3 | 29,6 |
+
+Wnioski: inne rodzaje mgły i podzielony widok wyłączają rysowanie przyrostowe (cały ekran co klatkę) – do usunięcia
+z menu. Ograniczenia pomiaru: scena bez walk, więc „obrażenia”, „lepsze efekty” i celowanie nie były naprawdę
+obciążone; „mgła wojny wył.” nie zadziałała (start potyczki ustawia mgłę sam); styl zaznaczenia i rozkazy wymagają
+zaznaczonych jednostek – nie mierzone.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

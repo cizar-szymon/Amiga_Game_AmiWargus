@@ -1,0 +1,14 @@
+case (ms per cycle)           wall |   units      ai     fow minimap    draw present
+as set (base)                29.64 |    1.64    0.71    0.53    0.18   11.70    6.28
+fog type enhanced          did not finish
+fog enhanced + bilinear    did not finish
+fog type tiled              274.08 |    1.65    0.71    0.52    0.18  222.42   46.35
+fog of war off               29.64 |    1.64    0.71    0.53    0.19   11.77    6.28
+enhanced effects off         29.64 |    1.66    0.71    0.53    0.19   11.69    6.32
+show damage on               29.64 |    1.65    0.71    0.52    0.18   11.70    6.27
+mirrored buildings on        29.64 |    1.65    0.71    0.53    0.19   11.75    6.27
+viewports 1 + 1             118.04 |    1.65    0.70    0.58    0.19   66.25   46.45
+viewports quad              120.26 |    1.66    0.71    0.61    0.18   68.56   46.33
+hardware cursor on           29.64 |    1.65    0.71    0.52    0.19   11.77    6.29
+simplified targeting off     29.65 |    1.64    0.71    0.53    0.18   11.76    6.30
+minimap without terrain      29.64 |    1.65    0.71    0.53    0.16   11.77    6.29
