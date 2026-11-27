@@ -1,5 +1,5 @@
 diff --git a/src/ai/ai_force.cpp b/src/ai/ai_force.cpp
-index 887593868..b3880bbe5 100644
+index 887593868..61c1816a1 100644
 --- a/src/ai/ai_force.cpp
 +++ b/src/ai/ai_force.cpp
 @@ -33,6 +33,7 @@
@@ -10,7 +10,16 @@ index 887593868..b3880bbe5 100644
  #include "stratagus.h"
  
  #include "ai_local.h"
-@@ -103,6 +104,45 @@ VisitResult EnemyUnitFinder::Visit(TerrainTraversal &terrainTraversal, const Vec
+@@ -48,6 +49,8 @@
+ #include "unit.h"
+ #include "unit_find.h"
+ #include "unittype.h"
++#include "unit_manager.h" // AmiWargus: AmiwMarkEnemiesNear
++#include <SDL.h>
+ 
+ /*----------------------------------------------------------------------------
+ --  Types
+@@ -103,6 +106,45 @@ VisitResult EnemyUnitFinder::Visit(TerrainTraversal &terrainTraversal, const Vec
  
  	Vec2i minpos = pos - Vec2i(attackrange, attackrange);
  	Vec2i maxpos = pos + Vec2i(unit.Type->TileWidth - 1 + attackrange, unit.Type->TileHeight - 1 + attackrange);
@@ -56,7 +65,7 @@ index 887593868..b3880bbe5 100644
  	std::vector<CUnit *> table = Select(minpos, maxpos, HasNotSamePlayerAs(Players[PlayerNumNeutral]));
  	for (CUnit *dest : table) {
  		const CUnitType &dtype = *dest->Type;
-@@ -287,12 +327,26 @@ std::vector<std::size_t> AiForce::CountTypes() const
+@@ -287,12 +329,26 @@ std::vector<std::size_t> AiForce::CountTypes() const
  bool AiForce::IsBelongsTo(const CUnitType &type)
  {
  	bool flag = false;
@@ -83,7 +92,7 @@ index 887593868..b3880bbe5 100644
  
  		if (counter[slot] < aitype.Want) {
  			if (UnitTypeEquivs[type.Slot] == slot) {
-@@ -332,6 +386,10 @@ void AiForce::RemoveDeadUnit()
+@@ -332,6 +388,15 @@ void AiForce::RemoveDeadUnit()
  	Units.erase(end, std::end(Units));
  }
  
@@ -91,20 +100,79 @@ index 887593868..b3880bbe5 100644
 +void AmiwMarkEnemiesNear(const CPlayer &player, int range);
 +#endif
 +
++#ifdef AMIWARGUS
++extern unsigned long AmiwRallyCalls, AmiwRallyUs, AmiwRallyUsMax, AmiwRallyNotFound, AmiwRallyMarkWrong, AmiwRallyEmptyDisc;
++static std::vector<unsigned char> AmiwEnemyNear; // see AmiwMarkEnemiesNear() below
++#endif
++
  class AiForceRallyPointFinder
  {
  public:
-@@ -348,6 +406,9 @@ class AiForceRallyPointFinder
+@@ -339,6 +404,9 @@ class AiForceRallyPointFinder
+ 
+ 	static std::optional<Vec2i> find(const CUnit &leader, const Vec2i &startPos, int distance)
+ 	{
++#ifdef AMIWARGUS
++		const Uint64 amiwT0 = SDL_GetPerformanceCounter();
++#endif
+ 		TerrainTraversal terrainTraversal;
+ 
+ 		terrainTraversal.SetSize(Map.Info.MapWidth, Map.Info.MapHeight);
+@@ -348,8 +416,53 @@ class AiForceRallyPointFinder
  		terrainTraversal.PushPos(startPos);
  
  		AiForceRallyPointFinder aiForceRallyPointFinder(leader, distance, leader.tilePos);
 +#ifdef AMIWARGUS
 +		AmiwMarkEnemiesNear(*leader.Player, 15);
++		// The search accepts a tile only when it has no enemy near and lies within |distance - 15| of
++		// the leader. When no tile of that disc is free of enemies, nothing can be found - but the
++		// flood went over the whole reachable map before it gave up: 72 ms on a 68060, and 310 of
++		// 331 searches of a test game ended that way (a force whose leader stands near the enemy asks
++		// again and again). The disc is looked at first; with AMIW_RALLY_VERIFY=1 the flood runs
++		// anyway and a find after an empty disc is counted as an error.
++		{
++			static const bool verify = getenv("AMIW_RALLY_VERIFY") != nullptr;
++			static const bool off = getenv("AMIW_RALLY") != nullptr && atoi(getenv("AMIW_RALLY")) == 0;
++			const int radius = abs(distance - 15);
++			const int w = Map.Info.MapWidth, h = Map.Info.MapHeight;
++			bool any = false;
++			for (int y = std::max(0, startPos.y - radius); !any && y <= std::min(h - 1, startPos.y + radius); ++y) {
++				for (int x = std::max(0, startPos.x - radius); x <= std::min(w - 1, startPos.x + radius); ++x) {
++					if (!AmiwEnemyNear[static_cast<size_t>(y) * w + x] && Distance(Vec2i(x, y), startPos) <= radius) {
++						any = true;
++						break;
++					}
++				}
++			}
++			if (!any && !off) {
++				if (verify && terrainTraversal.Run(aiForceRallyPointFinder)) {
++					++AmiwRallyMarkWrong;
++				}
++				const unsigned long us = static_cast<unsigned long>((SDL_GetPerformanceCounter() - amiwT0) * 1000000 / SDL_GetPerformanceFrequency());
++				++AmiwRallyCalls;
++				AmiwRallyUs += us;
++				AmiwRallyUsMax = std::max(AmiwRallyUsMax, us);
++				++AmiwRallyNotFound;
++				++AmiwRallyEmptyDisc;
++				return std::nullopt;
++			}
++		}
 +#endif
  
  		const bool found = terrainTraversal.Run(aiForceRallyPointFinder);
++#ifdef AMIWARGUS
++		{
++			const unsigned long us = static_cast<unsigned long>((SDL_GetPerformanceCounter() - amiwT0) * 1000000 / SDL_GetPerformanceFrequency());
++			++AmiwRallyCalls;
++			AmiwRallyUs += us;
++			AmiwRallyUsMax = std::max(AmiwRallyUsMax, us);
++			AmiwRallyNotFound += !found;
++		}
++#endif
  		return found ? std::make_optional(aiForceRallyPointFinder.resultPos) : std::nullopt;
-@@ -367,10 +428,55 @@ class AiForceRallyPointFinder
+ 	}
+ 
+@@ -367,10 +480,84 @@ class AiForceRallyPointFinder
  	Vec2i resultPos{-1, -1};
  };
  
@@ -115,13 +183,15 @@ index 887593868..b3880bbe5 100644
 +// all profiler samples on a 68060 during the AI peak (1.6 s per AiForceManager call).
 +// A tile is marked when Select<1>(pos - range, pos + range, IsAEnemyUnitOf<true>) would find a unit:
 +// a unit cache within the clamped square holds a unit that is an enemy of the player.
-+static std::vector<unsigned char> AmiwEnemyNear;
 +
-+void AmiwMarkEnemiesNear(const CPlayer &player, int range)
++// First version: every tile of the map was read and each tile with an enemy marked its square (a
++// building of 4x4 tiles: 16 squares of 961 bytes). Now the list of units is walked and each enemy
++// unit on the map marks one rectangle - the same marks (AMIW_RALLY_VERIFY=1 compares both).
++static void AmiwMarkEnemiesNearByTiles(const CPlayer &player, int range, std::vector<unsigned char> &out)
 +{
 +	const int w = Map.Info.MapWidth;
 +	const int h = Map.Info.MapHeight;
-+	AmiwEnemyNear.assign(static_cast<size_t>(w) * h, 0);
++	out.assign(static_cast<size_t>(w) * h, 0);
 +	for (int y = 0; y < h; ++y) {
 +		for (int x = 0; x < w; ++x) {
 +			const auto &cache = Map.Field(x, y)->UnitCache;
@@ -141,8 +211,35 @@ index 887593868..b3880bbe5 100644
 +			const int x0 = std::max(0, x - range), x1 = std::min(w - 1, x + range);
 +			const int y0 = std::max(0, y - range), y1 = std::min(h - 1, y + range);
 +			for (int yy = y0; yy <= y1; ++yy) {
-+				memset(&AmiwEnemyNear[static_cast<size_t>(yy) * w + x0], 1, x1 - x0 + 1);
++				memset(&out[static_cast<size_t>(yy) * w + x0], 1, x1 - x0 + 1);
 +			}
++		}
++	}
++}
++
++unsigned long AmiwRallyCalls, AmiwRallyUs, AmiwRallyUsMax, AmiwRallyNotFound, AmiwRallyMarkWrong, AmiwRallyEmptyDisc;
++
++void AmiwMarkEnemiesNear(const CPlayer &player, int range)
++{
++	const int w = Map.Info.MapWidth;
++	const int h = Map.Info.MapHeight;
++	AmiwEnemyNear.assign(static_cast<size_t>(w) * h, 0);
++	for (const CUnit *unit : UnitManager->GetUnits()) {
++		if (unit->Removed || !unit->IsEnemy(player)) {
++			continue;
++		}
++		const int x0 = std::max(0, unit->tilePos.x - range), x1 = std::min(w - 1, unit->tilePos.x + unit->Type->TileWidth - 1 + range);
++		const int y0 = std::max(0, unit->tilePos.y - range), y1 = std::min(h - 1, unit->tilePos.y + unit->Type->TileHeight - 1 + range);
++		for (int yy = y0; yy <= y1; ++yy) {
++			memset(&AmiwEnemyNear[static_cast<size_t>(yy) * w + x0], 1, x1 - x0 + 1);
++		}
++	}
++	static const bool verify = getenv("AMIW_RALLY_VERIFY") != nullptr;
++	if (verify) {
++		static std::vector<unsigned char> byTiles;
++		AmiwMarkEnemiesNearByTiles(player, range, byTiles);
++		if (byTiles != AmiwEnemyNear) {
++			++AmiwRallyMarkWrong;
 +		}
 +	}
 +}

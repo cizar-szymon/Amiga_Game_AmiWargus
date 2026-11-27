@@ -1279,6 +1279,38 @@ Nie zmienione: `FindTerrainType` (szukanie lasu) kończy na pierwszym znaleziony
 też zalewa cały zasięg. W tym teście AI rośnie z ok. 1 do 6–7 ms na cykl po cyklu 14 000 z innego powodu (nie
 szukanie surowców) – do sprofilowania.
 
+### Skok kosztu AI w dużej potyczce: punkt zbiórki oddziału (27.11.2026)
+
+**Profil** (`tools/amiga/run-res ... PROF`, 8 AI, Garden of war, do cyklu 26 000 bez rysowania): między cyklem 14 000
+a 20 000 AI kosztuje 6–7 ms na cykl, prawie wszystko w `(ai-force)`: `AiForceRallyPointFinder`.
+
+**Przyczyna:** szukanie punktu zbiórki przyjmuje pole tylko wtedy, gdy nie ma przy nim wroga i leży w kole
+o promieniu |odległość − 15| od dowódcy. Gdy dowódca stoi blisko wroga, takiego pola nie ma – ale zalewanie szło po
+całej osiągalnej mapie, zanim się poddało. W grze testowej 310 z 331 wyszukań kończyło się niczym, po 72–94 ms każde,
+a oddział pytał znowu i znowu.
+
+**Poprawki** (`ai_force.cpp`, łatka 0004), obie z tym samym wynikiem:
+- przed zalewaniem sprawdzane jest samo koło: gdy żadne jego pole nie jest wolne od wrogów, wynik „brak” jest znany
+  od razu;
+- oznaczanie okolic wrogów idzie po liście jednostek (jeden prostokąt na jednostkę), nie po wszystkich polach mapy.
+Przełączniki: `AMIW_RALLY=0` stare zachowanie, `AMIW_RALLY_VERIFY=1` zalewanie i stare oznaczanie liczone obok,
+z licznikiem różnic.
+
+**Test, Amiga 2** (ten sam przebieg, 22 000 cykli; `docs/bench-amiga2-ai8-*-2026-11-27.txt`):
+
+| | przed | po |
+|---|---|---|
+| średni czas wyszukania punktu zbiórki | 94 ms | 4,0 ms |
+| najdłuższe | 104 ms | 7,7 ms |
+| AI, cykle 14–16 tys. / 16–18 tys. / 18–20 tys. | 6,2 / 6,9 / 3,5 ms | 1,0 / 1,4 / 1,2 ms |
+| cały cykl logiki, 16–18 tys. (165 jednostek) | 18,2 ms | 12,9 ms |
+| nieudanych sprawdzeń (331 wyszukań) | – | 0 |
+| skrót stanu gry co 2000 cykli | wzorzec | identyczny |
+
+Następni kandydaci z tego samego profilu: `triggers` 1,8–2,5 ms w każdym cyklu (skrypty Lua: `GetNumOpponents`,
+`CclGetPlayer`, `UnitTypeByIdent`), `UnitActions` 14% i `AStarFindPath` 11% próbek, `memset` 6,7%
+(`TerrainTraversal::Init` przy każdym przeszukaniu).
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

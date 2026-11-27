@@ -745,7 +745,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..2fbd6899b 100644
+index 1bcd3803b..b24eb2cf4 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -769,7 +769,7 @@ index 1bcd3803b..2fbd6899b 100644
  
  	if (state == ScrollNone) {
  		return;
-@@ -182,15 +189,530 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
+@@ -182,15 +189,534 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
  **  This functions updates everything on screen. The map, the gui, the
  **  cursors.
  */
@@ -824,11 +824,15 @@ index 1bcd3803b..2fbd6899b 100644
 +static unsigned long AmiwMenuFramesLeftOut; /// menu frames that were not drawn (UpdateDisplay)
 +
 +extern void AmiwResFindStats(unsigned long &calls, unsigned long &wrong); // unit_find.cpp
++extern unsigned long AmiwRallyCalls, AmiwRallyUs, AmiwRallyUsMax, AmiwRallyNotFound, AmiwRallyMarkWrong, AmiwRallyEmptyDisc; // ai_force.cpp
 +extern void AmiwResFindTimes(unsigned long &us, unsigned long &usMax, unsigned long &over20);
 +
 +static void AmiwPrintStats()
 +{
 +	{
++		fprintf(stdout, "AmiWargus rally point searches: %lu (%lu found nothing, %lu of them known before the flood), %lu us on average, longest %lu us; checks failed %lu%s\n",
++		        AmiwRallyCalls, AmiwRallyNotFound, AmiwRallyEmptyDisc, AmiwRallyCalls ? AmiwRallyUs / AmiwRallyCalls : 0, AmiwRallyUsMax, AmiwRallyMarkWrong,
++		        getenv("AMIW_RALLY_VERIFY") ? "" : " (not checked)");
 +		unsigned long amiwCalls = 0, amiwWrong = 0;
 +		AmiwResFindStats(amiwCalls, amiwWrong);
 +		unsigned long amiwUs = 0, amiwUsMax = 0, amiwOver20 = 0;
@@ -1303,7 +1307,7 @@ index 1bcd3803b..2fbd6899b 100644
  
  		if (CursorState == CursorStates::Rectangle) {
  			DrawCursor();
-@@ -200,7 +722,122 @@ void UpdateDisplay()
+@@ -200,7 +726,122 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
@@ -1427,7 +1431,7 @@ index 1bcd3803b..2fbd6899b 100644
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
  			}
-@@ -218,22 +855,175 @@ void UpdateDisplay()
+@@ -218,22 +859,175 @@ void UpdateDisplay()
  			UI.StatusLine.Draw();
  			UI.StatusLine.DrawCosts();
  			UI.ButtonPanel.Draw();
@@ -1604,7 +1608,7 @@ index 1bcd3803b..2fbd6899b 100644
  	Invalidate();
  }
  
-@@ -263,10 +1053,10 @@ static void GameLogicLoop()
+@@ -263,10 +1057,10 @@ static void GameLogicLoop()
  		++GameCycle;
  		MultiPlayerReplayEachCycle();
  		NetworkCommands(); // Get network commands
@@ -1619,7 +1623,7 @@ index 1bcd3803b..2fbd6899b 100644
  		UpdateTimer();      // update game timer
  
  
-@@ -284,6 +1074,7 @@ static void GameLogicLoop()
+@@ -284,6 +1078,7 @@ static void GameLogicLoop()
  			case 0: // At cycle 0, start all ai players...
  				if (GameCycle == 0) {
  					for (int player = 0; player < NumPlayers; ++player) {
@@ -1627,7 +1631,7 @@ index 1bcd3803b..2fbd6899b 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -292,27 +1083,42 @@ static void GameLogicLoop()
+@@ -292,27 +1087,42 @@ static void GameLogicLoop()
  				break;
  			case 2:
  				break;
@@ -1674,7 +1678,7 @@ index 1bcd3803b..2fbd6899b 100644
  		if (Preference.AutosaveMinutes != 0 && !IsNetworkGame() && !IsReplayGame() && GameCycle > 0 && (GameCycle % (CYCLES_PER_SECOND * 60 * Preference.AutosaveMinutes)) == 0) { // autosave every X minutes (default is 5), if the option is enabled
  		//Wyrmgus end
  			UI.StatusLine.Set(_("Autosave"));
-@@ -320,12 +1126,77 @@ static void GameLogicLoop()
+@@ -320,12 +1130,77 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -1754,7 +1758,7 @@ index 1bcd3803b..2fbd6899b 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -336,6 +1207,11 @@ static void GameLogicLoop()
+@@ -336,6 +1211,11 @@ static void GameLogicLoop()
  #endif
  }
  
@@ -1766,7 +1770,7 @@ index 1bcd3803b..2fbd6899b 100644
  static void DisplayLoop()
  {
  	/* update only if viewmode changed */
-@@ -346,8 +1222,10 @@ static void DisplayLoop()
+@@ -346,8 +1226,10 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -1777,7 +1781,7 @@ index 1bcd3803b..2fbd6899b 100644
  	}
  
  	//
-@@ -362,10 +1240,21 @@ static void DisplayLoop()
+@@ -362,10 +1244,21 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  
@@ -1802,7 +1806,7 @@ index 1bcd3803b..2fbd6899b 100644
  	}
  }
  
-@@ -396,6 +1285,7 @@ void GameMainLoop(bool clean)
+@@ -396,6 +1289,7 @@ void GameMainLoop(bool clean)
  	old_callbacks = GetCallbacks();
  	SetCallbacks(&GameCallbacks);
  
