@@ -1,9 +1,9 @@
 diff --git a/src/include/amiw_incr.h b/src/include/amiw_incr.h
 new file mode 100644
-index 000000000..563bd40a1
+index 000000000..7a333e792
 --- /dev/null
 +++ b/src/include/amiw_incr.h
-@@ -0,0 +1,1069 @@
+@@ -0,0 +1,1141 @@
 +//  AmiWargus: incremental drawing of the map view.
 +//
 +//  The engine redraws every tile of the view in every frame and the whole frame goes to the card.
@@ -57,6 +57,14 @@ index 000000000..563bd40a1
 +	unsigned char dirty[MaxCells];    // something drew over the cell after its background
 +	unsigned char redrawn[MaxCells];  // background drawn in this frame
 +	unsigned char fogDone[MaxCells];  // this frame: the background was drawn with its fog already
++	// After a scroll inside the card memory a cell at the edge of the view has a part that the copy
++	// brought along and a part that was uncovered. strip[]: the cell has such a part (part[]) and
++	// is otherwise as before. partial[]: in this frame it is drawn and sent inside part[] only.
++	unsigned char strip[MaxCells];
++	unsigned char partial[MaxCells];
++	struct Part { short x0, y0, x1, y1; };
++	Part part[MaxCells];
++	unsigned long statStrip = 0;
 +	unsigned char changed[MaxCells];  // pixels changed in this frame (redrawn or touched)
 +	unsigned char panelNow[MaxCells];  // the panel (drawn after the map) covers part of the cell
 +	unsigned char panelPrev[MaxCells]; // the same for the panel drawing before the last one
@@ -280,6 +288,7 @@ index 000000000..563bd40a1
 +	// of the same frame in the comparison mode: things that move with every drawing)
 +	static const bool alwaysFull = getenv("AMIW_INCR_FULL") != nullptr;
 +	S.scrolled = false;
++	memset(S.strip, 0, sizeof(S.strip));
 +	if (S.vramScroll && !alwaysFull && !S.allDirty && tileW == S.tileW && tileH == S.tileH
 +		&& clipX0 == S.clipX0 && clipY0 == S.clipY0 && clipX1 == S.clipX1 && clipY1 == S.clipY1
 +		&& (originX != S.originX || originY != S.originY || mapX != S.mapX || mapY != S.mapY)
@@ -289,6 +298,7 @@ index 000000000..563bd40a1
 +		const int dy = (originY - mapY * tileH) - (S.originY - S.mapY * S.tileH);
 +		const int viewW = clipX1 - clipX0 + 1, viewH = clipY1 - clipY0 + 1;
 +		if (abs(dx) < viewW / 2 && abs(dy) < viewH / 2) {
++			static const bool stripOn = getenv("AMIW_NOSTRIP") == nullptr; // AMIW_NOSTRIP=1: whole cells at the edge
 +			static unsigned sigNew[MaxCells];
 +			static unsigned objNew[MaxCells];
 +			static unsigned sig2New[MaxCells];
@@ -307,6 +317,25 @@ index 000000000..563bd40a1
 +					if (y0 < clipY0) y0 = clipY0;
 +					if (x1 > clipX1) x1 = clipX1;
 +					if (y1 > clipY1) y1 = clipY1;
++					const bool old = ox >= 0 && oy >= 0 && ox < S.cols && oy < S.rows;
++					const bool outX = x0 < vx0 || x1 > vx1, outY = y0 < vy0 || y1 > vy1;
++					// the cell was there before, a part of it came along with the copy, and the uncovered part is
++					// one rectangle (not a corner): only that part has to be drawn
++					if (old && outX != outY && x1 >= vx0 && x0 <= vx1 && y1 >= vy0 && y0 <= vy1 && stripOn) {
++						sigNew[i] = S.sig[oy * MaxCols + ox];
++						objNew[i] = O.prev[oy * MaxCols + ox];
++						sig2New[i] = S.sig2[oy * MaxCols + ox];
++						dirtyNew[i] = S.dirty[oy * MaxCols + ox];
++						S.strip[i] = 1;
++						State::Part &p = S.part[i];
++						p.x0 = static_cast<short>(x0); p.y0 = static_cast<short>(y0);
++						p.x1 = static_cast<short>(x1); p.y1 = static_cast<short>(y1);
++						if (outX) {
++							if (x0 < vx0) { p.x1 = static_cast<short>(vx0 - 1); } else { p.x0 = static_cast<short>(vx1 + 1); }
++						} else {
++							if (y0 < vy0) { p.y1 = static_cast<short>(vy0 - 1); } else { p.y0 = static_cast<short>(vy1 + 1); }
++						}
++					} else
 +					if (ox >= 0 && oy >= 0 && ox < S.cols && oy < S.rows && x0 >= vx0 && x1 <= vx1 && y0 >= vy0 && y1 <= vy1) {
 +						sigNew[i] = S.sig[oy * MaxCols + ox];
 +						objNew[i] = O.prev[oy * MaxCols + ox];
@@ -364,6 +393,7 @@ index 000000000..563bd40a1
 +	S.cols = cols; S.rows = rows; S.mapX = mapX; S.mapY = mapY;
 +	memset(S.redrawn, 0, sizeof(S.redrawn));
 +	memset(S.fogDone, 0, sizeof(S.fogDone));
++	memset(S.partial, 0, sizeof(S.partial));
 +	memset(S.deferred, 0, sizeof(S.deferred));
 +	memset(S.fogAct, 0, sizeof(S.fogAct));
 +	memset(S.changed, 0, sizeof(S.changed));
@@ -385,6 +415,14 @@ index 000000000..563bd40a1
 +	}
 +	const int i = cy * MaxCols + cx;
 +	if (!S.dirty[i] && S.sig[i] == sig && S.sig2[i] == sig2 && (!O.use || (!O.overflow && O.cur[i] == O.prev[i]))) {
++		if (S.strip[i] && O.use) {
++			// nothing changed on it, but a strip of it was uncovered by the scroll: that part only
++			S.partial[i] = 1;
++			S.redrawn[i] = 1;
++			S.changed[i] = 1;
++			++S.statStrip;
++			return true;
++		}
 +		++S.statSkipped;
 +		return false;
 +	}
@@ -443,6 +481,22 @@ index 000000000..563bd40a1
 +	const int cx = (dx - S.originX) / S.tileW;
 +	const int cy = (dy - S.originY) / S.tileH;
 +	return S.usable && cx >= 0 && cy >= 0 && cx < S.cols && cy < S.rows && S.fogDone[cy * MaxCols + cx] != 0;
++}
++
++/// Is the cell at screen position (dx, dy) drawn only inside a part in this frame? Then the part.
++inline bool CellPart(int dx, int dy, int *x0, int *y0, int *x1, int *y1)
++{
++	if (!S.usable) {
++		return false;
++	}
++	const int cx = (dx - S.originX) / S.tileW;
++	const int cy = (dy - S.originY) / S.tileH;
++	if (cx < 0 || cy < 0 || cx >= S.cols || cy >= S.rows || !S.partial[cy * MaxCols + cx]) {
++		return false;
++	}
++	const State::Part &p = S.part[cy * MaxCols + cx];
++	*x0 = p.x0; *y0 = p.y0; *x1 = p.x1; *y1 = p.y1;
++	return true;
 +}
 +
 +/// Comparison mode: remember what the fog pass did on the cell at screen position (dx, dy).
@@ -934,12 +988,12 @@ index 000000000..563bd40a1
 +	for (int cy = 0; cy < S.rows; ++cy) {
 +		int cx = 0;
 +		while (cx < S.cols) {
-+			if (!S.redrawn[cy * MaxCols + cx] || done[cy * MaxCols + cx]) {
++			if (!S.redrawn[cy * MaxCols + cx] || S.partial[cy * MaxCols + cx] || done[cy * MaxCols + cx]) {
 +				++cx;
 +				continue;
 +			}
 +			int end = cx;
-+			while (end + 1 < S.cols && S.redrawn[cy * MaxCols + end + 1] && !done[cy * MaxCols + end + 1]) {
++			while (end + 1 < S.cols && S.redrawn[cy * MaxCols + end + 1] && !S.partial[cy * MaxCols + end + 1] && !done[cy * MaxCols + end + 1]) {
 +				++end;
 +			}
 +			int last = cy; // the rows below with the same cells drawn
@@ -950,7 +1004,7 @@ index 000000000..563bd40a1
 +				}
 +				bool same = true;
 +				for (int k = cx; k <= end && same; ++k) {
-+					same = S.redrawn[ny * MaxCols + k] && !done[ny * MaxCols + k];
++					same = S.redrawn[ny * MaxCols + k] && !S.partial[ny * MaxCols + k] && !done[ny * MaxCols + k];
 +				}
 +				if (!same) {
 +					break;
@@ -972,6 +1026,15 @@ index 000000000..563bd40a1
 +			cx = end + 1;
 +		}
 +	}
++	// the cells drawn inside their uncovered part only
++	for (int cy = 0; cy < S.rows; ++cy) {
++		for (int cx = 0; cx < S.cols; ++cx) {
++			const int i = cy * MaxCols + cx;
++			if (S.redrawn[i] && S.partial[i]) {
++				fn(S.part[i].x0, S.part[i].y0, S.part[i].x1, S.part[i].y1);
++			}
++		}
++	}
 +}
 +
 +/// The areas whose pixels changed in this frame, as horizontal runs of cells clipped to the view.
@@ -987,12 +1050,12 @@ index 000000000..563bd40a1
 +		const unsigned char *c = S.changed + cy * MaxCols;
 +		int cx = 0;
 +		while (cx < S.cols) {
-+			if (!c[cx]) {
++			if (!c[cx] || S.partial[cy * MaxCols + cx]) {
 +				++cx;
 +				continue;
 +			}
 +			int end = cx;
-+			while (end + 1 < S.cols && c[end + 1]) {
++			while (end + 1 < S.cols && c[end + 1] && !S.partial[cy * MaxCols + end + 1]) {
 +				++end;
 +			}
 +			int x0 = S.originX + cx * S.tileW, x1 = S.originX + (end + 1) * S.tileW - 1;
@@ -1006,6 +1069,15 @@ index 000000000..563bd40a1
 +				++n;
 +			}
 +			cx = end + 1;
++		}
++	}
++	for (int cy = 0; cy < S.rows; ++cy) {
++		for (int cx = 0; cx < S.cols; ++cx) {
++			const int i = cy * MaxCols + cx;
++			if (S.changed[i] && S.partial[i]) {
++				fn(S.part[i].x0, S.part[i].y0, S.part[i].x1 - S.part[i].x0 + 1, S.part[i].y1 - S.part[i].y0 + 1);
++				++n;
++			}
 +		}
 +	}
 +	return n;
@@ -1097,7 +1169,7 @@ index 120f99542..c9e951be1 100644
  
      uint8_t DeterminePattern(const size_t index, const uint8_t visFlag) const;
 diff --git a/src/map/fow.cpp b/src/map/fow.cpp
-index 3a6171e89..6ed8f021b 100644
+index 3a6171e89..1332718b1 100644
 --- a/src/map/fow.cpp
 +++ b/src/map/fow.cpp
 @@ -45,6 +45,7 @@
@@ -1268,7 +1340,7 @@ index 3a6171e89..6ed8f021b 100644
  void CFogOfWar::DrawTiledLegacy(CViewport &viewport)
  {
  	const int ex = viewport.BottomRightPos.x;
-@@ -909,13 +1005,22 @@ void CFogOfWar::DrawTiledLegacy(CViewport &viewport)
+@@ -909,18 +1005,36 @@ void CFogOfWar::DrawTiledLegacy(CViewport &viewport)
      size_t visIndexBase = viewport.MapPos.y * VisTableWidth + VisTable_Index0;
      int dy = viewport.TopLeftPos.y - viewport.Offset.y;
  
@@ -1290,9 +1362,23 @@ index 3a6171e89..6ed8f021b 100644
 +                continue;
 +            }
 +            amiwincr::NoteFog(dx, dy, VisTable[visIndex] ? 2 : 1);
++            int partX0 = 0, partY0 = 0, partX1 = 0, partY1 = 0;
++            const bool part = amiwincr::CellPart(dx, dy, &partX0, &partY0, &partX1, &partY1);
++            if (part) { // AmiWargus: only the strip the scroll uncovered was drawn
++                PushClipping();
++                SetClipping(partX0, partY0, partX1, partY1);
++            }
              if (VisTable[visIndex]) {
                  DrawFogTile(visIndex, mapIndex, mapIndexBase, dx, dy, TheScreen);
              } else {
+                 Video.FillRectangleClip(Settings.FogColorSDL, dx, dy, PixelTileSize.x, PixelTileSize.y);
+             }
++            if (part) {
++                PopClipping();
++            }
+             mapIndex++;
+             visIndex++;
+             dx += PixelTileSize.x;
 diff --git a/src/map/minimap.cpp b/src/map/minimap.cpp
 index be50b5c68..3f7ff3ffc 100644
 --- a/src/map/minimap.cpp

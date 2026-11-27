@@ -804,6 +804,30 @@ W scenie 8 AI: tło z przejściem na sucho 6,4, obiekty i reszta mapy 3,1, panel
 Dalej do zrobienia: przy przewinięciu o kilka pikseli rysowane i wysyłane są całe pola 32 px przy krawędzi – wystarczy
 sam odsłonięty pasek.
 
+### Przewijanie: rysowanie samego odsłoniętego paska (27.11.2026)
+
+Pole przy krawędzi widoku, które po przewinięciu na karcie ma część przeniesioną kopią i część odsłoniętą, a poza tym
+się nie zmieniło (sygnatura tła, liczba obiektów, nic nad nim), jest rysowane i wysyłane tylko w odsłoniętym pasku:
+tło, obiekty, mgła i nakładki przycięte do paska (`S.strip`, `S.partial`, `S.part`, `CellPart`). Pola w rogu (pasek
+pionowy i poziomy naraz) i pola nowe idą w całości. Wyłącznik `AMIW_NOSTRIP=1`.
+Tryb porównania na PC: sześć scen przewijania, ok. 4300 przewiniętych klatek, **0 różnic**.
+
+**Amiga 2, przewijanie tam i z powrotem nad bazą, ms na klatkę:**
+
+| Scena | całe pola | pasek |
+|---|---|---|
+| człowiek, walka, mgła (42 jedn.) | 16,6 (16 odstępów ponad 33 ms) | 14,8 (13) |
+| 8 AI, mapa odkryta, w poziomie (98 jedn.) | 24,2 (84) | 22,6 (58) |
+| 8 AI, w pionie | – | 20,3 (26) |
+
+Zysk jest mniejszy, niż zakładałem: w scenie 8 AI poza paskami rysuje się nadal ok. 20 całych pól na klatkę (pola z
+obiektami przyciętymi przy krawędzi, pola w rogu, ruchome jednostki), a wysyłanie (5,4 ms) to głównie one.
+`BltBitMap` wprost na bitmapie ekranu zamiast `ClipBlit`: bez różnicy (5,4 vs 5,5 ms wysyłania) – kopia w pamięci
+karty nie jest kosztem; zostaje `ClipBlit`, `AMIW_BLTBITMAP=1` przełącza.
+
+W klatce przewijania sceny 8 AI zostaje: tło z przejściem na sucho przez obiekty 5,8, obiekty 2,9, panel 2,1,
+wysyłanie 5,4, logika i reszta ok. 6 ms.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

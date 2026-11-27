@@ -498,7 +498,21 @@ void AMIW_ScrollRect(int x, int y, int w, int h, int dx, int dy)
     if (cw <= 0 || ch <= 0 || (dx == 0 && dy == 0)) {
         return;
     }
-    ClipBlit(amiWindow->RPort, (LONG)sx, (LONG)sy, amiWindow->RPort, (LONG)tx, (LONG)ty, (LONG)cw, (LONG)ch, 0xC0);
+    {
+        /* ClipBlit() by default. BltBitMap() straight on the screen bitmap (variable AMIW_BLTBITMAP=1;
+           our backdrop window covers the whole screen) was measured on the Warp 7060 and is not
+           faster: the copy is not what the time of a scrolled frame goes to. */
+        static int useClip = -1;
+        if (useClip < 0) {
+            useClip = getenv("AMIW_BLTBITMAP") == NULL;
+        }
+        if (useClip) {
+            ClipBlit(amiWindow->RPort, (LONG)sx, (LONG)sy, amiWindow->RPort, (LONG)tx, (LONG)ty, (LONG)cw, (LONG)ch, 0xC0);
+        } else {
+            struct BitMap *bm = amiScreen->RastPort.BitMap;
+            BltBitMap(bm, (LONG)sx, (LONG)sy, bm, (LONG)tx, (LONG)ty, (LONG)cw, (LONG)ch, 0xC0, 0xFF, NULL);
+        }
+    }
 }
 
 /* The game calls this in place of SDL_UpdateTexture + SDL_RenderCopy + SDL_RenderPresent:
