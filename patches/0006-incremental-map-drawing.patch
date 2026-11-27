@@ -1,9 +1,9 @@
 diff --git a/src/include/amiw_incr.h b/src/include/amiw_incr.h
 new file mode 100644
-index 000000000..23db56e5b
+index 000000000..75d56c77e
 --- /dev/null
 +++ b/src/include/amiw_incr.h
-@@ -0,0 +1,411 @@
+@@ -0,0 +1,656 @@
 +//  AmiWargus: incremental drawing of the map view.
 +//
 +//  The engine redraws every tile of the view in every frame and the whole frame goes to the card.
@@ -250,10 +250,239 @@ index 000000000..23db56e5b
 +	S.marking = on && S.usable;
 +}
 +
++// ---- The panel (everything around the map view) -------------------------------------------------
++// Its drawing calls go through a few functions (blits of graphic.cpp / font.cpp, the primitives of
++// linedraw.cpp, the minimap). While a pass is recorded, every call mixes a number made of its
++// arguments into the blocks of the screen it covers (32x32 pixels). Two passes with the same
++// numbers in a block drew the same pixels there. A "dry" pass only makes the numbers: the calls
++// return before they touch a pixel. So the panel is drawn when a dry pass differs from the last
++// drawn one, and only the blocks that differ are sent to the card.
++constexpr int PBlock = 32;
++constexpr int PMaxBX = 64;
++constexpr int PMaxBY = 48;
++
++struct PanelState {
++	bool recording = false;   // calls mix their numbers into cur[]
++	bool dry = false;         // and do not draw
++	bool suppress = false;    // the caller has given the number of the next blit already (fonts)
++	bool prevValid = false;
++	int scrW = 0, scrH = 0;
++	// A drawn pass can be limited to one rectangle (the changed blocks): blits are clipped to it by
++	// SDL, calls outside are skipped. The dry pass before it lists the calls, so that the rectangle
++	// can be widened until no call that cannot be clipped lies across its edge.
++	struct Call { short x0, y0, x1, y1; unsigned char clippable; };
++	static constexpr int MaxCalls = 4096;
++	Call calls[MaxCalls];
++	int numCalls = 0;
++	bool callsOverflow = false;
++	bool touchesView = false;  // a call of the dry pass reaches into the map view (a popup)
++	bool clipOn = false;       // the drawn pass is limited to cx0, cy0 - cx1, cy1
++	int cx0 = 0, cy0 = 0, cx1 = -1, cy1 = -1;
++	unsigned long statPartial = 0;
++	unsigned cur[PMaxBX * PMaxBY];
++	unsigned prev[PMaxBX * PMaxBY]; // of the last pass that was drawn
++	unsigned long statDry = 0, statDrawn = 0, statBlocks = 0, statAll = 0;
++};
++
++inline PanelState P;
++
++inline unsigned HashAdd(unsigned h, unsigned v) { return (h ^ v) * 16777619u; }
++inline unsigned HashAdd(unsigned h, int v) { return (h ^ static_cast<unsigned>(v)) * 16777619u; }
++inline unsigned HashAdd(unsigned h, long v) { return (h ^ static_cast<unsigned>(v)) * 16777619u; }
++inline unsigned HashAdd(unsigned h, unsigned long v) { return (h ^ static_cast<unsigned>(v)) * 16777619u; }
++inline unsigned HashAdd(unsigned h, unsigned char v) { return (h ^ static_cast<unsigned>(v)) * 16777619u; }
++inline unsigned HashAdd(unsigned h, short v) { return (h ^ static_cast<unsigned>(v)) * 16777619u; }
++inline unsigned HashAdd(unsigned h, unsigned short v) { return (h ^ static_cast<unsigned>(v)) * 16777619u; }
++inline unsigned HashAdd(unsigned h, bool v) { return (h ^ static_cast<unsigned>(v)) * 16777619u; }
++inline unsigned HashAdd(unsigned h, const void *v)
++{
++	return (h ^ static_cast<unsigned>(reinterpret_cast<size_t>(v))) * 16777619u;
++}
++/// positions (PixelPos)
++template <typename T>
++inline auto HashAdd(unsigned h, const T &v) -> decltype(v.x, v.y, 0u)
++{
++	return HashAdd(HashAdd(h, static_cast<int>(v.x)), static_cast<int>(v.y));
++}
++
++inline unsigned HashFold(unsigned h) { return h; }
++template <typename T, typename... Rest>
++inline unsigned HashFold(unsigned h, const T &v, const Rest &... rest)
++{
++	return HashFold(HashAdd(h, v), rest...);
++}
++/// One number of all arguments of a drawing call.
++template <typename... Args>
++inline unsigned Hash(const Args &... args)
++{
++	return HashFold(2166136261u, args...);
++}
++
++/// A drawing call to the screen covers x, y, w, h. Returns true when the call must not draw.
++inline bool PanelCall(int x, int y, int w, int h, unsigned hash, bool clippable = false)
++{
++	if (!P.recording) {
++		return false;
++	}
++	int x0 = x, y0 = y, x1 = x + w - 1, y1 = y + h - 1;
++	if (x0 < 0) x0 = 0;
++	if (y0 < 0) y0 = 0;
++	if (x1 >= P.scrW) x1 = P.scrW - 1;
++	if (y1 >= P.scrH) y1 = P.scrH - 1;
++	if (x0 <= x1 && y0 <= y1) {
++		const int bx1 = x1 / PBlock, by1 = y1 / PBlock;
++		for (int by = y0 / PBlock; by <= by1; ++by) {
++			unsigned *row = P.cur + by * PMaxBX;
++			for (int bx = x0 / PBlock; bx <= bx1; ++bx) {
++				row[bx] = (row[bx] * 16777619u) ^ hash;
++			}
++		}
++	}
++	if (P.dry) {
++		if (x0 <= x1 && y0 <= y1) {
++			if (P.numCalls < PanelState::MaxCalls) {
++				P.calls[P.numCalls++] = PanelState::Call{static_cast<short>(x0), static_cast<short>(y0), static_cast<short>(x1),
++				                                         static_cast<short>(y1), static_cast<unsigned char>(clippable)};
++			} else {
++				P.callsOverflow = true;
++			}
++			if (!S.usable || (x1 >= S.clipX0 && x0 <= S.clipX1 && y1 >= S.clipY0 && y0 <= S.clipY1)) {
++				P.touchesView = true;
++			}
++		}
++		return true;
++	}
++	if (P.clipOn && (x0 > x1 || y0 > y1 || x1 < P.cx0 || x0 > P.cx1 || y1 < P.cy0 || y0 > P.cy1)) {
++		return true; // outside the rectangle that is drawn
++	}
++	return false;
++}
++
++inline void PanelBegin(bool dry, int scrW, int scrH)
++{
++	if (scrW > PMaxBX * PBlock || scrH > PMaxBY * PBlock) {
++		P.recording = false; // a screen larger than the table: the panel is always drawn and sent whole
++		P.prevValid = false;
++		return;
++	}
++	if (scrW != P.scrW || scrH != P.scrH) {
++		P.prevValid = false;
++	}
++	P.scrW = scrW;
++	P.scrH = scrH;
++	memset(P.cur, 0, sizeof(P.cur));
++	P.recording = true;
++	P.dry = dry;
++	P.suppress = false;
++	P.clipOn = false;
++	if (dry) {
++		P.numCalls = 0;
++		P.callsOverflow = false;
++		P.touchesView = false;
++	}
++}
++
++inline void PanelEnd()
++{
++	P.recording = false;
++	P.dry = false;
++	P.suppress = false;
++	P.clipOn = false;
++}
++
++/// After a dry pass that differs: can the panel be drawn inside one rectangle only? Then that
++/// rectangle is in P.cx0.. and the caller sets it as the clip rectangle of the screen surface and
++/// turns P.clipOn on for the drawn pass. Not when a call reaches into the map view (popups mark
++/// cells there), and not when the rectangle grows to most of the screen.
++inline bool PanelPlanPartial()
++{
++	if (!P.prevValid || P.callsOverflow || P.touchesView) {
++		return false;
++	}
++	const int bw = (P.scrW + PBlock - 1) / PBlock, bh = (P.scrH + PBlock - 1) / PBlock;
++	int x0 = 1 << 20, y0 = 1 << 20, x1 = -1, y1 = -1;
++	for (int by = 0; by < bh; ++by) {
++		for (int bx = 0; bx < bw; ++bx) {
++			if (P.cur[by * PMaxBX + bx] != P.prev[by * PMaxBX + bx]) {
++				if (bx * PBlock < x0) x0 = bx * PBlock;
++				if (by * PBlock < y0) y0 = by * PBlock;
++				if ((bx + 1) * PBlock - 1 > x1) x1 = (bx + 1) * PBlock - 1;
++				if ((by + 1) * PBlock - 1 > y1) y1 = (by + 1) * PBlock - 1;
++			}
++		}
++	}
++	if (x1 < 0) {
++		return false;
++	}
++	if (x1 >= P.scrW) x1 = P.scrW - 1;
++	if (y1 >= P.scrH) y1 = P.scrH - 1;
++	// a call that cannot be clipped must lie inside or outside as a whole
++	for (bool grown = true; grown;) {
++		grown = false;
++		for (int i = 0; i < P.numCalls; ++i) {
++			const PanelState::Call &c = P.calls[i];
++			if (c.clippable || c.x1 < x0 || c.x0 > x1 || c.y1 < y0 || c.y0 > y1) {
++				continue;
++			}
++			if (c.x0 < x0) { x0 = c.x0; grown = true; }
++			if (c.y0 < y0) { y0 = c.y0; grown = true; }
++			if (c.x1 > x1) { x1 = c.x1; grown = true; }
++			if (c.y1 > y1) { y1 = c.y1; grown = true; }
++		}
++	}
++	if ((x1 - x0 + 1) * (y1 - y0 + 1) > P.scrW * P.scrH / 3) {
++		return false;
++	}
++	P.cx0 = x0; P.cy0 = y0; P.cx1 = x1; P.cy1 = y1;
++	return true;
++}
++
++/// Does the pass that was just recorded differ from the last drawn one?
++inline bool PanelDiffers()
++{
++	return !P.prevValid || memcmp(P.cur, P.prev, sizeof(P.cur)) != 0;
++}
++
++/// After a drawn pass: fn(x, y, w, h) for every run of blocks that differ from the pass before
++/// (all = every block); then this pass becomes "the last drawn one".
++template <typename Fn>
++inline void PanelCommit(bool all, Fn fn)
++{
++	const int bw = (P.scrW + PBlock - 1) / PBlock, bh = (P.scrH + PBlock - 1) / PBlock;
++	for (int by = 0; by < bh; ++by) {
++		const unsigned *c = P.cur + by * PMaxBX, *p = P.prev + by * PMaxBX;
++		int bx = 0;
++		while (bx < bw) {
++			if (!all && P.prevValid && c[bx] == p[bx]) {
++				++bx;
++				continue;
++			}
++			int end = bx;
++			while (end + 1 < bw && (all || !P.prevValid || c[end + 1] != p[end + 1])) {
++				++end;
++			}
++			int w = (end - bx + 1) * PBlock, h = PBlock;
++			if (bx * PBlock + w > P.scrW) w = P.scrW - bx * PBlock;
++			if (by * PBlock + h > P.scrH) h = P.scrH - by * PBlock;
++			fn(bx * PBlock, by * PBlock, w, h);
++			P.statBlocks += end - bx + 1;
++			bx = end + 1;
++		}
++	}
++	memcpy(P.prev, P.cur, sizeof(P.prev));
++	P.prevValid = true;
++}
++
++/// The pixels around the map view were drawn by something else (a menu): nothing is known.
++inline void PanelForget()
++{
++	P.prevValid = false;
++}
++
 +/// A drawing call covered the screen rectangle x, y, w, h: its cells need a new background.
 +inline void Touch(int x, int y, int w, int h)
 +{
-+	if (!S.marking || w <= 0 || h <= 0) {
++	if (P.dry || !S.marking || w <= 0 || h <= 0) {
 +		return;
 +	}
 +	int x0 = x, y0 = y, x1 = x + w - 1, y1 = y + h - 1;
@@ -404,6 +633,22 @@ index 000000000..23db56e5b
 +/// SDL_BlitSurface for the files that draw to the screen: a blit to TheScreen marks its cells.
 +inline int AmiwBlitSurface(SDL_Surface *src, const SDL_Rect *srcrect, SDL_Surface *dst, SDL_Rect *dstrect)
 +{
++	if (dst == TheScreen && amiwincr::P.recording) {
++		if (amiwincr::P.suppress) {
++			amiwincr::P.suppress = false; // the caller has given the number of this blit
++		} else {
++			const int sx = srcrect ? srcrect->x : 0, sy = srcrect ? srcrect->y : 0;
++			const int w = srcrect ? srcrect->w : src->w, h = srcrect ? srcrect->h : src->h;
++			const int x = dstrect ? dstrect->x : 0, y = dstrect ? dstrect->y : 0;
++			Uint8 alpha = 255;
++			SDL_GetSurfaceAlphaMod(src, &alpha);
++			// the palette version changes only with the colours (patches/0005)
++			const unsigned pal = src->format->palette ? src->format->palette->version : 0;
++			if (amiwincr::PanelCall(x, y, w, h, amiwincr::Hash(1, static_cast<const void *>(src), sx, sy, w, h, x, y, pal, alpha), true)) {
++				return 0;
++			}
++		}
++	}
 +	if (dst == TheScreen && amiwincr::S.marking) {
 +		SDL_Rect local = {0, 0, 0, 0};
 +		SDL_Rect *r = dstrect ? dstrect : &local;
@@ -491,6 +736,41 @@ index 3a6171e89..6bdb54693 100644
              if (VisTable[visIndex]) {
                  DrawFogTile(visIndex, mapIndex, mapIndexBase, dx, dy, TheScreen);
              } else {
+diff --git a/src/map/minimap.cpp b/src/map/minimap.cpp
+index be50b5c68..5fe77a1fb 100644
+--- a/src/map/minimap.cpp
++++ b/src/map/minimap.cpp
+@@ -46,6 +46,9 @@
+ #include "ui.h"
+ #include "unittype.h"
+ #include "video.h"
++#include "amiw_incr.h"
++
++unsigned AmiwMinimapSerial; /// AmiWargus: counts the rebuilds of the minimap picture
+ 
+ #include <vector>
+ 
+@@ -368,6 +371,7 @@ static void DrawUnitOn(const CUnit &unit, int red_phase)
+ */
+ void CMinimap::Update()
+ {
++	++AmiwMinimapSerial;
+ 	static int red_phase;
+ 
+ 	int red_phase_changed = red_phase != (int)((FrameCounter / CYCLES_PER_SECOND) & 1);
+@@ -442,8 +446,12 @@ static void DrawEvents()
+ */
+ void CMinimap::Draw() const
+ {
++	// AmiWargus: for the panel passes (amiw_incr.h) the picture of the minimap is known by a counter
++	// of its rebuilds
++	if (!amiwincr::PanelCall(X, Y, MinimapSurface->w, MinimapSurface->h, amiwincr::Hash(5, X, Y, AmiwMinimapSerial), true)) {
+ 	SDL_Rect drect = {Sint16(X), Sint16(Y), 0, 0};
+ 	SDL_BlitSurface(MinimapSurface, nullptr, TheScreen, &drect);
++	}
+ 
+ 	DrawEvents();
+ }
 diff --git a/src/video/cursor.cpp b/src/video/cursor.cpp
 index e25044acd..bae4b618d 100644
 --- a/src/video/cursor.cpp
@@ -507,7 +787,7 @@ index e25044acd..bae4b618d 100644
  /*----------------------------------------------------------------------------
  --  Variables
 diff --git a/src/video/font.cpp b/src/video/font.cpp
-index 87bd68804..d3e46e68b 100644
+index 87bd68804..12752255c 100644
 --- a/src/video/font.cpp
 +++ b/src/video/font.cpp
 @@ -43,6 +43,10 @@
@@ -521,8 +801,23 @@ index 87bd68804..d3e46e68b 100644
  
  /*----------------------------------------------------------------------------
  --  Variables
+@@ -178,6 +182,14 @@ static void VideoDrawChar(const CGraphic &g,
+ {
+ 	SDL_Rect srect = {Sint16(gx), Sint16(gy), Uint16(w), Uint16(h)};
+ 	SDL_Rect drect = {Sint16(x), Sint16(y), 0, 0};
++	// AmiWargus: the number of a character for the panel passes (amiw_incr.h) is made of the colour
++	// set, not of the palette of the font, which changes with every colour switch
++	if (amiwincr::P.recording) {
++		if (amiwincr::PanelCall(x, y, w, h, amiwincr::Hash(2, static_cast<const void *>(g.getSurface()), gx, gy, w, h, x, y, static_cast<const void *>(&fc)), true)) {
++			return;
++		}
++		amiwincr::P.suppress = true;
++	}
+ 	SDL_SetPaletteColors(g.getSurface()->format->palette, fc.Colors.data(), 0, fc.Colors.size());
+ 	SDL_BlitSurface(g.getSurface(), &srect, TheScreen, &drect);
+ }
 diff --git a/src/video/linedraw.cpp b/src/video/linedraw.cpp
-index 64e28dfea..0674d0861 100644
+index 64e28dfea..876a5edf3 100644
 --- a/src/video/linedraw.cpp
 +++ b/src/video/linedraw.cpp
 @@ -34,10 +34,13 @@
@@ -539,174 +834,267 @@ index 64e28dfea..0674d0861 100644
  
  
  /*----------------------------------------------------------------------------
-@@ -940,134 +943,165 @@ void InitLineDraw()
+@@ -940,134 +943,258 @@ void InitLineDraw()
  
  void CVideo::DrawPixelClip(Uint32 color, int x, int y)
  {
++	if (amiwincr::PanelCall(x, y, 1, 1, amiwincr::Hash(101, color, x, y))) {
++		return;
++	}
 +	amiwincr::Touch(x, y, 1, 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawPixelClip(color, x, y);
  }
  void CVideo::DrawTransPixelClip(Uint32 color, int x, int y, unsigned char alpha)
  {
++	if (amiwincr::PanelCall(x, y, 1, 1, amiwincr::Hash(102, color, x, y, alpha))) {
++		return;
++	}
 +	amiwincr::Touch(x, y, 1, 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawTransPixelClip(color, x, y, alpha);
  }
  
  void CVideo::DrawVLine(Uint32 color, int x, int y, int height)
  {
++	if (amiwincr::PanelCall(x, y, 1, height, amiwincr::Hash(103, color, x, y, height))) {
++		return;
++	}
 +	amiwincr::Touch(x, y, 1, height); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawVLine(color, x, y, height);
  }
  void CVideo::DrawTransVLine(Uint32 color, int x, int y, int height, unsigned char alpha)
  {
++	if (amiwincr::PanelCall(x, y, 1, height, amiwincr::Hash(104, color, x, y, height, alpha))) {
++		return;
++	}
 +	amiwincr::Touch(x, y, 1, height); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawTransVLine(color, x, y, height, alpha);
  }
  void CVideo::DrawVLineClip(Uint32 color, int x, int y, int height)
  {
++	if (amiwincr::PanelCall(x, y, 1, height, amiwincr::Hash(105, color, x, y, height))) {
++		return;
++	}
 +	amiwincr::Touch(x, y, 1, height); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawVLineClip(color, x, y, height);
  }
  void CVideo::DrawTransVLineClip(Uint32 color, int x, int y, int height, unsigned char alpha)
  {
++	if (amiwincr::PanelCall(x, y, 1, height, amiwincr::Hash(106, color, x, y, height, alpha))) {
++		return;
++	}
 +	amiwincr::Touch(x, y, 1, height); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawTransVLineClip(color, x, y, height, alpha);
  }
  
  void CVideo::DrawHLine(Uint32 color, int x, int y, int width)
  {
++	if (amiwincr::PanelCall(x, y, width, 1, amiwincr::Hash(107, color, x, y, width))) {
++		return;
++	}
 +	amiwincr::Touch(x, y, width, 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawHLine(color, x, y, width);
  }
  void CVideo::DrawTransHLine(Uint32 color, int x, int y, int width, unsigned char alpha)
  {
++	if (amiwincr::PanelCall(x, y, width, 1, amiwincr::Hash(108, color, x, y, width, alpha))) {
++		return;
++	}
 +	amiwincr::Touch(x, y, width, 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawTransHLine(color, x, y, width, alpha);
  }
  void CVideo::DrawHLineClip(Uint32 color, int x, int y, int width)
  {
++	if (amiwincr::PanelCall(x, y, width, 1, amiwincr::Hash(109, color, x, y, width))) {
++		return;
++	}
 +	amiwincr::Touch(x, y, width, 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawHLineClip(color, x, y, width);
  }
  void CVideo::DrawTransHLineClip(Uint32 color, int x, int y, int width, unsigned char alpha)
  {
++	if (amiwincr::PanelCall(x, y, width, 1, amiwincr::Hash(110, color, x, y, width, alpha))) {
++		return;
++	}
 +	amiwincr::Touch(x, y, width, 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawTransHLineClip(color, x, y, width, alpha);
  }
  
  void CVideo::DrawLine(Uint32 color, int sx, int sy, int dx, int dy)
  {
++	if (amiwincr::PanelCall(std::min(sx, dx), std::min(sy, dy), abs(dx - sx) + 1, abs(dy - sy) + 1, amiwincr::Hash(111, color, sx, sy, dx, dy))) {
++		return;
++	}
 +	amiwincr::Touch(std::min(sx, dx), std::min(sy, dy), abs(dx - sx) + 1, abs(dy - sy) + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawLine(color, sx, sy, dx, dy);
  }
  void CVideo::DrawTransLine(Uint32 color, int sx, int sy, int dx, int dy, unsigned char alpha)
  {
++	if (amiwincr::PanelCall(std::min(sx, dx), std::min(sy, dy), abs(dx - sx) + 1, abs(dy - sy) + 1, amiwincr::Hash(112, color, sx, sy, dx, dy, alpha))) {
++		return;
++	}
 +	amiwincr::Touch(std::min(sx, dx), std::min(sy, dy), abs(dx - sx) + 1, abs(dy - sy) + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawTransLine(color, sx, sy, dx, dy, alpha);
  }
  void CVideo::DrawLineClip(Uint32 color, const PixelPos &pos1, const PixelPos &pos2)
  {
++	if (amiwincr::PanelCall(std::min(pos1.x, pos2.x), std::min(pos1.y, pos2.y), abs(pos2.x - pos1.x) + 1, abs(pos2.y - pos1.y) + 1, amiwincr::Hash(113, color, pos1.x, pos1.y, pos2.x, pos2.y))) {
++		return;
++	}
 +	amiwincr::Touch(std::min(pos1.x, pos2.x), std::min(pos1.y, pos2.y), abs(pos2.x - pos1.x) + 1, abs(pos2.y - pos1.y) + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawLineClip(color, pos1.x, pos1.y, pos2.x, pos2.y);
  }
  void CVideo::DrawTransLineClip(Uint32 color, int sx, int sy, int dx, int dy, unsigned char alpha)
  {
++	if (amiwincr::PanelCall(std::min(sx, dx), std::min(sy, dy), abs(dx - sx) + 1, abs(dy - sy) + 1, amiwincr::Hash(114, color, sx, sy, dx, dy, alpha))) {
++		return;
++	}
 +	amiwincr::Touch(std::min(sx, dx), std::min(sy, dy), abs(dx - sx) + 1, abs(dy - sy) + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawTransLineClip(color, sx, sy, dx, dy, alpha);
  }
  
  void CVideo::DrawRectangle(Uint32 color, int x, int y, int w, int h)
  {
++	if (amiwincr::PanelCall(x, y, w + 1, h + 1, amiwincr::Hash(115, color, x, y, w, h))) {
++		return;
++	}
 +	amiwincr::Touch(x, y, w + 1, h + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawRectangle(color, x, y, w, h);
  }
  void CVideo::DrawTransRectangle(Uint32 color, int x, int y, int w, int h, unsigned char alpha)
  {
++	if (amiwincr::PanelCall(x, y, w + 1, h + 1, amiwincr::Hash(116, color, x, y, w, h, alpha))) {
++		return;
++	}
 +	amiwincr::Touch(x, y, w + 1, h + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawTransRectangle(color, x, y, w, h, alpha);
  }
  void CVideo::DrawRectangleClip(Uint32 color, int x, int y, int w, int h)
  {
++	if (amiwincr::PanelCall(x, y, w + 1, h + 1, amiwincr::Hash(117, color, x, y, w, h))) {
++		return;
++	}
 +	amiwincr::Touch(x, y, w + 1, h + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawRectangleClip(color, x, y, w, h);
  }
  void CVideo::DrawTransRectangleClip(Uint32 color, int x, int y, int w, int h, unsigned char alpha)
  {
++	if (amiwincr::PanelCall(x, y, w + 1, h + 1, amiwincr::Hash(118, color, x, y, w, h, alpha))) {
++		return;
++	}
 +	amiwincr::Touch(x, y, w + 1, h + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawTransRectangleClip(color, x, y, w, h, alpha);
  }
  
  void CVideo::FillRectangle(Uint32 color, int x, int y, int w, int h)
  {
++	if (amiwincr::PanelCall(x, y, w + 1, h + 1, amiwincr::Hash(119, color, x, y, w, h))) {
++		return;
++	}
 +	amiwincr::Touch(x, y, w + 1, h + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::FillRectangle(color, x, y, w, h);
  }
  void CVideo::FillTransRectangle(Uint32 color, int x, int y, int w, int h, unsigned char alpha)
  {
++	if (amiwincr::PanelCall(x, y, w + 1, h + 1, amiwincr::Hash(120, color, x, y, w, h, alpha))) {
++		return;
++	}
 +	amiwincr::Touch(x, y, w + 1, h + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::FillTransRectangle(color, x, y, w, h, alpha);
  }
  void CVideo::FillRectangleClip(Uint32 color, int x, int y, int w, int h)
  {
++	if (amiwincr::PanelCall(x, y, w + 1, h + 1, amiwincr::Hash(121, color, x, y, w, h))) {
++		return;
++	}
 +	amiwincr::Touch(x, y, w + 1, h + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::FillRectangleClip(color, x, y, w, h);
  }
  void CVideo::FillTransRectangleClip(Uint32 color, int x, int y, int w, int h, unsigned char alpha)
  {
++	if (amiwincr::PanelCall(x, y, w + 1, h + 1, amiwincr::Hash(122, color, x, y, w, h, alpha))) {
++		return;
++	}
 +	amiwincr::Touch(x, y, w + 1, h + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::FillTransRectangleClip(color, x, y, w, h, alpha);
  }
  
  void CVideo::DrawCircle(Uint32 color, int x, int y, int r)
  {
++	if (amiwincr::PanelCall(x - r, y - r, 2 * r + 1, 2 * r + 1, amiwincr::Hash(123, color, x, y, r))) {
++		return;
++	}
 +	amiwincr::Touch(x - r, y - r, 2 * r + 1, 2 * r + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawCircle(color, x, y, r);
  }
  void CVideo::DrawTransCircle(Uint32 color, int x, int y, int r, unsigned char alpha)
  {
++	if (amiwincr::PanelCall(x - r, y - r, 2 * r + 1, 2 * r + 1, amiwincr::Hash(124, color, x, y, r, alpha))) {
++		return;
++	}
 +	amiwincr::Touch(x - r, y - r, 2 * r + 1, 2 * r + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawTransCircle(color, x, y, r, alpha);
  }
  void CVideo::DrawCircleClip(Uint32 color, int x, int y, int r)
  {
++	if (amiwincr::PanelCall(x - r, y - r, 2 * r + 1, 2 * r + 1, amiwincr::Hash(125, color, x, y, r))) {
++		return;
++	}
 +	amiwincr::Touch(x - r, y - r, 2 * r + 1, 2 * r + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawCircleClip(color, x, y, r);
  }
  void CVideo::DrawTransCircleClip(Uint32 color, int x, int y, int r, unsigned char alpha)
  {
++	if (amiwincr::PanelCall(x - r, y - r, 2 * r + 1, 2 * r + 1, amiwincr::Hash(126, color, x, y, r, alpha))) {
++		return;
++	}
 +	amiwincr::Touch(x - r, y - r, 2 * r + 1, 2 * r + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawTransCircleClip(color, x, y, r, alpha);
  }
  
  void CVideo::DrawEllipseClip(Uint32 color, int xc, int yc, int rx, int ry)
  {
++	if (amiwincr::PanelCall(xc - rx, yc - ry, 2 * rx + 1, 2 * ry + 1, amiwincr::Hash(127, color, xc, yc, rx, ry))) {
++		return;
++	}
 +	amiwincr::Touch(xc - rx, yc - ry, 2 * rx + 1, 2 * ry + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::DrawEllipseClip(color, xc, yc, rx, ry);
  }
  
  void CVideo::FillCircle(Uint32 color, int x, int y, int r)
  {
++	if (amiwincr::PanelCall(x - r, y - r, 2 * r + 1, 2 * r + 1, amiwincr::Hash(128, color, x, y, r))) {
++		return;
++	}
 +	amiwincr::Touch(x - r, y - r, 2 * r + 1, 2 * r + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::FillCircle(color, x, y, r);
  }
  void CVideo::FillTransCircle(Uint32 color, int x, int y, int r, unsigned char alpha)
  {
++	if (amiwincr::PanelCall(x - r, y - r, 2 * r + 1, 2 * r + 1, amiwincr::Hash(129, color, x, y, r, alpha))) {
++		return;
++	}
 +	amiwincr::Touch(x - r, y - r, 2 * r + 1, 2 * r + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::FillTransCircle(color, x, y, r, alpha);
  }
  void CVideo::FillCircleClip(Uint32 color, const PixelPos &screenPos, int r)
  {
++	if (amiwincr::PanelCall(screenPos.x - r, screenPos.y - r, 2 * r + 1, 2 * r + 1, amiwincr::Hash(130, color, screenPos.x, screenPos.y, r))) {
++		return;
++	}
 +	amiwincr::Touch(screenPos.x - r, screenPos.y - r, 2 * r + 1, 2 * r + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::FillCircleClip(color, screenPos.x, screenPos.y, r);
  }
  void CVideo::FillTransCircleClip(Uint32 color, int x, int y, int r, unsigned char alpha)
  {
++	if (amiwincr::PanelCall(x - r, y - r, 2 * r + 1, 2 * r + 1, amiwincr::Hash(131, color, x, y, r, alpha))) {
++		return;
++	}
 +	amiwincr::Touch(x - r, y - r, 2 * r + 1, 2 * r + 1); // AmiWargus: marks the map cells it covers
  	linedraw_sdl::FillTransCircleClip(color, x, y, r, alpha);
  }
  
 diff --git a/src/video/video.cpp b/src/video/video.cpp
-index ca44880ba..ae501f9af 100644
+index ca44880ba..60f71a675 100644
 --- a/src/video/video.cpp
 +++ b/src/video/video.cpp
 @@ -96,6 +96,7 @@
@@ -717,17 +1105,21 @@ index ca44880ba..ae501f9af 100644
  
  extern std::unique_ptr<gcn::Gui> Gui;
  
-@@ -361,6 +362,9 @@ void VideoCclRegister()
+@@ -361,6 +362,13 @@ void VideoCclRegister()
  void BlitSurfaceAlphaBlending_32bpp(const SDL_Surface *srcSurface, const SDL_Rect *srcRect,
  										  SDL_Surface *dstSurface, const SDL_Rect *dstRect, const bool enableMT/* = true*/)
  {
 +	if (dstSurface == TheScreen) {
++		if (amiwincr::PanelCall(dstRect->x, dstRect->y, dstRect->w, dstRect->h,
++		                        amiwincr::Hash(4, static_cast<const void *>(srcSurface), srcRect->x, srcRect->y, dstRect->x, dstRect->y, dstRect->w, dstRect->h))) {
++			return;
++		}
 +		amiwincr::Touch(dstRect->x, dstRect->y, dstRect->w, dstRect->h);
 +	}
  	/// This implementation of blitting doesn't scale
  	Assert(srcRect->w == dstRect->w);
  	Assert(srcRect->h == dstRect->h);
-@@ -531,6 +535,7 @@ void ColorCycle()
+@@ -531,6 +539,7 @@ void ColorCycle()
  		return;
  	}
  	CColorCycling &colorCycling = CColorCycling::GetInstance();

@@ -537,6 +537,49 @@ rysowania na klatkę. Następny krok: panel częściami i tylko wtedy, gdy się 
 
 **Do sprawdzenia:** menu główne – użytkownik nie mógł z niego uruchomić misji (nie odtworzone, brak opisu objawu).
 
+### Krok 5 – panel rysowany i wysyłany tylko tam, gdzie się zmienił (27.11.2026)
+
+**Punkt wyjścia:** panel (wszystko wokół widoku mapy) był co 4. klatkę rysowany w całości (27 ms) i w całości wysyłany
+(ok. 23 ms), choć prawie się nie zmienia: 6,7 ms rysowania i ok. 5,7 ms wysyłania na klatkę.
+
+**Sposób (`amiw_incr.h`, część „The panel”):**
+- Wszystkie rysowania panelu przechodzą przez kilka funkcji: blity `graphic.cpp` / `font.cpp` (`AmiwBlitSurface`),
+  31 prymitywów `linedraw.cpp`, `DrawSubCustomMod`, `BlitSurfaceAlphaBlending_32bpp`, minimapa. Każde wywołanie miesza
+  liczbę zrobioną ze swoich argumentów (grafika, wycinek, pozycja, wersja palety, alfa; dla znaków zestaw kolorów
+  czcionki; dla minimapy licznik jej przebudów) do bloków ekranu 32×32, które przykrywa.
+- **Przejście „na sucho”**: te same funkcje, ale wracają przed dotknięciem piksela – powstają tylko liczby bloków.
+  Gdy są takie same jak przy ostatnim narysowanym panelu, nic nie jest rysowane ani wysyłane.
+- Gdy się różnią: panel jest rysowany **tylko w prostokącie zmienionych bloków** (blity przycina SDL, wywołania poza
+  prostokątem są pomijane; prostokąt jest poszerzany, aż żadne wywołanie, którego nie da się przyciąć, nie leży na jego
+  krawędzi – lista wywołań pochodzi z przejścia na sucho). Na kartę idą tylko bloki o zmienionych liczbach, bez części
+  leżącej w widoku mapy.
+- Cały panel jest rysowany, gdy coś z niego zachodzi na widok mapy (dymki), gdy prostokąt przekracza 1/3 ekranu, przy
+  otwartym menu i w klatce po nim (wtedy też cały jest wysyłany).
+- Wyłączniki do porównań: `AMIW_PANEL_ALWAYS=1` (rysuj zawsze), `AMIW_PANEL_WHOLE=1` (bez prostokąta).
+
+**Tryb sprawdzający `AMIW_PANEL_VERIFY=<plik>`** (na Amidze, bo kod panelu jest tylko tam): (1) blok o tej samej liczbie
+musi mieć te same piksele przed i po narysowaniu panelu; (2) panel narysowany w prostokącie musi być co do piksela
+taki sam jak narysowany w całości; (3) przejście na sucho i narysowane muszą dać te same liczby. Amiga 2, gra z
+człowiekiem 400 cykli i scena 8 AI po 4 minutach gry: 186 i 154 przejścia, 154 w prostokącie – **0 błędów**.
+
+Co się zmienia w panelu podczas zwykłej gry bez zaznaczenia: napis „Cycle: N” (2 bloki, w każdym przejściu) i
+minimapa (25 bloków, co kilkanaście klatek).
+
+**Pomiary, Amiga 2 (A4000 + Warp 7060), ms na klatkę:**
+
+| Scena | krok 3 (32 bity) | krok 4 (16 bitów, blitter) | krok 5 (panel) |
+|---|---|---|---|
+| człowiek, mgła, 2 AI, widok stoi | 38 | 41 | **31** |
+| człowiek, mgła, 2 AI, przewijanie w górę | 96 | 30 | **20,5** |
+| 8 AI, mapa odkryta, przewijanie w dół | – | 31 | **21** |
+| 8 AI, mapa odkryta, widok stoi, po 4 min gry (97 jednostek) | – (Amiga 1: 41–45) | – | **35** |
+
+W klatce stojącego widoku (31 ms) zostaje: tło mapy 6, obiekty i reszta mapy 4, obliczanie mgły 6, wysyłanie 9,5,
+panel 2,4, reszta (logika, zdarzenia) ok. 3.
+
+**Nie zmierzone:** gra z ruchem myszy i klikaniem (panel jest wtedy „należny” w każdej klatce, więc przejście na sucho
+idzie co klatkę); Amiga 1 po krokach 4–5.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

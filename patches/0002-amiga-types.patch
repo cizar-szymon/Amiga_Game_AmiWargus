@@ -57,7 +57,7 @@ index b4c4a141d..e99255a58 100644
  			ErrorPrint("That isn't a number '%s'.\n", s.data());
  		} else if (ec == std::errc::result_out_of_range) {
 diff --git a/src/video/graphic.cpp b/src/video/graphic.cpp
-index b69851420..dd28e411a 100644
+index b69851420..8635e3a71 100644
 --- a/src/video/graphic.cpp
 +++ b/src/video/graphic.cpp
 @@ -46,6 +46,10 @@
@@ -71,17 +71,20 @@ index b69851420..dd28e411a 100644
  
  /*----------------------------------------------------------------------------
  --  Variables
-@@ -133,6 +137,9 @@ void CGraphic::DrawSubCustomMod(int gx, int gy, int w, int h, int x, int y,
+@@ -133,6 +137,12 @@ void CGraphic::DrawSubCustomMod(int gx, int gy, int w, int h, int x, int y,
  {
  	Assert(surface);
  	Assert(surface->format->BitsPerPixel == 32);
 +	if (surface == TheScreen) {
++		if (amiwincr::PanelCall(x, y, w, h, amiwincr::Hash(3, static_cast<const void *>(mSurface), gx, gy, w, h, x, y, param))) {
++			return;
++		}
 +		amiwincr::Touch(x, y, w, h);
 +	}
  
  
  	size_t srcOffset = mSurface->w * gy + gx;
-@@ -1142,8 +1149,8 @@ void CGraphic::OverlayGraphic(CGraphic *other, bool mask)
+@@ -1142,8 +1152,8 @@ void CGraphic::OverlayGraphic(CGraphic *other, bool mask)
  	}
  
  	int bpp = mSurface->format->BytesPerPixel;
@@ -92,7 +95,7 @@ index b69851420..dd28e411a 100644
  
  	if (!((bpp == 1 && SDL_GetColorKey(other->mSurface, &srcColorKey) == 0 && SDL_GetColorKey(mSurface, &dstColorKey) == 0) || bpp == 4)) {
  		PrintOnStdOut(Format("ERROR: OverlayGraphic only supported for 8-bit graphics with "
-@@ -1344,7 +1351,7 @@ void CFiller::bits_map::Init(CGraphic *g)
+@@ -1344,7 +1354,7 @@ void CFiller::bits_map::Init(CGraphic *g)
  {
  	SDL_Surface *s = g->getSurface();
  	int bpp = s->format->BytesPerPixel;
@@ -102,7 +105,7 @@ index b69851420..dd28e411a 100644
  	if (bstore) {
  		free(bstore);
 diff --git a/src/video/sdl.cpp b/src/video/sdl.cpp
-index 18af13249..a6066be37 100644
+index 18af13249..73bdae721 100644
 --- a/src/video/sdl.cpp
 +++ b/src/video/sdl.cpp
 @@ -321,6 +321,15 @@ static void setDpiAware() {
@@ -148,7 +151,7 @@ index 18af13249..a6066be37 100644
  #endif
  	Video.FullScreen = (SDL_GetWindowFlags(TheWindow) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
  	Video.Depth = TheScreen->format->BitsPerPixel;
-@@ -548,6 +568,27 @@ void InvalidateArea(int x, int y, int w, int h)
+@@ -548,6 +568,40 @@ void InvalidateArea(int x, int y, int w, int h)
  /**
  **  Invalidate whole window
  */
@@ -157,6 +160,19 @@ index 18af13249..a6066be37 100644
 +/// map view was drawn; cells: the map view was drawn incrementally, so only its changed cells go
 +/// (otherwise the whole view). A plan that was not sent (a skipped frame) widens the next one.
 +static bool AmiwPlanPending = false, AmiwPlanPanel = false, AmiwPlanCells = false;
++/// parts of the panel that changed (blocks, amiw_incr.h), when not all of it is sent
++static SDL_Rect AmiwPanelRects[512];
++static int AmiwNumPanelRects = 0;
++static bool AmiwPanelRectsAll = false; // more parts than the list holds, or a plan was not sent
++
++void AmiwPresentPanelRect(int x, int y, int w, int h)
++{
++	if (AmiwNumPanelRects < 512) {
++		AmiwPanelRects[AmiwNumPanelRects++] = SDL_Rect{x, y, w, h};
++	} else {
++		AmiwPanelRectsAll = true;
++	}
++}
 +
 +void AmiwPresentPlan(bool panel, bool cells)
 +{
@@ -176,7 +192,7 @@ index 18af13249..a6066be37 100644
  void Invalidate()
  {
  	Rects[0].x = 0;
-@@ -569,6 +610,23 @@ static bool isTextInput(int key) {
+@@ -569,6 +623,23 @@ static bool isTextInput(int key) {
  */
  static void SdlDoEvent(const EventCallback &callbacks, SDL_Event &event)
  {
@@ -200,7 +216,7 @@ index 18af13249..a6066be37 100644
  	unsigned int keysym = 0;
  
  	switch (event.type) {
-@@ -836,9 +894,54 @@ void RealizeVideoMemory()
+@@ -836,9 +907,74 @@ void RealizeVideoMemory()
  	if (dummyRenderer) {
  		return;
  	}
@@ -227,6 +243,26 @@ index 18af13249..a6066be37 100644
 +		} else {
 +			AmiwPlanCells = false;
 +		}
++		if (AmiwPanelRectsAll) {
++			AmiwPlanPanel = true;
++		}
++		if (!AmiwPlanPanel) {
++			// the changed blocks of the panel, without what lies in the map view (that belongs to the cells)
++			for (int i = 0; i < AmiwNumPanelRects; ++i) {
++				const SDL_Rect &r = AmiwPanelRects[i];
++				const int bands[4][4] = {{0, 0, Video.Width, my0}, {0, my1 + 1, Video.Width, Video.Height - my1 - 1},
++				                         {0, my0, mx0, my1 - my0 + 1}, {mx1 + 1, my0, Video.Width - mx1 - 1, my1 - my0 + 1}};
++				for (const auto &b : bands) {
++					const int x0 = std::max(r.x, b[0]), y0 = std::max(r.y, b[1]);
++					const int x1 = std::min(r.x + r.w, b[0] + b[2]), y1 = std::min(r.y + r.h, b[1] + b[3]);
++					if (x0 < x1 && y0 < y1) {
++						AMIW_PresentRect(px, pitch, x0, y0, x1 - x0, y1 - y0);
++					}
++				}
++			}
++		}
++		AmiwNumPanelRects = 0;
++		AmiwPanelRectsAll = false;
 +		if (AmiwPlanPanel) { // the four bands around the map view
 +			AMIW_PresentRect(px, pitch, 0, 0, Video.Width, my0);
 +			AMIW_PresentRect(px, pitch, 0, my1 + 1, Video.Width, Video.Height - my1 - 1);

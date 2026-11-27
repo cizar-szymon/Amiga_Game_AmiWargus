@@ -321,7 +321,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..5c174a4ba 100644
+index 1bcd3803b..db818094a 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -333,7 +333,7 @@ index 1bcd3803b..5c174a4ba 100644
  
  #ifdef HAVE_COZ_PROFILER
  # include <coz.h>
-@@ -182,12 +184,232 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
+@@ -182,12 +184,368 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
  **  This functions updates everything on screen. The map, the gui, the
  **  cursors.
  */
@@ -359,10 +359,11 @@ index 1bcd3803b..5c174a4ba 100644
 +static void AmiwPrintStats()
 +{
 +	fprintf(stdout, "AmiWargus game frames %lu: panel drawn every-4th %lu, input %lu, menu %lu, map-cell %lu; "
-+	        "cells drawn %lu skipped %lu late %lu, full frames %lu of %lu (menu or first %lu, colour cycle %lu, view moved %lu), scrolled on the card %lu\n",
++	        "cells drawn %lu skipped %lu late %lu, full frames %lu of %lu (menu or first %lu, colour cycle %lu, view moved %lu), scrolled on the card %lu; panel passes: dry %lu, drawn %lu (inside a rectangle %lu, all sent %lu), blocks sent %lu\n",
 +	        AmiwPanelWhy[0], AmiwPanelWhy[1], AmiwPanelWhy[2], AmiwPanelWhy[3], AmiwPanelWhy[4],
 +	        amiwincr::S.statDrawn, amiwincr::S.statSkipped, amiwincr::S.statLate, amiwincr::S.statFull,
-+	        amiwincr::S.statFrames, amiwincr::S.statWhy[0], amiwincr::S.statWhy[1], amiwincr::S.statWhy[3], amiwincr::S.statScroll);
++	        amiwincr::S.statFrames, amiwincr::S.statWhy[0], amiwincr::S.statWhy[1], amiwincr::S.statWhy[3], amiwincr::S.statScroll,
++	        amiwincr::P.statDry, amiwincr::P.statDrawn, amiwincr::P.statPartial, amiwincr::P.statAll, amiwincr::P.statBlocks);
 +	fflush(stdout);
 +}
 +
@@ -535,6 +536,140 @@ index 1bcd3803b..5c174a4ba 100644
 +	}
 +}
 +
++#ifdef AMIWARGUS
++extern void AmiwPresentPanelRect(int x, int y, int w, int h);
++
++/// AmiWargus, AMIW_PANEL_VERIFY=<file>: checks the rule "a block of the screen with the same number
++/// of its drawing calls has the same pixels". stage 0, before the panel is drawn: the screen is
++/// copied. stage 1, after: every block outside the map view whose number did not change is
++/// compared with the copy. dryEqual: the dry pass said that nothing changed at all.
++static void AmiwPanelCheck(const char *fileName, int stage, bool dryEqual)
++{
++	static FILE *out = nullptr;
++	static std::vector<Uint32> before;
++	static unsigned dryHash[amiwincr::PMaxBX * amiwincr::PMaxBY];
++	static unsigned long passes = 0, badPasses = 0, badBlocks = 0, dryMismatch = 0, equalPasses = 0;
++	if (!out) {
++		out = fopen(fileName, "w");
++		if (!out) {
++			return;
++		}
++	}
++	if (TheScreen->format->BytesPerPixel != 4) {
++		return;
++	}
++	const int w = Video.Width, h = Video.Height;
++	if (stage == 0 || stage == 2) {
++		before.resize(static_cast<size_t>(w) * h);
++		for (int y = 0; y < h; ++y) {
++			memcpy(&before[static_cast<size_t>(y) * w], static_cast<const Uint8 *>(TheScreen->pixels) + y * TheScreen->pitch, w * 4);
++		}
++		memcpy(dryHash, amiwincr::P.cur, sizeof(dryHash)); // of the dry pass, when there was one
++		return;
++	}
++	if (stage == 3) {
++		// 'before' holds the panel drawn inside the rectangle only, the screen the panel drawn whole
++		static unsigned long partials = 0, badPartials = 0;
++		const int px0 = amiwincr::S.usable ? amiwincr::S.clipX0 : UI.MapArea.X, py0 = amiwincr::S.usable ? amiwincr::S.clipY0 : UI.MapArea.Y;
++		const int px1 = amiwincr::S.usable ? amiwincr::S.clipX1 : UI.MapArea.EndX, py1 = amiwincr::S.usable ? amiwincr::S.clipY1 : UI.MapArea.EndY;
++		long n = 0;
++		int bx0 = 1 << 20, by0 = 1 << 20, bx1 = -1, by1 = -1;
++		for (int y = 0; y < h; ++y) {
++			const Uint32 *a = &before[static_cast<size_t>(y) * w];
++			const Uint32 *b = reinterpret_cast<const Uint32 *>(static_cast<const Uint8 *>(TheScreen->pixels) + y * TheScreen->pitch);
++			for (int x = 0; x < w; ++x) {
++				if (x >= px0 && x <= px1 && y >= py0 && y <= py1) {
++					continue;
++				}
++				if (a[x] != b[x]) {
++					++n;
++					if (x < bx0) bx0 = x;
++					if (x > bx1) bx1 = x;
++					if (y < by0) by0 = y;
++					if (y > by1) by1 = y;
++				}
++			}
++		}
++		++partials;
++		if (n || !dryEqual) {
++			++badPartials;
++			fprintf(out, "partial pass %lu cycle %lu, rectangle %d,%d-%d,%d: %ld pixels differ from the whole panel in %d,%d-%d,%d%s\n",
++			        partials, GameCycle, amiwincr::P.cx0, amiwincr::P.cy0, amiwincr::P.cx1, amiwincr::P.cy1, n, bx0, by0, bx1, by1,
++			        dryEqual ? "" : "; other numbers");
++		}
++		if (partials % 20 == 0 || n) {
++			fprintf(out, "summary: %lu partial passes compared with the whole panel, %lu wrong (last rectangle %d,%d-%d,%d)\n",
++			        partials, badPartials, amiwincr::P.cx0, amiwincr::P.cy0, amiwincr::P.cx1, amiwincr::P.cy1);
++			fflush(out);
++		}
++		return;
++	}
++	++passes;
++	if (passes >= 20 && passes < 28 && amiwincr::P.prevValid) { // a look at what changes: the blocks with new numbers
++		fprintf(out, "pass %lu cycle %lu, blocks with new numbers:", passes, GameCycle);
++		for (int by = 0; by * amiwincr::PBlock < h; ++by) {
++			for (int bx = 0; bx * amiwincr::PBlock < w; ++bx) {
++				if (amiwincr::P.cur[by * amiwincr::PMaxBX + bx] != amiwincr::P.prev[by * amiwincr::PMaxBX + bx]) {
++					fprintf(out, " %d,%d", bx, by);
++				}
++			}
++		}
++		fprintf(out, "\n");
++	}
++	if (dryEqual) {
++		++equalPasses;
++		if (memcmp(dryHash, amiwincr::P.cur, sizeof(dryHash)) != 0) {
++			++dryMismatch; // the dry pass and the drawn pass of the same frame gave other numbers
++			fprintf(out, "pass %lu cycle %lu: the dry pass and the drawn pass differ\n", passes, GameCycle);
++		}
++	}
++	// the map view is not compared: its pixels belong to the cells
++	const int vx0 = amiwincr::S.usable ? amiwincr::S.clipX0 : UI.MapArea.X, vy0 = amiwincr::S.usable ? amiwincr::S.clipY0 : UI.MapArea.Y;
++	const int vx1 = amiwincr::S.usable ? amiwincr::S.clipX1 : UI.MapArea.EndX, vy1 = amiwincr::S.usable ? amiwincr::S.clipY1 : UI.MapArea.EndY;
++	int bad = 0;
++	char list[256];
++	int listLen = 0;
++	list[0] = 0;
++	for (int by = 0; by * amiwincr::PBlock < h; ++by) {
++		for (int bx = 0; bx * amiwincr::PBlock < w; ++bx) {
++			const int i = by * amiwincr::PMaxBX + bx;
++			if (!amiwincr::P.prevValid || amiwincr::P.cur[i] != amiwincr::P.prev[i]) {
++				continue; // this block is sent
++			}
++			int n = 0;
++			for (int y = by * amiwincr::PBlock; y < (by + 1) * amiwincr::PBlock && y < h; ++y) {
++				const Uint32 *a = &before[static_cast<size_t>(y) * w];
++				const Uint32 *b = reinterpret_cast<const Uint32 *>(static_cast<const Uint8 *>(TheScreen->pixels) + y * TheScreen->pitch);
++				for (int x = bx * amiwincr::PBlock; x < (bx + 1) * amiwincr::PBlock && x < w; ++x) {
++					if (x >= vx0 && x <= vx1 && y >= vy0 && y <= vy1) {
++						continue;
++					}
++					if (a[x] != b[x]) {
++						++n;
++					}
++				}
++			}
++			if (n) {
++				++bad;
++				if (listLen < 230) {
++					listLen += snprintf(list + listLen, sizeof(list) - listLen, " %d,%d(%d)", bx, by, n);
++				}
++			}
++		}
++	}
++	if (bad) {
++		++badPasses;
++		badBlocks += bad;
++		fprintf(out, "pass %lu cycle %lu: %d blocks changed pixels with the same number: block x,y(pixels)%s\n", passes, GameCycle, bad, list);
++	}
++	if (passes % 50 == 0 || bad) {
++		fprintf(out, "summary: %lu drawn passes checked (%lu of them after a dry pass without changes), %lu with wrong blocks, %lu blocks, %lu dry/drawn mismatches\n",
++		        passes, equalPasses, badPasses, badBlocks, dryMismatch);
++		fflush(out);
++	}
++}
++#endif
++
  void UpdateDisplay()
  {
 +#ifdef AMIWARGUS
@@ -546,6 +681,7 @@ index 1bcd3803b..5c174a4ba 100644
 +	static bool amiwFullBefore = true;
 +	const bool amiwFullNow = !GameRunning || BigMapMode || Editor.Running != EditorNotRunning
 +	                         || (Gui && Gui->getTop() != AmiwGameTop);
++	const bool amiwFullNowOrBefore = amiwFullNow || amiwFullBefore;
 +	if (amiwFullNow || amiwFullBefore) {
 +		amiwincr::InvalidateAll();
 +	}
@@ -568,10 +704,11 @@ index 1bcd3803b..5c174a4ba 100644
  		// TODO: for e.g. environmental effects, we want to push to the renderer here with appropriate shaders set,
  		// then do the rest.
  		DrawMessages();
-@@ -200,7 +422,37 @@ void UpdateDisplay()
+@@ -200,7 +558,29 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
+-		if (!BigMapMode) {
 +		amibench::Scope benchUi(amibench::DrawUi);
 +#ifdef AMIWARGUS
 +		// AmiWargus: the panel, the minimap and the bars are drawn every 4th frame, at once after any
@@ -593,22 +730,92 @@ index 1bcd3803b..5c174a4ba 100644
 +			               : (!GameRunning || (Gui && Gui->getTop() != AmiwGameTop)) ? 3 : 4];
 +		}
 +		amiwSerial = AmiwInputSerial;
-+		amiwPanelDrawn = amiwPanelDue || BigMapMode;
-+		struct AmiwPanelScope {
-+			bool active;
-+			explicit AmiwPanelScope(bool on) : active(on) { if (active) { amiwincr::BeginPanel(); } }
-+			~AmiwPanelScope() { if (active) { amiwincr::EndPanel(); } }
-+		} amiwPanelScope(!BigMapMode && amiwPanelDue);
-+		if (!BigMapMode && amiwPanelDue) {
-+#else
- 		if (!BigMapMode) {
 +#endif
++		auto amiwDrawPanel = [&]() {
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
  			}
-@@ -220,9 +472,11 @@ void UpdateDisplay()
+@@ -218,11 +598,89 @@ void UpdateDisplay()
+ 			UI.StatusLine.Draw();
+ 			UI.StatusLine.DrawCosts();
  			UI.ButtonPanel.Draw();
++		};
++#ifdef AMIWARGUS
++		// AmiWargus: when the panel is due, a dry pass first tells whether it would look different
++		// (amiw_incr.h). It is drawn only then, and only the blocks that differ are sent. Everything
++		// is sent while a menu is open and in the frame after it (the menu drew over the panel).
++		amiwPanelDrawn = BigMapMode;
++		if (!BigMapMode && amiwPanelDue) {
++			const bool amiwMenu = !GameRunning || amiwFullNow || amiwFullNowOrBefore || AmiwVerifying;
++			static const char *const amiwPanelCheckFile = getenv("AMIW_PANEL_VERIFY");
++			bool amiwDraw = amiwMenu || amiwincr::PanelNeedsRedraw() || getenv("AMIW_PANEL_ALWAYS") != nullptr;
++			bool amiwDryEqual = false;
++			bool amiwPartial = false;
++			if (!amiwDraw) {
++				amiwincr::PanelBegin(true, Video.Width, Video.Height);
++				amiwDrawPanel();
++				amiwincr::PanelEnd();
++				++amiwincr::P.statDry;
++				amiwDraw = amiwincr::PanelDiffers();
++				amiwDryEqual = !amiwDraw;
++				// only the rectangle of the changed blocks, when nothing of the panel lies over the map view
++				amiwPartial = amiwDraw && !getenv("AMIW_PANEL_WHOLE") && amiwincr::PanelPlanPartial();
++				if (amiwPanelCheckFile) {
++					amiwDraw = true; // the check draws the panel and looks whether the pixels changed
++				}
++			}
++			if (amiwDraw) {
++				if (amiwPanelCheckFile) {
++					AmiwPanelCheck(amiwPanelCheckFile, 0, amiwDryEqual);
++				}
++				if (amiwPartial) {
++					SDL_Rect oldClip;
++					SDL_GetClipRect(TheScreen, &oldClip);
++					SDL_Rect clip = {amiwincr::P.cx0, amiwincr::P.cy0, amiwincr::P.cx1 - amiwincr::P.cx0 + 1,
++					                 amiwincr::P.cy1 - amiwincr::P.cy0 + 1};
++					SDL_SetClipRect(TheScreen, &clip);
++					amiwincr::PanelBegin(false, Video.Width, Video.Height);
++					amiwincr::P.clipOn = true;
++					amiwDrawPanel();
++					amiwincr::PanelEnd();
++					SDL_SetClipRect(TheScreen, &oldClip);
++					++amiwincr::P.statPartial;
++					if (amiwPanelCheckFile) {
++						// the check: the same panel drawn whole must give the same pixels everywhere
++						AmiwPanelCheck(amiwPanelCheckFile, 2, false);
++						unsigned amiwKeep[amiwincr::PMaxBX * amiwincr::PMaxBY];
++						memcpy(amiwKeep, amiwincr::P.cur, sizeof(amiwKeep));
++						amiwincr::PanelBegin(false, Video.Width, Video.Height);
++						amiwDrawPanel();
++						amiwincr::PanelEnd();
++						AmiwPanelCheck(amiwPanelCheckFile, 3, memcmp(amiwKeep, amiwincr::P.cur, sizeof(amiwKeep)) == 0);
++					}
++				} else {
++					amiwincr::BeginPanel();
++					amiwincr::PanelBegin(false, Video.Width, Video.Height);
++					amiwDrawPanel();
++					amiwincr::PanelEnd();
++					amiwincr::EndPanel();
++				}
++				++amiwincr::P.statDrawn;
++				if (amiwPanelCheckFile && !amiwPartial) {
++					AmiwPanelCheck(amiwPanelCheckFile, 1, amiwDryEqual);
++				}
++				if (amiwMenu) {
++					amiwPanelDrawn = true; // all of it goes to the card
++					++amiwincr::P.statAll;
++					amiwincr::PanelCommit(true, [](int, int, int, int) {});
++					amiwincr::PanelForget();
++				} else {
++					amiwincr::PanelCommit(false, [](int x, int y, int w, int h) { AmiwPresentPanelRect(x, y, w, h); });
++				}
++			}
++		}
++#else
++		if (!BigMapMode) {
++			amiwDrawPanel();
  		}
++#endif
  
 +		amiwincr::EndPanel(); // AmiWargus: the timer is drawn in every frame, as an object over the map
  		DrawTimer();
@@ -618,7 +825,7 @@ index 1bcd3803b..5c174a4ba 100644
  	DrawPieMenu(); // draw pie menu only if needed
  
  	DrawGuichanWidgets();
-@@ -234,6 +488,28 @@ void UpdateDisplay()
+@@ -234,6 +692,28 @@ void UpdateDisplay()
  	//
  	// Update changes to display.
  	//
@@ -647,7 +854,7 @@ index 1bcd3803b..5c174a4ba 100644
  	Invalidate();
  }
  
-@@ -263,10 +539,10 @@ static void GameLogicLoop()
+@@ -263,10 +743,10 @@ static void GameLogicLoop()
  		++GameCycle;
  		MultiPlayerReplayEachCycle();
  		NetworkCommands(); // Get network commands
@@ -662,7 +869,7 @@ index 1bcd3803b..5c174a4ba 100644
  		UpdateTimer();      // update game timer
  
  
-@@ -284,6 +560,7 @@ static void GameLogicLoop()
+@@ -284,6 +764,7 @@ static void GameLogicLoop()
  			case 0: // At cycle 0, start all ai players...
  				if (GameCycle == 0) {
  					for (int player = 0; player < NumPlayers; ++player) {
@@ -670,7 +877,7 @@ index 1bcd3803b..5c174a4ba 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -298,16 +575,17 @@ static void GameLogicLoop()
+@@ -298,16 +779,17 @@ static void GameLogicLoop()
  			case 4:
  				break;
  			case 5: // forest grow
@@ -690,7 +897,7 @@ index 1bcd3803b..5c174a4ba 100644
  					PlayersEachSecond(player);
  				}
  			}
-@@ -320,12 +598,36 @@ static void GameLogicLoop()
+@@ -320,12 +802,36 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -729,7 +936,7 @@ index 1bcd3803b..5c174a4ba 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -346,6 +648,7 @@ static void DisplayLoop()
+@@ -346,6 +852,7 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -737,7 +944,7 @@ index 1bcd3803b..5c174a4ba 100644
  		UI.Minimap.Update();
  		UI.Minimap.UpdateCache = false;
  	}
-@@ -362,10 +665,11 @@ static void DisplayLoop()
+@@ -362,10 +869,11 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  
