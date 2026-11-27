@@ -181,7 +181,7 @@ index 000000000..33d658db2
 +
 +#endif
 diff --git a/src/map/map_draw.cpp b/src/map/map_draw.cpp
-index 5b0eccbea..97c1f6e14 100644
+index 5b0eccbea..dd6a7e183 100644
 --- a/src/map/map_draw.cpp
 +++ b/src/map/map_draw.cpp
 @@ -29,6 +29,7 @@
@@ -192,18 +192,108 @@ index 5b0eccbea..97c1f6e14 100644
  #include "stratagus.h"
  
  #include "viewport.h"
-@@ -48,6 +49,10 @@
+@@ -48,6 +49,100 @@
  #include "editor.h"
  
  #include <cstdlib>
 +#include "amiw_incr.h"
 +
++#include "../video/intern_video.h"
++
 +extern const unsigned char *AmiwTileCycleFlags(size_t *count);
 +extern unsigned AmiwCycleCount();
++
++// ---- AmiWargus: explored, not visible cells without objects --------------------------------------
++// The tiled legacy fog blends one colour with one opacity over such a cell (CFogOfWar::
++// DrawFullShroudOfFog: a 32x32 blit with alpha, pixel by pixel). The tiles are 8-bit graphics, so
++// the same picture comes from the same tile pixels with a palette that was blended once: a second
++// surface shares the pixels of the tileset and has that palette. Blending follows SDL's
++// BlitRGBtoRGBPixelAlpha(), which the fog blit uses, so the result is the same to the bit.
++// Variable AMIW_FOGFAST=0 turns this off (to compare).
++static SDL_Surface *AmiwFoggedTiles()
++{
++	static SDL_Surface *fogged = nullptr;
++	static const SDL_Surface *forSurface = nullptr;
++	static const void *forPixels = nullptr;
++	static Uint32 forVersion = 0, forColor = 0;
++	static int forAlpha = -1;
++	static int enabled = -1;
++	if (enabled < 0) {
++		const char *e = getenv("AMIW_FOGFAST");
++		enabled = (e && e[0] == '0') ? 0 : 1;
++	}
++	SDL_Surface *src = Map.TileGraphic ? Map.TileGraphic->getSurface() : nullptr;
++	if (!enabled || !src || src->format->BytesPerPixel != 1 || !src->format->palette || !TheScreen
++		|| TheScreen->format->BytesPerPixel != 4) {
++		return nullptr;
++	}
++	if (!fogged || forSurface != src || forPixels != src->pixels) {
++		if (fogged) {
++			SDL_FreeSurface(fogged);
++		}
++		fogged = SDL_CreateRGBSurfaceWithFormatFrom(src->pixels, src->w, src->h, 8, src->pitch, SDL_PIXELFORMAT_INDEX8);
++		forSurface = src;
++		forPixels = src->pixels;
++		forAlpha = -1;
++		if (!fogged) {
++			return nullptr;
++		}
++		Uint32 key = 0;
++		if (SDL_GetColorKey(src, &key) == 0) {
++			SDL_SetColorKey(fogged, SDL_TRUE, key);
++		}
++	}
++	const Uint32 alpha = FogOfWar->GetExploredOpacity();
++	const Uint32 fogColor = FogOfWar->GetFogColorSDL();
++	if (forVersion != src->format->palette->version || forAlpha != static_cast<int>(alpha) || forColor != fogColor) {
++		forVersion = src->format->palette->version;
++		forAlpha = static_cast<int>(alpha);
++		forColor = fogColor;
++		Uint8 fr, fg, fb;
++		SDL_GetRGB(fogColor, TheScreen->format, &fr, &fg, &fb);
++		const Uint32 s = (static_cast<Uint32>(fr) << 16) | (static_cast<Uint32>(fg) << 8) | fb;
++		SDL_Color colors[256];
++		const SDL_Palette *pal = src->format->palette;
++		for (int i = 0; i < 256; ++i) {
++			const SDL_Color c = i < pal->ncolors ? pal->colors[i] : SDL_Color{0, 0, 0, 255};
++			Uint32 d = (static_cast<Uint32>(c.r) << 16) | (static_cast<Uint32>(c.g) << 8) | c.b;
++			if (alpha == 255) {
++				d = s;
++			} else if (alpha) {
++				const Uint32 s1 = s & 0xff00ff;
++				Uint32 d1 = d & 0xff00ff;
++				d1 = (d1 + ((s1 - d1) * alpha >> 8)) & 0xff00ff;
++				const Uint32 s2 = s & 0xff00;
++				Uint32 d2 = d & 0xff00;
++				d2 = (d2 + ((s2 - d2) * alpha >> 8)) & 0xff00;
++				d = d1 | d2;
++			}
++			colors[i].r = static_cast<Uint8>(d >> 16);
++			colors[i].g = static_cast<Uint8>(d >> 8);
++			colors[i].b = static_cast<Uint8>(d);
++			colors[i].a = 255;
++		}
++		SDL_SetPaletteColors(fogged->format->palette, colors, 0, 256);
++	}
++	return fogged;
++}
++
++/// One map tile from the darkened tileset, clipped like CGraphic::DrawFrameClip().
++static void AmiwDrawFoggedTile(SDL_Surface *fogged, unsigned tile, int x, int y)
++{
++	int w = Map.TileGraphic->Width, h = Map.TileGraphic->Height;
++	const int perRow = fogged->w / w;
++	const int gx = (tile % perRow) * w, gy = (tile / perRow) * h;
++	const int oldx = x, oldy = y;
++	CLIP_RECTANGLE(x, y, w, h);
++	SDL_Rect srect = {gx + x - oldx, gy + y - oldy, w, h};
++	SDL_Rect drect = {x, y, 0, 0};
++	SDL_BlitSurface(fogged, &srect, TheScreen, &drect);
++}
  
  bool CViewport::ShowGrid = false;
  bool CViewport::ShowAStarPassability = false;
-@@ -304,8 +309,28 @@ void CViewport::DrawMapBackgroundInViewport(const fieldHighlightChecker highligh
+@@ -304,8 +399,30 @@ void CViewport::DrawMapBackgroundInViewport(const fieldHighlightChecker highligh
  		sy = dv.quot * graphicTileOffset;
  		dy -= dv.rem;
  	}
@@ -229,16 +319,19 @@ index 5b0eccbea..97c1f6e14 100644
 +	size_t amiwCycleCount = 0;
 +	const unsigned char *amiwCycleFlags = amiwIncr ? AmiwTileCycleFlags(&amiwCycleCount) : nullptr;
 +	const unsigned amiwCycleStep = AmiwCycleCount() + 1;
++	SDL_Surface *amiwFogged = (amiwIncr && amiwincr::O.use && !ReplayRevealMap) ? AmiwFoggedTiles() : nullptr;
++	bool amiwFoggedCell = false;
  	while (dy <= ey && sy < map_max) {
  		int sx = this->MapPos.x + sy;
  		int dx = this->TopLeftPos.x - this->Offset.x;
-@@ -315,6 +340,23 @@ void CViewport::DrawMapBackgroundInViewport(const fieldHighlightChecker highligh
+@@ -315,6 +432,28 @@ void CViewport::DrawMapBackgroundInViewport(const fieldHighlightChecker highligh
  			dx -= dv.rem;
  		}
  		while (dx <= ex && (sx - sy < mapW)) {
 +			if (amiwIncr) {
 +				unsigned sig = 0x7fffffffu;
 +				unsigned sig2 = 0;
++				amiwFoggedCell = false;
 +				if (sx - sy >= 0) {
 +					const CMapField &sigField = Map.Fields[sx];
 +					const unsigned tile = ReplayRevealMap ? sigField.getGraphicTile() : sigField.playerInfo.SeenTile;
@@ -252,11 +345,29 @@ index 5b0eccbea..97c1f6e14 100644
 +					dx += graphicTileSize.x;
 +					continue;
 +				}
++				// explored (not visible), no black fog edge on it, nothing drawn on it: the fog is one colour
++				// over the whole tile and can come with the tile (see AmiwFoggedTiles)
++				amiwFoggedCell = amiwFogged && sx - sy >= 0 && ((sig >> 27) & 3u) == 1 && ((sig >> 22) & 0x1Fu) == 0
++				                 && (sig & 0x20000000u) && amiwincr::CellIsBare(dx, dy);
 +			}
  			if (sx - sy < 0 || (canShortcut && !FogOfWar->GetVisibilityForTile(Vec2i(sx % mapW, sx / mapH)))) {
  				if constexpr(graphicalTileIsLogicalTile) {
  					++sx;
-@@ -426,13 +468,6 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+@@ -331,7 +470,12 @@ void CViewport::DrawMapBackgroundInViewport(const fieldHighlightChecker highligh
+ 			} else {
+ 				tile = mf.playerInfo.SeenTile;
+ 			}
+-			Map.TileGraphic->DrawFrameClip(tile, dx, dy);
++			if (amiwFoggedCell) {
++				AmiwDrawFoggedTile(amiwFogged, tile, dx, dy);
++				amiwincr::SetFogDone(dx, dy);
++			} else {
++				Map.TileGraphic->DrawFrameClip(tile, dx, dy);
++			}
+ #ifdef DEBUG
+ 			// AStar passability overlay
+ 			if (CViewport::isPassabilityHighlighted() && Editor.Running == EditorNotRunning) {
+@@ -426,15 +570,50 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
  	PushClipping();
  	this->SetClipping();
  
@@ -269,8 +380,52 @@ index 5b0eccbea..97c1f6e14 100644
 -
  	Missile *clickMissile = nullptr;
  	CurrentViewport = this;
++	// AmiWargus: what this function draws over the map after the fog, as a function (see below)
++	auto amiwViewOverlays = [&]() {
++	// If there was a click missile, draw it again here above the fog
++	if (clickMissile != nullptr) {
++		Vec2i pos = Map.MapPixelPosToTilePos(clickMissile->position);
++		Map.Clamp(pos);
++		if (Map.Field(pos.x, pos.y)->playerInfo.TeamVisibilityState(*ThisPlayer) != 2) {
++			// if this tile is not visible, we want to draw the click on top of
++			// the fog again
++			clickMissile->DrawMissile(*this);
++		}
++	}
++
++
++	//
++	// Draw orders of selected units.
++	// Drawn here so that they are shown even when the unit is out of the screen.
++	//
++	if (!Preference.ShowOrders) {
++	} else if (Preference.ShowOrders < 0
++			   || (ShowOrdersCount >= GameCycle) || (KeyModifiers & ModifierShift)) {
++		for (const CUnit *unit : Selected) {
++			ShowOrder(*unit);
++		}
++	}
++
++	//
++	// Draw unit's name popup
++	//
++	if (CursorOn == ECursorOn::Map && Preference.ShowNameDelay && (ShowNameDelay < GameCycle) && (GameCycle < ShowNameTime)) {
++		const Vec2i tilePos = this->ScreenToTilePos(CursorScreenPos);
++		const bool isMapFieldVisible = Map.Field(tilePos)->playerInfo.IsTeamVisible(*ThisPlayer);
++
++		if (UI.MouseViewport->IsInsideMapArea(CursorScreenPos) && UnitUnderCursor
++			&& ((isMapFieldVisible && !UnitUnderCursor->Type->BoolFlag[ISNOTSELECTABLE_INDEX].value) || ReplayRevealMap)) {
++			ShowUnitName(*this, CursorScreenPos, UnitUnderCursor);
++		} else if (!isMapFieldVisible) {
++			ShowUnitName(*this, CursorScreenPos, nullptr, true);
++		}
++	}
++
++	};
  	{
-@@ -445,6 +480,9 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+ 		// Now we need to sort units, missiles, particles by draw level and draw them
+ 		const std::vector<CUnit *> unittable = FindAndSortUnits(*this);
+@@ -445,6 +624,9 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
  		const size_t nmissiles = missiletable.size();
  		const size_t nparticles = particletable.size();
  
@@ -280,7 +435,7 @@ index 5b0eccbea..97c1f6e14 100644
  		size_t i = 0;
  		size_t j = 0;
  		size_t k = 0;
-@@ -454,29 +492,29 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+@@ -454,29 +636,29 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
  			   || (j < nmissiles && k < nparticles)) {
  			if (i == nunits) {
  				if (missiletable[j]->Type->DrawLevel < particletable[k]->getDrawLevel()) {
@@ -316,7 +471,7 @@ index 5b0eccbea..97c1f6e14 100644
  					if (clickMissile == nullptr && missiletable[j]->Type->Ident == ClickMissile) {
  						clickMissile = missiletable[j];
  					}
-@@ -485,43 +523,104 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+@@ -485,81 +667,130 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
  			} else {
  				if (unittable[i]->GetDrawLevel() <= missiletable[j]->Type->DrawLevel) {
  					if (unittable[i]->GetDrawLevel() < particletable[k]->getDrawLevel()) {
@@ -358,7 +513,21 @@ index 5b0eccbea..97c1f6e14 100644
  		for (; k < nparticles; ++k) {
 -			particletable[k]->draw();
 +			if (amiwincr::ObjNext(amiwSeq++)) { particletable[k]->draw(); }
-+		}
+ 		}
+-		ParticleManager.endDraw();
+-	}
+-
+-	/// Draw Fog of War
+-	this->DrawMapFogOfWar();
+-
+-	// If there was a click missile, draw it again here above the fog
+-	if (clickMissile != nullptr) {
+-		Vec2i pos = Map.MapPixelPosToTilePos(clickMissile->position);
+-		Map.Clamp(pos);
+-		if (Map.Field(pos.x, pos.y)->playerInfo.TeamVisibilityState(*ThisPlayer) != 2) {
+-			// if this tile is not visible, we want to draw the click on top of
+-			// the fog again
+-			clickMissile->DrawMissile(*this);
 +		};
 +		// AmiWargus: the dry pass of the objects runs inside the background function, after the
 +		// geometry of the frame is known (amiw_incr.h, ObjState)
@@ -366,6 +535,11 @@ index 5b0eccbea..97c1f6e14 100644
 +			amiwincr::S.dryObjects = [&]() {
 +				amiwincr::ObjBeginDry();
 +				amiwDrawObjects();
++				amiwincr::O.overlay = true; // and what lies over the map
++				amiwViewOverlays();
++				if (amiwincr::S.overlays) {
++					amiwincr::S.overlays();
++				}
 +				amiwincr::ObjEnd();
 +			};
 +		}
@@ -377,8 +551,19 @@ index 5b0eccbea..97c1f6e14 100644
 +			} else {
 +				this->DrawMapBackgroundInViewport<true>(highlightChecker);
 +			}
-+		}
-+
+ 		}
+-	}
+-
+ 
+-	//
+-	// Draw orders of selected units.
+-	// Drawn here so that they are shown even when the unit is out of the screen.
+-	//
+-	if (!Preference.ShowOrders) {
+-	} else if (Preference.ShowOrders < 0
+-			   || (ShowOrdersCount >= GameCycle) || (KeyModifiers & ModifierShift)) {
+-		for (const CUnit *unit : Selected) {
+-			ShowOrder(*unit);
 +		amiwincr::S.dryObjects = nullptr;
 +		amiwincr::SetMarking(true); // units, missiles, particles: their cells need a new background
 +		if (amiwincr::O.use) {
@@ -418,17 +603,50 @@ index 5b0eccbea..97c1f6e14 100644
 +			PopClipping();
 +		});
  		}
- 		ParticleManager.endDraw();
++		ParticleManager.endDraw();
  	}
  
- 	/// Draw Fog of War
--	this->DrawMapFogOfWar();
+-	//
+-	// Draw unit's name popup
+-	//
+-	if (CursorOn == ECursorOn::Map && Preference.ShowNameDelay && (ShowNameDelay < GameCycle) && (GameCycle < ShowNameTime)) {
+-		const Vec2i tilePos = this->ScreenToTilePos(CursorScreenPos);
+-		const bool isMapFieldVisible = Map.Field(tilePos)->playerInfo.IsTeamVisible(*ThisPlayer);
+-
+-		if (UI.MouseViewport->IsInsideMapArea(CursorScreenPos) && UnitUnderCursor
+-			&& ((isMapFieldVisible && !UnitUnderCursor->Type->BoolFlag[ISNOTSELECTABLE_INDEX].value) || ReplayRevealMap)) {
+-			ShowUnitName(*this, CursorScreenPos, UnitUnderCursor);
+-		} else if (!isMapFieldVisible) {
+-			ShowUnitName(*this, CursorScreenPos, nullptr, true);
+-		}
++	/// Draw Fog of War
 +	amiwincr::SetMarking(false); // the fog belongs to the background of a cell
 +	{ amibench::Scope bench(amibench::DrawMapFog); this->DrawMapFogOfWar(); }
 +	amiwincr::SetMarking(true);
++
++	if (amiwincr::O.use) {
++		// AmiWargus: these and the overlays of the main loop were part of the dry pass, so they are
++		// drawn on the cells that were drawn in this frame only (the others still show them)
++		amiwincr::SetMarking(false);
++		amiwincr::ForEachRedrawnRect([&](int rx0, int ry0, int rx1, int ry1) {
++			PushClipping();
++			::SetClipping(rx0, ry0, rx1, ry1);
++			amiwincr::ObjBeginRect(rx0, ry0, rx1, ry1);
++			amiwincr::O.overlay = true;
++			amiwViewOverlays();
++			if (amiwincr::S.overlays) {
++				amiwincr::S.overlays();
++			}
++			amiwincr::ObjEnd();
++			PopClipping();
++		});
++		amiwincr::SetMarking(true);
++		amiwincr::S.overlaysDone = amiwincr::S.overlays != nullptr;
++	} else {
++		amiwViewOverlays();
+ 	}
  
- 	// If there was a click missile, draw it again here above the fog
- 	if (clickMissile != nullptr) {
+ 	DrawBorder();
 diff --git a/src/pathfinder/pathfinder.cpp b/src/pathfinder/pathfinder.cpp
 index a4a3020e4..42f1a9ede 100644
 --- a/src/pathfinder/pathfinder.cpp
@@ -450,7 +668,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..97cd7f6eb 100644
+index 1bcd3803b..a004a0589 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -462,7 +680,7 @@ index 1bcd3803b..97cd7f6eb 100644
  
  #ifdef HAVE_COZ_PROFILER
  # include <coz.h>
-@@ -182,12 +184,411 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
+@@ -182,15 +184,429 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
  **  This functions updates everything on screen. The map, the gui, the
  **  cursors.
  */
@@ -842,6 +1060,9 @@ index 1bcd3803b..97cd7f6eb 100644
 +}
 +#endif
 +
++extern bool AmiwCursorOverlayDone;
++extern void AmiwDrawCursorOverlay();
++
  void UpdateDisplay()
  {
 +#ifdef AMIWARGUS
@@ -872,11 +1093,27 @@ index 1bcd3803b..97cd7f6eb 100644
 +		if (!GameRunning || !amiwincr::Enabled()) // PC with AMIW_INCR=1: as on the Amiga
 +#endif
 +		{ amibench::Scope b(amibench::DrawClear); Video.FillRectangleClip(ColorBlack, 0, 0, Video.Width, Video.Height); }
++		// AmiWargus: the messages and the cursor drawings on the map are handed to the map drawing,
++		// which draws them only on the cells it draws (amiw_incr.h, overlays)
++		AmiwCursorOverlayDone = false;
++		amiwincr::S.overlays = []() {
++			DrawMessages();
++			AmiwDrawCursorOverlay();
++		};
 +		{ amibench::Scope b(amibench::DrawMap); DrawMapArea(); }
++		amiwincr::S.overlays = nullptr;
  		// TODO: for e.g. environmental effects, we want to push to the renderer here with appropriate shaders set,
  		// then do the rest.
- 		DrawMessages();
-@@ -200,7 +601,85 @@ void UpdateDisplay()
+-		DrawMessages();
++		if (amiwincr::S.overlaysDone) {
++			AmiwCursorOverlayDone = true;
++		} else {
++			DrawMessages();
++		}
+ 
+ 		if (CursorState == CursorStates::Rectangle) {
+ 			DrawCursor();
+@@ -200,7 +616,85 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
@@ -963,7 +1200,7 @@ index 1bcd3803b..97cd7f6eb 100644
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
  			}
-@@ -218,22 +697,124 @@ void UpdateDisplay()
+@@ -218,22 +712,124 @@ void UpdateDisplay()
  			UI.StatusLine.Draw();
  			UI.StatusLine.DrawCosts();
  			UI.ButtonPanel.Draw();
@@ -1089,7 +1326,7 @@ index 1bcd3803b..97cd7f6eb 100644
  	Invalidate();
  }
  
-@@ -263,10 +844,10 @@ static void GameLogicLoop()
+@@ -263,10 +859,10 @@ static void GameLogicLoop()
  		++GameCycle;
  		MultiPlayerReplayEachCycle();
  		NetworkCommands(); // Get network commands
@@ -1104,7 +1341,7 @@ index 1bcd3803b..97cd7f6eb 100644
  		UpdateTimer();      // update game timer
  
  
-@@ -284,6 +865,7 @@ static void GameLogicLoop()
+@@ -284,6 +880,7 @@ static void GameLogicLoop()
  			case 0: // At cycle 0, start all ai players...
  				if (GameCycle == 0) {
  					for (int player = 0; player < NumPlayers; ++player) {
@@ -1112,7 +1349,7 @@ index 1bcd3803b..97cd7f6eb 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -298,16 +880,17 @@ static void GameLogicLoop()
+@@ -298,16 +895,17 @@ static void GameLogicLoop()
  			case 4:
  				break;
  			case 5: // forest grow
@@ -1132,7 +1369,7 @@ index 1bcd3803b..97cd7f6eb 100644
  					PlayersEachSecond(player);
  				}
  			}
-@@ -320,12 +903,40 @@ static void GameLogicLoop()
+@@ -320,12 +918,40 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -1175,7 +1412,7 @@ index 1bcd3803b..97cd7f6eb 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -346,8 +957,10 @@ static void DisplayLoop()
+@@ -346,8 +972,10 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -1186,7 +1423,7 @@ index 1bcd3803b..97cd7f6eb 100644
  	}
  
  	//
-@@ -362,10 +975,11 @@ static void DisplayLoop()
+@@ -362,10 +990,11 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  
