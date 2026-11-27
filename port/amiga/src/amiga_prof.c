@@ -109,6 +109,9 @@ static void prof_begin(void)
 }
 
 void amiw_prof_on(void) { if (!prof_on) prof_begin(); }
+/* how many samples there are so far (in the game code / outside): to find the samples of one stretch of time */
+unsigned long amiw_prof_count(void) { return nsamples; }
+unsigned long amiw_prof_missed(void) { return nmiss; }
 void amiw_prof_off(void) { prof_stop(); }
 
 /* starts with the program, after the C++ static constructors of libstdc++ are safe to ignore */

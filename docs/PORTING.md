@@ -658,6 +658,16 @@ cyklu 200 z przyczyną: 1 minimapa, 2 cały panel, 4 panel w prostokącie, 8 ca�
 178), w obu przebiegach w tych samych cyklach i bez żadnej z oznaczonych przyczyn – czyli zdarzenia logiki, najpewniej
 grafiki i dźwięki wczytywane przy pierwszym użyciu. Do zbadania profilem.
 
+**Szarpnięcia z pierwszych sekund gry (dalszy ciąg kroku 7, 27.11.2026):** licznik odstępów zapisuje teraz dla odstępów
+ponad 60 ms zakres próbek profilera, które na nie przypadły (`tools/prof_gaps.py OUT PROFIL SYMBOLE`). Wynik: odstępy
+170–240 ms co 19 cykli (= co 30 klatek) w pierwszych 180 cyklach to było **moje własne sprawdzanie grafik dla cyklu
+kolorów** (2 MB pikseli na krok, 180 ms). Sprawdzanie wszystkich wczytanych grafik idzie teraz przed startem gry, jeszcze
+pod ekranem ładowania (`AmiwColorCyclePrepare`, ok. 1,6 s), a w grze najwyżej 128 KB na krok dla grafik wczytanych
+później. Amiga 2, gra z człowiekiem, 700 cykli: odstępy ponad 100 ms 9 → 1, ponad 50 ms 12 → 4, ponad 33 ms 20 → 6.
+
+Zostają: jeden odstęp 182 ms w 7. cyklu gry (grafika większa niż limit kroku, sprawdzana w całości) i dwa po 75 ms
+(cykle 278, 367) w logice gry: `UnitFindResource` → `TerrainTraversal` (robotnik szuka surowca przeszukiwaniem mapy).
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

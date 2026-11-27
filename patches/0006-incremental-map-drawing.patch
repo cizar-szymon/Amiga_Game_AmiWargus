@@ -1499,7 +1499,7 @@ index 64e28dfea..876a5edf3 100644
  }
  
 diff --git a/src/video/video.cpp b/src/video/video.cpp
-index ca44880ba..ee4e79097 100644
+index ca44880ba..315299bbd 100644
 --- a/src/video/video.cpp
 +++ b/src/video/video.cpp
 @@ -96,6 +96,8 @@
@@ -1547,7 +1547,7 @@ index ca44880ba..ee4e79097 100644
  }
  
  void ClearAllColorCyclingRange()
-@@ -520,6 +537,77 @@ static void ColorCycleSurface_Reverse(SDL_Surface &surface, unsigned int count)
+@@ -520,6 +537,91 @@ static void ColorCycleSurface_Reverse(SDL_Surface &surface, unsigned int count)
  	}
  }
  
@@ -1616,6 +1616,20 @@ index ca44880ba..ee4e79097 100644
 +	return AmiwTileCycleTable.data();
 +}
 +
++/// Before a game starts (still behind the loading screen): look at every loaded graphic now.
++void AmiwColorCyclePrepare()
++{
++	if (!amiwincr::Enabled()) {
++		return;
++	}
++	for (SDL_Surface *surface : CColorCycling::GetInstance().PaletteList) {
++		AmiwCycleInfo &info = AmiwCycleInfos[surface];
++		if (info.uses < 0) {
++			info.uses = AmiwPixelsUseCycle(*surface, 0, 0, surface->w, surface->h) ? 1 : 0;
++		}
++	}
++}
++
 +/// Counts the colour cycle steps: part of the signature of a cell with a cycling tile.
 +unsigned AmiwCycleCount()
 +{
@@ -1625,7 +1639,7 @@ index ca44880ba..ee4e79097 100644
  /**
  **  Color cycle.
  */
-@@ -531,6 +619,38 @@ void ColorCycle()
+@@ -531,6 +633,40 @@ void ColorCycle()
  		return;
  	}
  	CColorCycling &colorCycling = CColorCycling::GetInstance();
@@ -1640,7 +1654,9 @@ index ca44880ba..ee4e79097 100644
 +				amiwincr::O.cycleIdx[amiwincr::O.numCycleIdx++] = static_cast<unsigned char>(range.begin);
 +			}
 +		}
-+		long budget = 2 * 1024 * 1024;
++		// (the graphics loaded with the map are looked at in AmiwColorCyclePrepare(); this is for those
++		// loaded later: 2 MB took 180 ms on a 68060, a step once a second for the first six seconds)
++		long budget = 128 * 1024;
 +		auto cycleOne = [&](SDL_Surface *surface) {
 +			AmiwCycleInfo &info = AmiwCycleInfos[surface];
 +			if (info.uses < 0 && budget > 0) {
@@ -1664,7 +1680,7 @@ index ca44880ba..ee4e79097 100644
  	if (colorCycling.ColorCycleAll) {
  		++colorCycling.cycleCount;
  		for (SDL_Surface *surface : colorCycling.PaletteList) {
-@@ -545,6 +665,17 @@ void ColorCycle()
+@@ -545,6 +681,17 @@ void ColorCycle()
  void RestoreColorCyclingSurface()
  {
  	CColorCycling &colorCycling = CColorCycling::GetInstance();
