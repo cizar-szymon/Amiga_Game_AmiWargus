@@ -774,17 +774,8 @@ static int AMI_VideoInit(_THIS)
     mode.format = SDL_PIXELFORMAT_RGB888;
     mode.w = 640;
     mode.h = 480;
-    /* The game takes the refresh rate as the number of frames to draw per second. 30 is enough here:
-       the pointer is a hardware sprite and stays smooth. (Measured 27.11.2026: the game drew 30
-       frames per second with 60 set here as well, so this value is not what limits it.)
-       Variable AMIW_FPS for another rate. */
-    mode.refresh_rate = 30;
-    {
-        const char *e = getenv("AMIW_FPS");
-        if (e && atoi(e) >= 10 && atoi(e) <= 120) {
-            mode.refresh_rate = atoi(e);
-        }
-    }
+    /* the game does not read this (it takes its frame rate from RefreshRate, set in sdl.cpp) */
+    mode.refresh_rate = 60;
     if (SDL_AddBasicVideoDisplay(&mode) < 0) {
         return -1;
     }

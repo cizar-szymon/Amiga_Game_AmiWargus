@@ -679,7 +679,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..b041d9236 100644
+index 1bcd3803b..af805a438 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -691,7 +691,7 @@ index 1bcd3803b..b041d9236 100644
  
  #ifdef HAVE_COZ_PROFILER
  # include <coz.h>
-@@ -182,15 +184,466 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
+@@ -182,15 +184,474 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
  **  This functions updates everything on screen. The map, the gui, the
  **  cursors.
  */
@@ -716,6 +716,9 @@ index 1bcd3803b..b041d9236 100644
 +/// time from one drawn game frame to the next (in a benchmark: one whole pass of the game loop)
 +static unsigned long AmiwGapCount, AmiwGapOver33, AmiwGapOver50, AmiwGapOver100, AmiwGapMaxUs, AmiwGapSumUs;
 +static unsigned long AmiwGapWorst[5], AmiwGapWorstCycle[5];
++/// the measured pace: clock and game cycle at the first and the last measured frame
++static Uint64 AmiwPaceT0, AmiwPaceT1;
++static unsigned long AmiwPaceC0, AmiwPaceC1, AmiwPaceFrames;
 +/// what happened between two frames: 1 minimap rebuilt, 2 panel drawn whole, 4 panel drawn in a rectangle,
 +/// 8 every cell of the view drawn, 16 view scrolled; and the gaps over 30 ms after cycle 200: cycle, us, flags
 +unsigned AmiwGapFlags;
@@ -744,6 +747,11 @@ index 1bcd3803b..b041d9236 100644
 +	        AmiwGapCount, AmiwGapCount ? AmiwGapSumUs / AmiwGapCount : 0, AmiwGapMaxUs, AmiwGapOver33, AmiwGapOver50, AmiwGapOver100);
 +	for (int i = 0; i < 5; ++i) {
 +		fprintf(stdout, " %lu at %lu", AmiwGapWorst[i], AmiwGapWorstCycle[i]);
++	}
++	{
++		const double sec = static_cast<double>(AmiwPaceT1 - AmiwPaceT0) / SDL_GetPerformanceFrequency();
++		fprintf(stdout, "\nAmiWargus measured pace: %.1f s, %lu frames = %.1f per second, %lu logic cycles = %.1f per second",
++		        sec, AmiwPaceFrames, sec > 0 ? AmiwPaceFrames / sec : 0.0, AmiwPaceC1 - AmiwPaceC0, sec > 0 ? (AmiwPaceC1 - AmiwPaceC0) / sec : 0.0);
 +	}
 +	fprintf(stdout, "\nAmiWargus profiler samples of the game (first-last in code:first-last outside): %lu-%lu:%lu-%lu",
 +	        AmiwProfRange[0], AmiwProfRange[1], AmiwProfRange[2], AmiwProfRange[3]);
@@ -1161,7 +1169,7 @@ index 1bcd3803b..b041d9236 100644
  
  		if (CursorState == CursorStates::Rectangle) {
  			DrawCursor();
-@@ -200,7 +653,115 @@ void UpdateDisplay()
+@@ -200,7 +661,122 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
@@ -1221,6 +1229,13 @@ index 1bcd3803b..b041d9236 100644
 +			static Uint64 last = 0;
 +			static unsigned long lastCycle = 0;
 +			const Uint64 now = SDL_GetPerformanceCounter();
++			if (!AmiwPaceT0) {
++				AmiwPaceT0 = now;
++				AmiwPaceC0 = GameCycle;
++			}
++			AmiwPaceT1 = now;
++			AmiwPaceC1 = GameCycle;
++			++AmiwPaceFrames;
 +#ifdef AMIWARGUS
 +			static unsigned long lastSamples = 0, lastMissed = 0;
 +			const unsigned long nowSamples = amiw_prof_count(), nowMissed = amiw_prof_missed();
@@ -1278,7 +1293,7 @@ index 1bcd3803b..b041d9236 100644
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
  			}
-@@ -218,22 +779,124 @@ void UpdateDisplay()
+@@ -218,22 +794,124 @@ void UpdateDisplay()
  			UI.StatusLine.Draw();
  			UI.StatusLine.DrawCosts();
  			UI.ButtonPanel.Draw();
@@ -1404,7 +1419,7 @@ index 1bcd3803b..b041d9236 100644
  	Invalidate();
  }
  
-@@ -263,10 +926,10 @@ static void GameLogicLoop()
+@@ -263,10 +941,10 @@ static void GameLogicLoop()
  		++GameCycle;
  		MultiPlayerReplayEachCycle();
  		NetworkCommands(); // Get network commands
@@ -1419,7 +1434,7 @@ index 1bcd3803b..b041d9236 100644
  		UpdateTimer();      // update game timer
  
  
-@@ -284,6 +947,7 @@ static void GameLogicLoop()
+@@ -284,6 +962,7 @@ static void GameLogicLoop()
  			case 0: // At cycle 0, start all ai players...
  				if (GameCycle == 0) {
  					for (int player = 0; player < NumPlayers; ++player) {
@@ -1427,7 +1442,7 @@ index 1bcd3803b..b041d9236 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -298,16 +962,17 @@ static void GameLogicLoop()
+@@ -298,16 +977,17 @@ static void GameLogicLoop()
  			case 4:
  				break;
  			case 5: // forest grow
@@ -1447,7 +1462,7 @@ index 1bcd3803b..b041d9236 100644
  					PlayersEachSecond(player);
  				}
  			}
-@@ -320,12 +985,48 @@ static void GameLogicLoop()
+@@ -320,12 +1000,48 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -1498,7 +1513,7 @@ index 1bcd3803b..b041d9236 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -346,8 +1047,10 @@ static void DisplayLoop()
+@@ -346,8 +1062,10 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -1509,7 +1524,7 @@ index 1bcd3803b..b041d9236 100644
  	}
  
  	//
-@@ -362,10 +1065,11 @@ static void DisplayLoop()
+@@ -362,10 +1080,11 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  

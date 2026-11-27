@@ -9,6 +9,8 @@
 #include <proto/timer.h>
 #include <proto/dos.h>
 
+#include <stdlib.h>
+
 #include "SDL_timer.h"
 #include "timer/SDL_timer_c.h"
 
@@ -39,8 +41,11 @@ void SDL_TicksInit(void)
     }
 }
 
+static void AmiDelayClose(void);
+
 void SDL_TicksQuit(void)
 {
+    AmiDelayClose();
     if (amiTimerOpen) {
         CloseDevice((struct IORequest *)&amiTimerReq);
         TimerBase = NULL;
@@ -97,10 +102,56 @@ Uint64 SDL_GetTicks64(void)
     }
 }
 
+/* Waits through timer.device (UNIT_MICROHZ), exact to about a millisecond. The first version used
+   dos.library Delay(), which counts 1/50 s: the frame wait of the game came back up to 20 ms late,
+   and waits below 20 ms did not wait at all (the caller then spun in a loop). */
+static struct MsgPort *amiDelayPort;
+static struct timerequest *amiDelayReq;
+static int amiDelayOpen; /* 0 not tried, 1 open, -1 failed */
+
+static void AmiDelayClose(void)
+{
+    if (amiDelayOpen > 0) {
+        CloseDevice((struct IORequest *)amiDelayReq);
+    }
+    if (amiDelayReq) {
+        DeleteIORequest((struct IORequest *)amiDelayReq);
+        amiDelayReq = NULL;
+    }
+    if (amiDelayPort) {
+        DeleteMsgPort(amiDelayPort);
+        amiDelayPort = NULL;
+    }
+    amiDelayOpen = 0;
+}
+
 void SDL_Delay(Uint32 ms)
 {
-    /* dos.library Delay() counts 1/50 s; shorter waits return at once */
-    if (ms >= 20) {
+    if (ms == 0) {
+        return;
+    }
+    if (amiDelayOpen == 0) {
+        amiDelayOpen = -1;
+        amiDelayPort = CreateMsgPort();
+        if (amiDelayPort) {
+            amiDelayReq = (struct timerequest *)CreateIORequest(amiDelayPort, sizeof(struct timerequest));
+            if (amiDelayReq && OpenDevice((CONST_STRPTR)"timer.device", UNIT_MICROHZ, (struct IORequest *)amiDelayReq, 0) == 0) {
+                amiDelayOpen = 1;
+                atexit(AmiDelayClose); /* also when the program leaves through exit() */
+            }
+        }
+        if (amiDelayOpen < 0) {
+            int failed = amiDelayOpen;
+            AmiDelayClose();
+            amiDelayOpen = failed;
+        }
+    }
+    if (amiDelayOpen > 0) {
+        amiDelayReq->tr_node.io_Command = TR_ADDREQUEST;
+        amiDelayReq->tr_time.tv_secs = ms / 1000;
+        amiDelayReq->tr_time.tv_micro = (ms % 1000) * 1000;
+        DoIO((struct IORequest *)amiDelayReq);
+    } else if (ms >= 20) {
         Delay(ms / 20);
     }
 }

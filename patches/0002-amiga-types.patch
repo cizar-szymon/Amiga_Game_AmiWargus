@@ -135,10 +135,39 @@ index b69851420..585db3ed6 100644
  	if (bstore) {
  		free(bstore);
 diff --git a/src/video/sdl.cpp b/src/video/sdl.cpp
-index 18af13249..d599b2fe8 100644
+index 18af13249..42e881139 100644
 --- a/src/video/sdl.cpp
 +++ b/src/video/sdl.cpp
-@@ -321,6 +321,18 @@ static void setDpiAware() {
+@@ -136,6 +136,18 @@ static void CleanUpVideoSdl()
+ 
+ static int GetRefreshRate()
+ {
++#ifdef AMIWARGUS
++	if (!RefreshRate) {
++		// AmiWargus: frames per second. Upstream takes the refresh rate of the display (60 when it is
++		// not known) and its cycle skipping then gives about 38 logic cycles per second at the default
++		// game speed of Wargus: 1.6 frames per cycle, 16.7 ms per frame. A 68060 does not hold that in
++		// a busy game and the game slows down with the frames. 38 frames per second gives the same 38
++		// cycles per second with one frame per cycle and 26 ms per frame. Variable AMIW_FPS for another
++		// rate; the command line option for the refresh rate wins (it sets RefreshRate before).
++		const char *e = getenv("AMIW_FPS");
++		RefreshRate = (e && atoi(e) >= 10 && atoi(e) <= 120) ? atoi(e) : 38;
++	}
++#endif
+ 	if (!RefreshRate) {
+ 		int displayCount = SDL_GetNumVideoDisplays();
+ 		SDL_DisplayMode mode;
+@@ -173,6 +185,9 @@ void SetVideoSync()
+ 		}
+ 	}
+ 	SkipCycles = (static_cast<double>(fps) / CyclesPerSecond) - 1;
++	// AmiWargus: the pace the game asks for, into the program output (RAM:amiw-out.txt)
++	fprintf(stdout, "AmiWargus video sync: refresh rate %d, logic cycles per second %d, frame every %.2f ms, frames per cycle %.2f\n",
++	        fps, CyclesPerSecond, FrameTicks, SkipCycles + 1);
+ 
+ 	DebugPrint("native fps: %d, render frame skip: %d, game cycle skip: %f\n",
+ 	           nativeFps,
+@@ -321,6 +336,18 @@ static void setDpiAware() {
  }
  #endif
  
@@ -157,7 +186,7 @@ index 18af13249..d599b2fe8 100644
  /**
  **  Initialize the video part for SDL.
  */
-@@ -455,7 +467,8 @@ void InitVideoSdl()
+@@ -455,7 +482,8 @@ void InitVideoSdl()
  // 	}
  // #endif
  
@@ -167,7 +196,7 @@ index 18af13249..d599b2fe8 100644
  		std::string FullGameNameL = FullGameName;
  		for (size_t i = 0; i < FullGameNameL.size(); ++i) {
  			FullGameNameL[i] = tolower(FullGameNameL[i]);
-@@ -497,6 +510,16 @@ void InitVideoSdl()
+@@ -497,6 +525,16 @@ void InitVideoSdl()
  		if (icon) {
  			SDL_SetWindowIcon(TheWindow, icon);
  		}
@@ -184,7 +213,7 @@ index 18af13249..d599b2fe8 100644
  #endif
  	Video.FullScreen = (SDL_GetWindowFlags(TheWindow) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
  	Video.Depth = TheScreen->format->BitsPerPixel;
-@@ -548,6 +571,40 @@ void InvalidateArea(int x, int y, int w, int h)
+@@ -548,6 +586,40 @@ void InvalidateArea(int x, int y, int w, int h)
  /**
  **  Invalidate whole window
  */
@@ -225,7 +254,7 @@ index 18af13249..d599b2fe8 100644
  void Invalidate()
  {
  	Rects[0].x = 0;
-@@ -567,8 +624,36 @@ static bool isTextInput(int key) {
+@@ -567,8 +639,36 @@ static bool isTextInput(int key) {
  **  @param callbacks  Callback structure for events.
  **  @param event      SDL event structure pointer.
  */
@@ -262,7 +291,7 @@ index 18af13249..d599b2fe8 100644
  	unsigned int keysym = 0;
  
  	switch (event.type) {
-@@ -836,9 +921,80 @@ void RealizeVideoMemory()
+@@ -836,9 +936,80 @@ void RealizeVideoMemory()
  	if (dummyRenderer) {
  		return;
  	}

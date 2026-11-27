@@ -875,6 +875,29 @@ oznaczonej przyczyny (0), przebudowa minimapy (1, ok. 30 ms).
   `WarpBench/README.md` sam odczyt i zapis dałyby ok. 90 ns na piksel, więc pętla zamiany ma jeszcze zapas ok. 1,5×,
   ale nie więcej. Mniej pikseli do wysłania daje więcej niż szybsza pętla.
 
+### Tempo gry – zmierzone (27.11.2026, Amiga 2); poprawia wcześniejsze „sprostowanie”
+
+Program wypisuje teraz, czego silnik żąda (`AmiWargus video sync`) i co osiągnął (`AmiWargus measured pace`).
+
+- **Żądanie upstreamu:** częstotliwość odświeżania 60 (nie jest brana z trybu ekranu sterownika: `GetRefreshRate()`
+  bierze 60, gdy jej nie zna), `CyclesPerSecond = 19` przy `SetGameSpeed(30)`, klatka co 16,67 ms.
+- **Skutek pomijania cykli w `WaitEventsOneFrame` / pętli głównej** (`SkipGameCycle`, `SkipCycles = fps/19 − 1`): przy
+  60 kl./s logika robi **ok. 38 cykli na sekundę**, nie 19 (symulacja tej arytmetyki: 60 Hz → 38, 50 Hz → 38,
+  38 Hz → 38, 30 Hz → 30). Tak samo działa wzorzec na PC. Wcześniejsze zdania w tym pliku o 30 i o 19 cyklach na
+  sekundę są błędne; pomiar: pusta scena 58,1 kl./s i 36,8 cykla/s.
+- **W grze użytkownika** (gra 4) Amiga nie trzymała 60 kl./s: ok. 43–51 kl./s, a ponieważ cykle idą razem z klatkami,
+  gra szła o 13–26% wolniej od nominału. Budżet klatki to było 16,7 ms, nie 33 ms.
+
+**Zmiana:** na Amidze `RefreshRate = 38` (`GetRefreshRate()`, zmienna `AMIW_FPS`, opcja wiersza poleceń ma
+pierwszeństwo): ta sama prędkość gry (38 cykli/s), **jedna klatka na cykl**, 26,3 ms na klatkę. Pomiar, pusta scena:
+37,8 kl./s i 37,8 cykla/s.
+
+**Czekanie na klatkę:** `SDL_Delay` przez `dos.library Delay()` miało ziarno 20 ms (klatka wracała do 20 ms za późno,
+a czekania poniżej 20 ms nie było wcale – pętla kręciła się w miejscu). Teraz `timer.device` `UNIT_MICROHZ`
+(zamykane także przez `atexit`). Pusta scena przy 38 kl./s: odstępy ponad 33 ms 636 → 109 z 2838; pozostałe to prawie
+wyłącznie klatka z przebudową minimapy co 30 cykli (ok. 37 ms). `Avail` przed i po grze zakończonej Ctrl-C:
+różnica 2 KB (do sprawdzenia osobno, razem z testem sprzątania).
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
