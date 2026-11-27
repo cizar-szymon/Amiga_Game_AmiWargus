@@ -1,0 +1,123 @@
+diff --git a/src/pathfinder/astar.cpp b/src/pathfinder/astar.cpp
+index 43704b375..5925136fa 100644
+--- a/src/pathfinder/astar.cpp
++++ b/src/pathfinder/astar.cpp
+@@ -148,6 +148,20 @@ static int OpenSetSize;
+ 
+ static std::vector<int32_t> CostMoveToCache;
+ static constexpr int CacheNotSet = -1;
++#ifdef AMIWARGUS
++// AmiWargus: every search began with clearing AStarMatrix and CostMoveToCache whole - 12 bytes
++// for every tile of the map, about 200 KB on a 128x128 map, also for a path of a few tiles: the
++// memset was 7% of all CPU time of a game on a 68060. The places written since the last clearing
++// are listed here and only those are reset (all of it when the lists grow large). Same contents
++// after the clearing; AMIW_ASTAR_VERIFY=1 checks that after every clearing, AMIW_ASTAR=0 clears
++// everything as before.
++static std::vector<uint32_t> AmiwTouchedNodes;
++static std::vector<uint32_t> AmiwTouchedCosts;
++unsigned long AmiwAStarCleanUps, AmiwAStarFull, AmiwAStarWrong;
++#define AMIW_NODE_TOUCHED(o) AmiwTouchedNodes.push_back(o)
++#else
++#define AMIW_NODE_TOUCHED(o)
++#endif
+ 
+ /*----------------------------------------------------------------------------
+ --  Profile
+@@ -338,6 +352,10 @@ void InitAStar(int mapWidth, int mapHeight)
+ 	AStarMapHeight = mapHeight;
+ 
+ 	AStarMatrix.resize(AStarMapWidth * AStarMapHeight);
++#ifdef AMIWARGUS
++	AmiwTouchedNodes.clear(); // the tables are new
++	AmiwTouchedCosts.clear();
++#endif
+ #ifdef DEBUG
+ 	for (auto& node : AStarMatrix) {
+ 		node.SetDirection(-1);
+@@ -386,6 +404,44 @@ static void CostMoveToCacheCleanUp();
+ static void AStarCleanUp()
+ {
+ 	ProfileBegin("AStarCleanUp");
++#ifdef AMIWARGUS
++	static const bool amiwOff = getenv("AMIW_ASTAR") != nullptr && atoi(getenv("AMIW_ASTAR")) == 0;
++	static const bool amiwVerify = getenv("AMIW_ASTAR_VERIFY") != nullptr;
++	++AmiwAStarCleanUps;
++	if (!amiwOff && AmiwTouchedNodes.size() + AmiwTouchedCosts.size() < AStarMatrix.size() / 2) {
++		for (const uint32_t o : AmiwTouchedNodes) {
++			AStarMatrix[o] = Node{};
++		}
++		for (const uint32_t o : AmiwTouchedCosts) {
++			CostMoveToCache[o] = CacheNotSet;
++		}
++		AmiwTouchedNodes.clear();
++		AmiwTouchedCosts.clear();
++		if (amiwVerify) {
++			bool clean = true;
++			for (const Node &node : AStarMatrix) {
++				if (node.GetCostFromStart() != 0 || node.GetCostToGoal() != 0 || node.IsInGoal() || node.GetDirection() != 0) {
++					clean = false;
++				}
++			}
++			for (const int32_t c : CostMoveToCache) {
++				if (c != CacheNotSet) {
++					clean = false;
++				}
++			}
++			if (!clean) {
++				++AmiwAStarWrong;
++				AStarPrepare();
++				CostMoveToCacheCleanUp();
++			}
++		}
++		ProfileEnd("AStarCleanUp");
++		return;
++	}
++	++AmiwAStarFull;
++	AmiwTouchedNodes.clear();
++	AmiwTouchedCosts.clear();
++#endif
+ 	AStarPrepare();
+ 	CostMoveToCacheCleanUp();
+ 	ProfileEnd("AStarCleanUp");
+@@ -630,6 +686,9 @@ static inline int CostMoveTo(unsigned int index, const CUnit &unit)
+ 		return *c - 1;
+ 	}
+ 	*c = CostMoveToCallBack_Default(index, unit) + 1;
++#ifdef AMIWARGUS
++	AmiwTouchedCosts.push_back(index);
++#endif
+ #ifdef DEBUG
+ 	Assert(*c >= 0);
+ #endif
+@@ -644,6 +703,7 @@ class AStarGoalMarker
+ 	void operator()(int offset)
+ 	{
+ 		if (CostMoveTo(offset, unit) >= 0) {
++			AMIW_NODE_TOUCHED(offset);
+ 			AStarMatrix[offset].SetInGoal();
+ 			goal_reachable = true;
+ 		}
+@@ -832,6 +892,7 @@ static bool AStarMarkGoal(const Vec2i &goal,
+ 		}
+ 		unsigned int offset = GetIndex(goal.x, goal.y);
+ 		if (CostMoveTo(offset, unit) >= 0) {
++			AMIW_NODE_TOUCHED(offset);
+ 			AStarMatrix[offset].SetInGoal();
+ 			ProfileEnd("AStarMarkGoal");
+ 			return true;
+@@ -1021,6 +1082,7 @@ int AStarFindPath(const Vec2i &startPos, const Vec2i &goalPosIn, int gw, int gh,
+ 	int eo = startPos.y * AStarMapWidth + startPos.x;
+ 	// it is quite important to start from 1 rather than 0, because we use
+ 	// 0 as a way to represent nodes that we have not visited yet.
++	AMIW_NODE_TOUCHED(eo);
+ 	AStarMatrix[eo].SetCostFromStart(1);
+ 	// 8 to say we are came from nowhere.
+ 	AStarMatrix[eo].SetDirection(8);
+@@ -1124,6 +1186,7 @@ int AStarFindPath(const Vec2i &startPos, const Vec2i &goalPosIn, int gw, int gh,
+ 			if (AStarMatrix[eo].GetCostFromStart() == 0) {
+ 				--counter;
+ 				// we are sure the current node has not been already visited
++				AMIW_NODE_TOUCHED(eo);
+ 				AStarMatrix[eo].SetCostFromStart(new_cost);
+ 				AStarMatrix[eo].SetDirection(i);
+ 				costToGoal = AStarCosts(endPos, goalPos);

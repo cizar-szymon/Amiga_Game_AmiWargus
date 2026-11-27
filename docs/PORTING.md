@@ -1311,6 +1311,31 @@ Następni kandydaci z tego samego profilu: `triggers` 1,8–2,5 ms w każdym cyk
 `CclGetPlayer`, `UnitTypeByIdent`), `UnitActions` 14% i `AStarFindPath` 11% próbek, `memset` 6,7%
 (`TerrainTraversal::Init` przy każdym przeszukaniu).
 
+### Szukanie drogi: czyszczenie tablic przed każdym wyszukaniem (27.11.2026)
+
+**Fałszywy trop:** `triggers` 1,8–2,5 ms na cykl to koszt trybu testowego „komputer kontra komputer”
+(`singleplayer.lua` sprawdza 15 graczy co cykl). W zwykłej grze (`tools/amiga/run-res0`, typ 0): 0,22 ms. Bez zmian.
+
+**Profil zwykłej gry** (7 AI, do cyklu 20 000 bez rysowania): `UnitActions` 22,9% próbek, `AStarFindPath` 12,2%,
+`memset` 7,1%. `memset` to `AStarCleanUp`: każde wyszukanie drogi, które nie kończy się prostym przypadkiem, zerowało
+`AStarMatrix` (8 B na pole) i `CostMoveToCache` (4 B na pole) w całości – ok. 200 KB na mapie 128×128, także dla
+drogi na kilka pól.
+
+**Poprawka** (`astar.cpp`, łatka 0015): pola zapisane od ostatniego czyszczenia są notowane na dwóch listach i tylko one
+są zerowane (całość, gdy list jest więcej niż pół mapy). Zawartość tablic po czyszczeniu jest taka sama.
+`AMIW_ASTAR=0` – stare czyszczenie, `AMIW_ASTAR_VERIFY=1` – po każdym czyszczeniu sprawdzenie całych tablic.
+
+**Test, Amiga 2** (8 AI, 22 000 cykli, `docs/bench-amiga2-ai8-astar-2026-11-27.txt`): 9391 wyszukań z czyszczeniem,
+6 wyczyściło wszystko, 0 nieczystych tablic, skróty stanu gry identyczne. `(path)` 1,0–1,8 → 0,1–0,4 ms na cykl,
+jednostki 8,7 → 6,8 ms, cały cykl logiki przy 183 jednostkach 13,2 → 11,2 ms.
+
+**Razem dzisiejsze trzy poprawki logiki** (ten sam przebieg, szczyt przy 165 jednostkach, cykle 16–18 tys.):
+18,2 → 10,8 ms na cykl.
+
+Zostają w profilu: pętla po jednostkach (każda jednostka dotyka co cykl kilku linii pamięci: liczniki, zmienne
+czarów, zapis historii synchronizacji), parsowanie liczb animacji z tekstu (`ParseAnimInt`, `from_chars`, `to_number`,
+ok. 3,5% próbek), `UnitShowAnimationScaled` 3,5%.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
