@@ -734,6 +734,41 @@ Profil funkcji: zamiana na 16 bitów 17%, blity 8→32 13,5%, blity z alfą 9%, 
 liczbami jak obiekty; mgła na polach odkrytych, ale niewidzianych, kosztuje tyle co tło; panel według pomysłu
 użytkownika (zasoby i minimapa rysowane przy zmianie wartości, bez sprawdzania całego panelu).
 
+### Krok 8 – nakładki, mgła, panel według stanu (27.11.2026, po profilu prawdziwej gry)
+
+1. **Nakładki na mapie** (napisy, ramka zaznaczenia, kursor budowania, rozkazy, dymek z nazwą jednostki): były rysowane
+   po mapie w każdej klatce i „brudziły” pola pod sobą. Teraz wchodzą do przejścia na sucho jak obiekty (liczby pól) i
+   są rysowane po mgle tylko na polach rysowanych w tej klatce (`amiwincr::S.overlays`, `AmiwDrawCursorOverlay`,
+   `amiwViewOverlays` w `map_draw.cpp`). Do liczb pól dochodzi położenie siatki pól na ekranie – napis stojący na
+   ekranie przy przewijaniu mapy to dla pola inny obraz (złapane trybem porównania: 95 klatek z różnicami).
+2. **Mgła na polach odkrytych, niewidzianych, bez obiektów:** kafelek idzie od razu z kopii tilesetu o palecie
+   zmieszanej raz z kolorem mgły (ta sama arytmetyka co `BlitRGBtoRGBPixelAlpha` SDL; klatki PC identyczne co do
+   piksela), bez osobnego blitu z alfą (`AmiwFoggedTiles`, wyłącznik `AMIW_FOGFAST=0`).
+3. **Kafelki krawędzi mgły** (`TiledAlphaFog->DrawFrameClipTrans`): alfa powierzchni + alfa pikseli szły przez
+   `SDL_Blit_Slow`, ok. 1 ms na kafelek, z szukaniem procedury przy każdym wywołaniu. Kopia kafelków z krycią wpisaną
+   w alfę pikseli idzie szybką procedurą; w sprawdzonej klatce obraz identyczny.
+4. **Panel:** przejście na sucho nie co 4. klatkę, tylko gdy zmienił się znany stan (zasoby, żywność, punkty, licznik
+   przebudów minimapy, położenie widoku, zaznaczone jednostki z punktami życia i akcją, przyciski, linia stanu,
+   klawisze modyfikujące, pauza), po wejściu z myszy / klawiatury, co 16. klatkę dla reszty (paski postępu ze skryptów,
+   licznik cykli) i co 4. przy pierścieniach zdarzeń na minimapie. Rysowanie w kilku prostokątach (krok wcześniej).
+
+**Sprawdzenie:** tryb porównania na PC – scena walki z mgłą na stojąco i z przewijaniem, 8 AI po 4 minutach, gra od
+początku w 4 kierunkach przewijania: **0 różnic**; `SyncHash` bez zmian. Tryb sprawdzający panel na Amidze 2: 0 błędów.
+
+**Amiga 2, ms na cykl gry (19 cykli/s, ok. 1,6 klatki na cykl):**
+
+| Scena | po profilu (c7e4afe) | teraz |
+|---|---|---|
+| człowiek, walka przy bazie, mgła, widok stoi | 17,7 | **11,4** |
+| to samo z przewijaniem | 12,8 | **9,5** |
+| 8 AI, mapa odkryta, widok stoi (98 jednostek) | 21,3 | **18,1** |
+
+Odstępy między klatkami ponad 33 ms w scenie walki: 36 → 1 na 630 klatek. Rysowanie mgły 4,3 → 0,8 ms na cykl,
+panel 2,3 → 1,1 ms na cykl.
+
+**Nie zmierzone:** prawdziwa gra na tej wersji (mysz, zaznaczanie, budowanie); „klatki menu” z drugiej gry (1152)
+niewyjaśnione.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

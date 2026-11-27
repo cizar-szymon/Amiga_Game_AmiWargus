@@ -668,7 +668,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..a004a0589 100644
+index 1bcd3803b..c2096d7b3 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -680,7 +680,7 @@ index 1bcd3803b..a004a0589 100644
  
  #ifdef HAVE_COZ_PROFILER
  # include <coz.h>
-@@ -182,15 +184,429 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
+@@ -182,15 +184,431 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
  **  This functions updates everything on screen. The map, the gui, the
  **  cursors.
  */
@@ -722,7 +722,7 @@ index 1bcd3803b..a004a0589 100644
 +
 +static void AmiwPrintStats()
 +{
-+	fprintf(stdout, "AmiWargus game frames %lu: panel drawn every-4th %lu, input %lu, menu %lu, map-cell %lu; "
++	fprintf(stdout, "AmiWargus game frames %lu: panel looked at: state or time %lu, input %lu, menu %lu, map-cell %lu; "
 +	        "cells drawn %lu skipped %lu late %lu, full frames %lu of %lu (menu or first %lu, colour cycle %lu, view moved %lu), scrolled on the card %lu; panel passes: dry %lu, drawn %lu (inside %lu rectangles in %lu passes, all sent %lu), blocks sent %lu; object passes: dry %lu, rectangles %lu, objects drawn %lu skipped %lu, cells deferred %lu\n",
 +	        AmiwPanelWhy[0], AmiwPanelWhy[1], AmiwPanelWhy[2], AmiwPanelWhy[3], AmiwPanelWhy[4],
 +	        amiwincr::S.statDrawn, amiwincr::S.statSkipped, amiwincr::S.statLate, amiwincr::S.statFull,
@@ -1060,6 +1060,8 @@ index 1bcd3803b..a004a0589 100644
 +}
 +#endif
 +
++extern unsigned AmiwMinimapSerial;
++extern int NumMinimapEvents;
 +extern bool AmiwCursorOverlayDone;
 +extern void AmiwDrawCursorOverlay();
 +
@@ -1113,7 +1115,7 @@ index 1bcd3803b..a004a0589 100644
  
  		if (CursorState == CursorStates::Rectangle) {
  			DrawCursor();
-@@ -200,7 +616,85 @@ void UpdateDisplay()
+@@ -200,7 +618,115 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
@@ -1127,7 +1129,37 @@ index 1bcd3803b..a004a0589 100644
 +		// (amiw_incr.h); when the background of one of them was drawn in this frame, the panel is
 +		// drawn too.
 +		static unsigned amiwFrame, amiwSerial;
-+		const bool amiwPanelDue = (++amiwFrame & 3) == 0 || amiwSerial != AmiwInputSerial
++		// Is the panel looked at in this frame (dry pass)? Not every 4th frame any more: what the
++		// panel shows is known for the most part - resources, food, score, the minimap, the place of
++		// the view, the selected units and their hit points and action, the buttons, the status
++		// line. When one of these changed, at once; else every 16th frame, for what a script shows
++		// besides (a progress bar, the cycle counter); every 4th while the minimap shows event rings.
++		static unsigned amiwFingerLast = 0;
++		unsigned amiwFinger = 2166136261u;
++		if (ThisPlayer) {
++			for (int r = 0; r < MaxCosts; ++r) {
++				amiwFinger = amiwincr::HashAdd(amiwincr::HashAdd(amiwFinger, ThisPlayer->Resources[r]), ThisPlayer->StoredResources[r]);
++			}
++			amiwFinger = amiwincr::HashFold(amiwFinger, ThisPlayer->Supply, ThisPlayer->Demand, ThisPlayer->Score);
++		}
++		amiwFinger = amiwincr::HashFold(amiwFinger, AmiwMinimapSerial, static_cast<int>(Selected.size()), ButtonUnderCursor,
++		                                static_cast<int>(KeyModifiers), static_cast<int>(GamePaused), static_cast<int>(CurrentButtons.size()),
++		                                static_cast<const void *>(CursorBuilding), static_cast<int>(UI.NumViewports));
++		if (UI.SelectedViewport) {
++			amiwFinger = amiwincr::HashFold(amiwFinger, static_cast<int>(UI.SelectedViewport->MapPos.x), static_cast<int>(UI.SelectedViewport->MapPos.y));
++		}
++		for (const CUnit *amiwUnit : Selected) {
++			amiwFinger = amiwincr::HashFold(amiwFinger, static_cast<const void *>(amiwUnit), amiwUnit->Variable[HP_INDEX].Value,
++			                                static_cast<int>(amiwUnit->CurrentAction()));
++		}
++		for (const char amiwChar : UI.StatusLine.Get()) {
++			amiwFinger = amiwincr::HashAdd(amiwFinger, static_cast<int>(amiwChar));
++		}
++		const bool amiwFingerChanged = amiwFinger != amiwFingerLast;
++		amiwFingerLast = amiwFinger;
++		++amiwFrame;
++		const bool amiwPanelDue = amiwFingerChanged || (amiwFrame & 15) == 0 || (NumMinimapEvents > 0 && (amiwFrame & 3) == 0)
++		                          || amiwSerial != AmiwInputSerial
 +		                          || !GameRunning || (Gui && Gui->getTop() != AmiwGameTop)
 +		                          || amiwincr::PanelNeedsRedraw();
 +		if (!AmiwPanelWhy[0]) {
@@ -1191,7 +1223,7 @@ index 1bcd3803b..a004a0589 100644
 +		}
 +		++AmiwPanelWhy[0];
 +		if (amiwPanelDue) {
-+			++AmiwPanelWhy[(amiwFrame & 3) == 0 ? 1 : amiwSerial != AmiwInputSerial ? 2
++			++AmiwPanelWhy[(amiwFingerChanged || (amiwFrame & 15) == 0 || NumMinimapEvents > 0) ? 1 : amiwSerial != AmiwInputSerial ? 2
 +			               : (!GameRunning || (Gui && Gui->getTop() != AmiwGameTop)) ? 3 : 4];
 +		}
 +		amiwSerial = AmiwInputSerial;
@@ -1200,7 +1232,7 @@ index 1bcd3803b..a004a0589 100644
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
  			}
-@@ -218,22 +712,124 @@ void UpdateDisplay()
+@@ -218,22 +744,124 @@ void UpdateDisplay()
  			UI.StatusLine.Draw();
  			UI.StatusLine.DrawCosts();
  			UI.ButtonPanel.Draw();
@@ -1271,11 +1303,11 @@ index 1bcd3803b..a004a0589 100644
 +					amiwincr::PanelCommit(false, [](int x, int y, int w, int h) { AmiwPresentPanelRect(x, y, w, h); });
 +				}
 +			}
-+		}
+ 		}
 +#else
 +		if (!BigMapMode) {
 +			amiwDrawPanel();
- 		}
++		}
 +#endif
  
 +		amiwincr::EndPanel(); // AmiWargus: the timer is drawn in every frame, as an object over the map
@@ -1326,7 +1358,7 @@ index 1bcd3803b..a004a0589 100644
  	Invalidate();
  }
  
-@@ -263,10 +859,10 @@ static void GameLogicLoop()
+@@ -263,10 +891,10 @@ static void GameLogicLoop()
  		++GameCycle;
  		MultiPlayerReplayEachCycle();
  		NetworkCommands(); // Get network commands
@@ -1341,7 +1373,7 @@ index 1bcd3803b..a004a0589 100644
  		UpdateTimer();      // update game timer
  
  
-@@ -284,6 +880,7 @@ static void GameLogicLoop()
+@@ -284,6 +912,7 @@ static void GameLogicLoop()
  			case 0: // At cycle 0, start all ai players...
  				if (GameCycle == 0) {
  					for (int player = 0; player < NumPlayers; ++player) {
@@ -1349,7 +1381,7 @@ index 1bcd3803b..a004a0589 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -298,16 +895,17 @@ static void GameLogicLoop()
+@@ -298,16 +927,17 @@ static void GameLogicLoop()
  			case 4:
  				break;
  			case 5: // forest grow
@@ -1369,7 +1401,7 @@ index 1bcd3803b..a004a0589 100644
  					PlayersEachSecond(player);
  				}
  			}
-@@ -320,12 +918,40 @@ static void GameLogicLoop()
+@@ -320,12 +950,40 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -1412,7 +1444,7 @@ index 1bcd3803b..a004a0589 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -346,8 +972,10 @@ static void DisplayLoop()
+@@ -346,8 +1004,10 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -1423,7 +1455,7 @@ index 1bcd3803b..a004a0589 100644
  	}
  
  	//
-@@ -362,10 +990,11 @@ static void DisplayLoop()
+@@ -362,10 +1022,11 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  
