@@ -72,8 +72,29 @@ Uint64 SDL_GetTicks64(void)
             return 0;
         }
     }
-    /* called a few times per frame, not in inner loops, so the 64-bit division is acceptable */
-    return (AmiNow() - amiStart) * 1000 / amiEFreq;
+    /* The frame wait of the game calls this in a loop, and a 64-bit division is a library routine
+       on the 68060 (4% of the CPU time of a real game). So the milliseconds are counted on from the
+       last call with 32-bit arithmetic; only after a long pause (over 4 s) the division is used. */
+    {
+        static Uint64 lastNow;
+        static Uint64 ms;
+        static ULONG rest; /* E-clock ticks * 1000 not yet turned into milliseconds */
+        static int started;
+        const Uint64 now = AmiNow();
+        const ULONG freq = (ULONG)amiEFreq;
+        if (!started || now - lastNow > 4000000UL || freq == 0) {
+            started = 1;
+            ms = (now - amiStart) * 1000 / amiEFreq;
+            rest = 0;
+        } else {
+            const ULONG delta = (ULONG)now - (ULONG)lastNow; /* below 4 000 000, so * 1000 fits */
+            const ULONG total = delta * 1000UL + rest;
+            ms += total / freq;
+            rest = total % freq;
+        }
+        lastNow = now;
+        return ms;
+    }
 }
 
 void SDL_Delay(Uint32 ms)

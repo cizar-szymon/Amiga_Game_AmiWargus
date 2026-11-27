@@ -702,6 +702,38 @@ surowca).
 obejmującego, tańsze przejście na sucho; (2) tablica mgły: 1/32 mapy na klatkę zamiast 1/8; (3) szukanie surowca;
 (4) czekanie na klatkę bez 64-bitowego dzielenia.
 
+### Sprostowanie: tempo logiki w Wargusie to 19 cykli na sekundę, nie 30 (27.11.2026)
+
+`CYCLES_PER_SECOND = 30` to stała silnika, ale Wargus ustawia `SetGameSpeed(30)` (preferencja `GameSpeed = 30`), a
+`game.cpp` liczy z tego `CyclesPerSecond = 30/100 * 30 + 30/3 = 19`. Przy domyślnej prędkości gry logika robi więc
+**19 cykli na sekundę (52,6 ms na cykl)**, a obraz 30 klatek na sekundę – stąd stałe 79 klatek na 50 cykli (1,58) we
+wszystkich pomiarach. Wcześniejsze zdania w tym pliku o „33 ms na cykl” dotyczą stałej silnika, nie gry z domyślną
+prędkością; budżet klatki obrazu to 33,3 ms.
+
+### Druga profilowana gra użytkownika i wnioski (27.11.2026, Amiga 2, build z commita 6990eee)
+
+8782 klatki, 202 s próbek; odstępy ponad 33 ms: 1175 (15%), ponad 50 ms: 459 (6%), ponad 100 ms: 27 (0,4%; w pierwszej
+grze 89). Tym razem zapisał się podział czasu na odcinki po 900 cykli (`docs/play-amiga2-bench-2-2026-11-27.txt`),
+w ms na cykl, razem z czekaniem na klatkę:
+
+| Cykle | jednostek | cykl | logika jedn. | mgła (tablica) | rysowanie | w tym mapa (tło / mgła) | panel | wysyłanie | czekanie |
+|---|---|---|---|---|---|---|---|---|---|
+| 0–900 | 32 | 31,1 | 0,9 | 1,2 | 13,4 | 7,2 (4,0 / 1,8) | 5,4 | 3,9 | 10,2 |
+| 900–1800 | 36 | 45,5 | 1,1 | 1,2 | 26,3 | 20,1 (8,4 / 7,6) | 5,0 | 10,7 | 4,7 |
+| 1800–2700 | 39 | 28,9 | 1,5 | 1,2 | 11,7 | 8,2 (4,5 / 2,2) | 2,7 | 3,3 | 9,8 |
+| 2700–3600 | 41 | 32,1 | 1,7 | 1,2 | 15,3 | 11,3 (5,3 / 4,0) | 3,2 | 4,5 | 8,2 |
+| 3600–4500 | 44 | 37,0 | 2,6 | 1,2 | 20,8 | 15,1 (5,7 / 6,8) | 4,6 | 5,5 | 5,7 |
+
+(„cykl” poniżej 52,6 ms, bo w tym trybie gra nie czeka pełnego czasu – do sprawdzenia; ważny jest podział.)
+Rysowanie i wysyłanie to 55–80% czasu cyklu; logika gry 2–4 ms. Pól mapy rysowanych: 39 na klatkę (17% widoku; w scenach
+bez gracza 7). 1152 klatki rysowane w całości z powodu „menu” (w pierwszej grze 318) – do wyjaśnienia z użytkownikiem.
+Profil funkcji: zamiana na 16 bitów 17%, blity 8→32 13,5%, blity z alfą 9%, tablica mgły 3,2% (było 9,1%),
+`__umoddi3` + `__udivdi3` ok. 4% (licznik milisekund w pętli czekania – poprawione na arytmetykę 32-bitową).
+
+**Kierunki:** nakładki na mapie (napisy, ramka zaznaczenia) są rysowane co klatkę razem z polami pod nimi – objąć je
+liczbami jak obiekty; mgła na polach odkrytych, ale niewidzianych, kosztuje tyle co tło; panel według pomysłu
+użytkownika (zasoby i minimapa rysowane przy zmianie wartości, bez sprawdzania całego panelu).
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
