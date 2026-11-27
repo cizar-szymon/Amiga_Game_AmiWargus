@@ -917,6 +917,34 @@ Amidze 2 z łatką Warpa) = ok. 17 µs na cykl (0,06%); profiler próbkujący: 5
 kilka odczytów zegara na klatkę. Razem poniżej 0,2% na Amidze 2. Na Amidze 1 (zegar bez łatki, 13 µs na odczyt) te same
 liczniki kosztowałyby ok. 0,4 ms na cykl (1,5%) – tam mierzyć tylko w trybie pomiarowym.
 
+### Pomijanie klatek i rzadsza przebudowa minimapy (27.11.2026, decyzje użytkownika)
+
+**Pomijanie klatek** (`AmiwFrameSkipOn`, `AmiwFrameIsLate` w `sdl.cpp`; `DisplayLoop` w `mainloop.cpp`):
+- termin następnej klatki to zawsze poprzedni termin + czas klatki, także po spóźnionej klatce (upstream liczył od
+  spóźnionej i gubił czas);
+- gdy w chwili, w której miałoby się zacząć rysowanie, termin bieżącej klatki już minął, gra wykonuje cykl logiki bez
+  obrazu (bez `UpdateDisplay` i wysyłania; przewijanie, cykl kolorów i licznik klatek idą dalej), najwyżej dwie klatki
+  pod rząd; nie przy pauzie i otwartym menu;
+- zaległość ponad 3 klatki jest porzucana (gra wtedy zwalnia, zamiast zamrozić obraz);
+- wyłącznik `AMIW_FRAMESKIP=0` (zachowanie upstreamu: gra zwalnia); nigdy w przebiegu `-b`, który nie czeka na klatki.
+
+**Minimapa:** przebudowa obrazu minimapy (ok. 11 ms) co drugi raz, czyli ok. co 1,6 s zamiast co 0,8 s
+(`AMIW_MINIMAP_EVERY=<n>`, 1 = jak upstream).
+
+**Pomiar, Amiga 2** (`tools/amiga/run-pace`: gra w zwykłym tempie bez gracza, 8 AI, mapa odkryta, przewijanie tam
+i z powrotem nad bazą, 2400 cykli):
+
+| | bez pomijania | z pomijaniem |
+|---|---|---|
+| cykle gry na sekundę (cel 38) | 36,9 | 37,6 |
+| klatki na sekundę | 36,9 | 36,5 |
+| klatki nienarysowane | 0 | 73 z 2399 |
+| odstępy ponad 50 ms | 29 | 6 |
+
+Scena jest za lekka, żeby pokazać dużą różnicę (58–70 jednostek na początku gry); mechanizm działa: prędkość gry
+zbliża się do 38, a brakujące 0,4 to porzucone zaległości po długich przycięciach logiki (160–210 ms).
+Do oceny przez użytkownika w prawdziwej grze.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

@@ -135,7 +135,7 @@ index b69851420..585db3ed6 100644
  	if (bstore) {
  		free(bstore);
 diff --git a/src/video/sdl.cpp b/src/video/sdl.cpp
-index 18af13249..42e881139 100644
+index 18af13249..361a8ac6c 100644
 --- a/src/video/sdl.cpp
 +++ b/src/video/sdl.cpp
 @@ -136,6 +136,18 @@ static void CleanUpVideoSdl()
@@ -291,7 +291,53 @@ index 18af13249..42e881139 100644
  	unsigned int keysym = 0;
  
  	switch (event.type) {
-@@ -836,9 +936,80 @@ void RealizeVideoMemory()
+@@ -739,6 +839,26 @@ const EventCallback *GetCallbacks()
+ **  All events available are fetched. Sound and network only if available.
+ **  Returns if the time for one frame is over.
+ */
++/// AmiWargus: frame skipping. On: a frame that is already late when its drawing would start is not
++/// drawn (mainloop.cpp), and the frame wait does not drop the lag, so the game keeps its speed and
++/// only the picture gets fewer frames. Variable AMIW_FRAMESKIP=0 turns it off (the game slows down
++/// instead, as upstream does). Never in a benchmark run, which does not wait for frames.
++bool AmiwFrameSkipOn()
++{
++	static int on = -1;
++	if (on < 0) {
++		const char *e = getenv("AMIW_FRAMESKIP");
++		on = (e && e[0] == '0') ? 0 : 1;
++	}
++	return on == 1 && !Parameters::Instance.benchmark && !dummyRenderer;
++}
++
++/// Is the deadline of the current frame over already?
++bool AmiwFrameIsLate()
++{
++	return AmiwFrameSkipOn() && SDL_GetTicks() >= (unsigned long)(NextFrameTicks);
++}
++
+ void WaitEventsOneFrame()
+ {
+ 	if (dummyRenderer) {
+@@ -763,6 +883,18 @@ void WaitEventsOneFrame()
+ 			SDL_Delay(NextFrameTicks - ticks);
+ 			ticks = SDL_GetTicks();
+ 		}
++		if (AmiwFrameSkipOn()) {
++			// AmiWargus: the next deadline is one frame after this one, also when this frame came late:
++			// the game catches up (the main loop leaves the drawing of late frames out) and its speed
++			// stays the same. More than three frames behind: the lag is dropped, the game slows down.
++			if (!interrupts && ticks >= (unsigned long)(NextFrameTicks)) {
++				++interrupts;
++				NextFrameTicks += FrameTicks;
++				if (ticks > NextFrameTicks + 3 * FrameTicks) {
++					NextFrameTicks = ticks;
++				}
++			}
++		} else
+ 		while (ticks >= (unsigned long)(NextFrameTicks)) {
+ 			++interrupts;
+ 			NextFrameTicks += FrameTicks;
+@@ -836,9 +968,80 @@ void RealizeVideoMemory()
  	if (dummyRenderer) {
  		return;
  	}

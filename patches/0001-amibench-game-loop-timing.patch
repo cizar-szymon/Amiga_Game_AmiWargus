@@ -679,7 +679,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..af805a438 100644
+index 1bcd3803b..afc5b8a6c 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -691,7 +691,7 @@ index 1bcd3803b..af805a438 100644
  
  #ifdef HAVE_COZ_PROFILER
  # include <coz.h>
-@@ -182,15 +184,474 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
+@@ -182,15 +184,476 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
  **  This functions updates everything on screen. The map, the gui, the
  **  cursors.
  */
@@ -734,6 +734,8 @@ index 1bcd3803b..af805a438 100644
 +#endif
 +static int AmiwGapListLen;
 +
++static unsigned long AmiwFramesSkippedForStats();
++
 +static void AmiwPrintStats()
 +{
 +	fprintf(stdout, "AmiWargus game frames %lu: panel looked at: state or time %lu, input %lu, menu %lu, map-cell %lu; "
@@ -750,8 +752,8 @@ index 1bcd3803b..af805a438 100644
 +	}
 +	{
 +		const double sec = static_cast<double>(AmiwPaceT1 - AmiwPaceT0) / SDL_GetPerformanceFrequency();
-+		fprintf(stdout, "\nAmiWargus measured pace: %.1f s, %lu frames = %.1f per second, %lu logic cycles = %.1f per second",
-+		        sec, AmiwPaceFrames, sec > 0 ? AmiwPaceFrames / sec : 0.0, AmiwPaceC1 - AmiwPaceC0, sec > 0 ? (AmiwPaceC1 - AmiwPaceC0) / sec : 0.0);
++		fprintf(stdout, "\nAmiWargus measured pace: %.1f s, %lu frames = %.1f per second, %lu logic cycles = %.1f per second, %lu frames not drawn (frame skipping)",
++		        sec, AmiwPaceFrames, sec > 0 ? AmiwPaceFrames / sec : 0.0, AmiwPaceC1 - AmiwPaceC0, sec > 0 ? (AmiwPaceC1 - AmiwPaceC0) / sec : 0.0, AmiwFramesSkippedForStats());
 +	}
 +	fprintf(stdout, "\nAmiWargus profiler samples of the game (first-last in code:first-last outside): %lu-%lu:%lu-%lu",
 +	        AmiwProfRange[0], AmiwProfRange[1], AmiwProfRange[2], AmiwProfRange[3]);
@@ -1169,7 +1171,7 @@ index 1bcd3803b..af805a438 100644
  
  		if (CursorState == CursorStates::Rectangle) {
  			DrawCursor();
-@@ -200,7 +661,122 @@ void UpdateDisplay()
+@@ -200,7 +663,122 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
@@ -1293,7 +1295,7 @@ index 1bcd3803b..af805a438 100644
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
  			}
-@@ -218,22 +794,124 @@ void UpdateDisplay()
+@@ -218,22 +796,124 @@ void UpdateDisplay()
  			UI.StatusLine.Draw();
  			UI.StatusLine.DrawCosts();
  			UI.ButtonPanel.Draw();
@@ -1364,11 +1366,11 @@ index 1bcd3803b..af805a438 100644
 +					amiwincr::PanelCommit(false, [](int x, int y, int w, int h) { AmiwPresentPanelRect(x, y, w, h); });
 +				}
 +			}
-+		}
+ 		}
 +#else
 +		if (!BigMapMode) {
 +			amiwDrawPanel();
- 		}
++		}
 +#endif
  
 +		amiwincr::EndPanel(); // AmiWargus: the timer is drawn in every frame, as an object over the map
@@ -1419,7 +1421,7 @@ index 1bcd3803b..af805a438 100644
  	Invalidate();
  }
  
-@@ -263,10 +941,10 @@ static void GameLogicLoop()
+@@ -263,10 +943,10 @@ static void GameLogicLoop()
  		++GameCycle;
  		MultiPlayerReplayEachCycle();
  		NetworkCommands(); // Get network commands
@@ -1434,7 +1436,7 @@ index 1bcd3803b..af805a438 100644
  		UpdateTimer();      // update game timer
  
  
-@@ -284,6 +962,7 @@ static void GameLogicLoop()
+@@ -284,6 +964,7 @@ static void GameLogicLoop()
  			case 0: // At cycle 0, start all ai players...
  				if (GameCycle == 0) {
  					for (int player = 0; player < NumPlayers; ++player) {
@@ -1442,7 +1444,23 @@ index 1bcd3803b..af805a438 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -298,16 +977,17 @@ static void GameLogicLoop()
+@@ -292,22 +973,31 @@ static void GameLogicLoop()
+ 				break;
+ 			case 2:
+ 				break;
+-			case 3: // minimap update
+-				UI.Minimap.UpdateCache = true;
++			case 3: { // minimap update
++				// AmiWargus: the rebuild of the minimap picture costs about 11 ms on a 68060, so it is done
++				// every second time (about every 1.6 s at 38 cycles per second); variable
++				// AMIW_MINIMAP_EVERY=<n> for every n-th time (1 = as upstream)
++				static const char *const everyText = getenv("AMIW_MINIMAP_EVERY");
++				static const int every = (everyText && atoi(everyText) >= 1) ? atoi(everyText) : (amiwincr::Enabled() ? 2 : 1);
++				if ((GameCycle / CYCLES_PER_SECOND) % every == 0) {
++					UI.Minimap.UpdateCache = true;
++				}
++			}
+ 				break;
  			case 4:
  				break;
  			case 5: // forest grow
@@ -1462,7 +1480,7 @@ index 1bcd3803b..af805a438 100644
  					PlayersEachSecond(player);
  				}
  			}
-@@ -320,12 +1000,48 @@ static void GameLogicLoop()
+@@ -320,12 +1010,48 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -1513,7 +1531,19 @@ index 1bcd3803b..af805a438 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -346,8 +1062,10 @@ static void DisplayLoop()
+@@ -336,6 +1062,11 @@ static void GameLogicLoop()
+ #endif
+ }
+ 
++extern bool AmiwFrameIsLate();
++extern const gcn::Widget *AmiwGameTop;
++static unsigned long AmiwFramesSkipped;
++static unsigned long AmiwFramesSkippedForStats() { return AmiwFramesSkipped; }
++
+ static void DisplayLoop()
+ {
+ 	/* update only if viewmode changed */
+@@ -346,8 +1077,10 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -1524,11 +1554,21 @@ index 1bcd3803b..af805a438 100644
  	}
  
  	//
-@@ -362,10 +1080,11 @@ static void DisplayLoop()
+@@ -362,10 +1095,21 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  
 -		FogOfWar->Update(FastForwardCycle > GameCycle);
++		// AmiWargus: frame skipping (see AmiwFrameSkipOn in sdl.cpp). A running game that is behind
++		// its clock does the logic cycle and leaves the picture out, at most two frames in a row.
++		static int amiwSkippedInRow = 0;
++		if (GameRunning && !GamePaused && amiwSkippedInRow < 2 && Gui && Gui->getTop() == AmiwGameTop && AmiwFrameIsLate()) {
++			++amiwSkippedInRow;
++			++AmiwFramesSkipped;
++			++FrameCounter; // RealizeVideoMemory() counts the frames; the colour cycling goes by them
++			return;
++		}
++		amiwSkippedInRow = 0;
 +		{ amibench::Scope b(amibench::Fow); FogOfWar->Update(FastForwardCycle > GameCycle); }
  
 -		UpdateDisplay();
