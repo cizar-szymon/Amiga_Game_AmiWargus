@@ -1,9 +1,9 @@
 diff --git a/src/include/amiw_incr.h b/src/include/amiw_incr.h
 new file mode 100644
-index 000000000..413f09b1d
+index 000000000..257f107cb
 --- /dev/null
 +++ b/src/include/amiw_incr.h
-@@ -0,0 +1,916 @@
+@@ -0,0 +1,1012 @@
 +//  AmiWargus: incremental drawing of the map view.
 +//
 +//  The engine redraws every tile of the view in every frame and the whole frame goes to the card.
@@ -433,8 +433,13 @@ index 000000000..413f09b1d
 +	int numCalls = 0;
 +	bool callsOverflow = false;
 +	bool touchesView = false;  // a call of the dry pass reaches into the map view (a popup)
-+	bool clipOn = false;       // the drawn pass is limited to cx0, cy0 - cx1, cy1
-+	int cx0 = 0, cy0 = 0, cx1 = -1, cy1 = -1;
++	bool clipOn = false;       // the drawn pass is limited to the rectangles clip[0..numClip)
++	struct Clip { int x0, y0, x1, y1; };
++	static constexpr int MaxClip = 8;
++	Clip clip[MaxClip];
++	int numClip = 0;
++	int cx0 = 0, cy0 = 0, cx1 = -1, cy1 = -1; // the box around all of them (for the check mode)
++	unsigned long statClipRects = 0;
 +	unsigned long statPartial = 0;
 +	unsigned cur[PMaxBX * PMaxBY];
 +	unsigned prev[PMaxBX * PMaxBY]; // of the last pass that was drawn
@@ -512,8 +517,16 @@ index 000000000..413f09b1d
 +		}
 +		return true;
 +	}
-+	if (P.clipOn && (x0 > x1 || y0 > y1 || x1 < P.cx0 || x0 > P.cx1 || y1 < P.cy0 || y0 > P.cy1)) {
-+		return true; // outside the rectangle that is drawn
++	if (P.clipOn) {
++		if (x0 <= x1 && y0 <= y1) {
++			for (int r = 0; r < P.numClip; ++r) {
++				const PanelState::Clip &c = P.clip[r];
++				if (x1 >= c.x0 && x0 <= c.x1 && y1 >= c.y0 && y0 <= c.y1) {
++					return false;
++				}
++			}
++		}
++		return true; // outside the rectangles that are drawn
 +	}
 +	return false;
 +}
@@ -560,40 +573,105 @@ index 000000000..413f09b1d
 +		return false;
 +	}
 +	const int bw = (P.scrW + PBlock - 1) / PBlock, bh = (P.scrH + PBlock - 1) / PBlock;
-+	int x0 = 1 << 20, y0 = 1 << 20, x1 = -1, y1 = -1;
++	// groups of changed blocks that touch each other (also diagonally): one rectangle each
++	static unsigned char mark[PMaxBX * PMaxBY];
++	static short stack[PMaxBX * PMaxBY];
++	memset(mark, 0, sizeof(mark));
++	int n = 0;
 +	for (int by = 0; by < bh; ++by) {
 +		for (int bx = 0; bx < bw; ++bx) {
-+			if (P.cur[by * PMaxBX + bx] != P.prev[by * PMaxBX + bx]) {
-+				if (bx * PBlock < x0) x0 = bx * PBlock;
-+				if (by * PBlock < y0) y0 = by * PBlock;
-+				if ((bx + 1) * PBlock - 1 > x1) x1 = (bx + 1) * PBlock - 1;
-+				if ((by + 1) * PBlock - 1 > y1) y1 = (by + 1) * PBlock - 1;
-+			}
-+		}
-+	}
-+	if (x1 < 0) {
-+		return false;
-+	}
-+	if (x1 >= P.scrW) x1 = P.scrW - 1;
-+	if (y1 >= P.scrH) y1 = P.scrH - 1;
-+	// a call that cannot be clipped must lie inside or outside as a whole
-+	for (bool grown = true; grown;) {
-+		grown = false;
-+		for (int i = 0; i < P.numCalls; ++i) {
-+			const PanelState::Call &c = P.calls[i];
-+			if (c.clippable || c.x1 < x0 || c.x0 > x1 || c.y1 < y0 || c.y0 > y1) {
++			const int i = by * PMaxBX + bx;
++			if (mark[i] || P.cur[i] == P.prev[i]) {
 +				continue;
 +			}
-+			if (c.x0 < x0) { x0 = c.x0; grown = true; }
-+			if (c.y0 < y0) { y0 = c.y0; grown = true; }
-+			if (c.x1 > x1) { x1 = c.x1; grown = true; }
-+			if (c.y1 > y1) { y1 = c.y1; grown = true; }
++			if (n == PanelState::MaxClip) {
++				return false;
++			}
++			int x0 = bx, y0 = by, x1 = bx, y1 = by, top = 0;
++			stack[top++] = static_cast<short>(i);
++			mark[i] = 1;
++			while (top > 0) {
++				const int k = stack[--top];
++				const int kx = k % PMaxBX, ky = k / PMaxBX;
++				if (kx < x0) x0 = kx;
++				if (kx > x1) x1 = kx;
++				if (ky < y0) y0 = ky;
++				if (ky > y1) y1 = ky;
++				for (int dy = -1; dy <= 1; ++dy) {
++					for (int dx = -1; dx <= 1; ++dx) {
++						const int nx = kx + dx, ny = ky + dy;
++						if (nx < 0 || ny < 0 || nx >= bw || ny >= bh) {
++							continue;
++						}
++						const int j = ny * PMaxBX + nx;
++						if (!mark[j] && P.cur[j] != P.prev[j]) {
++							mark[j] = 1;
++							stack[top++] = static_cast<short>(j);
++						}
++					}
++				}
++			}
++			PanelState::Clip &c = P.clip[n++];
++			c.x0 = x0 * PBlock;
++			c.y0 = y0 * PBlock;
++			c.x1 = (x1 + 1) * PBlock - 1;
++			c.y1 = (y1 + 1) * PBlock - 1;
++			if (c.x1 >= P.scrW) c.x1 = P.scrW - 1;
++			if (c.y1 >= P.scrH) c.y1 = P.scrH - 1;
 +		}
 +	}
-+	if ((x1 - x0 + 1) * (y1 - y0 + 1) > P.scrW * P.scrH / 3) {
++	if (n == 0) {
 +		return false;
 +	}
-+	P.cx0 = x0; P.cy0 = y0; P.cx1 = x1; P.cy1 = y1;
++	// A call that cannot be clipped must lie inside one rectangle or outside all of them: the
++	// rectangle it crosses grows. Rectangles that touch after that become one.
++	for (bool again = true; again;) {
++		again = false;
++		for (int r = 0; r < n; ++r) {
++			PanelState::Clip &c = P.clip[r];
++			for (int i = 0; i < P.numCalls; ++i) {
++				const PanelState::Call &call = P.calls[i];
++				if (call.clippable || call.x1 < c.x0 || call.x0 > c.x1 || call.y1 < c.y0 || call.y0 > c.y1) {
++					continue;
++				}
++				if (call.x0 < c.x0) { c.x0 = call.x0; again = true; }
++				if (call.y0 < c.y0) { c.y0 = call.y0; again = true; }
++				if (call.x1 > c.x1) { c.x1 = call.x1; again = true; }
++				if (call.y1 > c.y1) { c.y1 = call.y1; again = true; }
++			}
++		}
++		for (int a = 0; a < n; ++a) {
++			for (int b = a + 1; b < n; ++b) {
++				PanelState::Clip &ca = P.clip[a];
++				const PanelState::Clip &cb = P.clip[b];
++				if (cb.x1 < ca.x0 || cb.x0 > ca.x1 || cb.y1 < ca.y0 || cb.y0 > ca.y1) {
++					continue;
++				}
++				if (cb.x0 < ca.x0) ca.x0 = cb.x0;
++				if (cb.y0 < ca.y0) ca.y0 = cb.y0;
++				if (cb.x1 > ca.x1) ca.x1 = cb.x1;
++				if (cb.y1 > ca.y1) ca.y1 = cb.y1;
++				P.clip[b] = P.clip[--n];
++				--b;
++				again = true;
++			}
++		}
++	}
++	long area = 0;
++	P.cx0 = 1 << 20; P.cy0 = 1 << 20; P.cx1 = -1; P.cy1 = -1;
++	for (int r = 0; r < n; ++r) {
++		const PanelState::Clip &c = P.clip[r];
++		area += static_cast<long>(c.x1 - c.x0 + 1) * (c.y1 - c.y0 + 1);
++		if (c.x0 < P.cx0) P.cx0 = c.x0;
++		if (c.y0 < P.cy0) P.cy0 = c.y0;
++		if (c.x1 > P.cx1) P.cx1 = c.x1;
++		if (c.y1 > P.cy1) P.cy1 = c.y1;
++	}
++	if (area > static_cast<long>(P.scrW) * P.scrH / 3) {
++		return false;
++	}
++	P.numClip = n;
++	P.statClipRects += n;
 +	return true;
 +}
 +
@@ -909,6 +987,24 @@ index 000000000..413f09b1d
 +			}
 +		}
 +	}
++	if (dst == TheScreen && amiwincr::P.recording && amiwincr::P.clipOn) {
++		// the panel is drawn inside some rectangles only: the part of the blit that lies in each
++		const int sx = srcrect ? srcrect->x : 0, sy = srcrect ? srcrect->y : 0;
++		const int w = srcrect ? srcrect->w : src->w, h = srcrect ? srcrect->h : src->h;
++		const int x = dstrect ? dstrect->x : 0, y = dstrect ? dstrect->y : 0;
++		for (int r = 0; r < amiwincr::P.numClip; ++r) {
++			const amiwincr::PanelState::Clip &c = amiwincr::P.clip[r];
++			const int ix0 = x > c.x0 ? x : c.x0, iy0 = y > c.y0 ? y : c.y0;
++			const int ix1 = x + w - 1 < c.x1 ? x + w - 1 : c.x1, iy1 = y + h - 1 < c.y1 ? y + h - 1 : c.y1;
++			if (ix0 > ix1 || iy0 > iy1) {
++				continue;
++			}
++			SDL_Rect part = {sx + (ix0 - x), sy + (iy0 - y), ix1 - ix0 + 1, iy1 - iy0 + 1};
++			SDL_Rect to = {ix0, iy0, 0, 0};
++			SDL_UpperBlit(src, &part, dst, &to);
++		}
++		return 0;
++	}
 +	if (dst == TheScreen && amiwincr::S.marking) {
 +		SDL_Rect local = {0, 0, 0, 0};
 +		SDL_Rect *r = dstrect ? dstrect : &local;
@@ -944,7 +1040,7 @@ index 120f99542..c9e951be1 100644
  
      uint8_t DeterminePattern(const size_t index, const uint8_t visFlag) const;
 diff --git a/src/map/fow.cpp b/src/map/fow.cpp
-index 3a6171e89..dcec6fdc6 100644
+index 3a6171e89..0e9345f1c 100644
 --- a/src/map/fow.cpp
 +++ b/src/map/fow.cpp
 @@ -45,6 +45,7 @@
@@ -1029,9 +1125,9 @@ index 3a6171e89..dcec6fdc6 100644
 +        // AmiWargus: the table is read for the fields of the viewports (drawing) and for the whole
 +        // map by the minimap only. So in every frame it is made for the viewports with a border of
 +        // two fields (the fog tile of a field looks at its neighbours), and for the whole map when
-+        // the caller asks for it. For the minimap (it reads every field once a second) one eighth of
-+        // the rows of the map is made per frame, in turn: there the table is a few frames old at
-+        // most. The whole map in every second frame was 6 ms per frame on a 68060 (128x128 fields),
++        // the caller asks for it. For the minimap (it reads every field once a second) 1/32 of
++        // the rows of the map is made per frame, in turn: there the table is about a second old at
++        // most (1/8 per frame was 9% of the CPU time in a real game). The whole map in every second frame was 6 ms per frame on a 68060 (128x128 fields),
 +        // the whole map at once before the minimap a 12 ms step once a second.
 +        if (amiwincr::Enabled() && !doAtOnce && this->State != States::cFirstEntry) {
 +            for (std::size_t i = 0; i != UI.NumViewports; ++i) {
@@ -1039,7 +1135,7 @@ index 3a6171e89..dcec6fdc6 100644
 +                GenerateFog(vp.MapPos.x - 2, vp.MapPos.y - 2, vp.MapPos.x + vp.MapWidth + 2, vp.MapPos.y + vp.MapHeight + 2);
 +            }
 +            static int sliceRow = 0;
-+            const int sliceRows = std::max(1, (Map.Info.MapHeight + 7) / 8);
++            const int sliceRows = std::max(1, (Map.Info.MapHeight + 31) / 32);
 +            if (sliceRow >= Map.Info.MapHeight) {
 +                sliceRow = 0;
 +            }
@@ -1101,7 +1197,7 @@ index 3a6171e89..dcec6fdc6 100644
                  DrawFogTile(visIndex, mapIndex, mapIndexBase, dx, dy, TheScreen);
              } else {
 diff --git a/src/map/minimap.cpp b/src/map/minimap.cpp
-index be50b5c68..92ca9999d 100644
+index be50b5c68..43c4c23c4 100644
 --- a/src/map/minimap.cpp
 +++ b/src/map/minimap.cpp
 @@ -46,6 +46,9 @@
@@ -1163,13 +1259,23 @@ index be50b5c68..92ca9999d 100644
  		uint32_t *const minimapFog = static_cast<uint32_t *>(MinimapFogSurface->pixels);
  		size_t index = 0;
  		for (uint16_t my = 0; my < H; ++my) {
-@@ -442,8 +478,12 @@ static void DrawEvents()
+@@ -429,6 +465,9 @@ static void DrawEvents()
+ 		Video.DrawTransCircleClip(MinimapEvents[i].Color,
+ 								  MinimapEvents[i].pos.x, MinimapEvents[i].pos.y,
+ 								  MinimapEvents[i].Size, alpha);
++		if (amiwincr::P.dry) {
++			continue; // AmiWargus: a dry pass of the panel (amiw_incr.h) does not move the animation on
++		}
+ 		MinimapEvents[i].Size -= 1;
+ 		if (MinimapEvents[i].Size < 2) {
+ 			MinimapEvents[i] = MinimapEvents[--NumMinimapEvents];
+@@ -442,8 +481,12 @@ static void DrawEvents()
  */
  void CMinimap::Draw() const
  {
 +	// AmiWargus: for the panel passes (amiw_incr.h) the picture of the minimap is known by a counter
 +	// of its rebuilds
-+	if (!amiwincr::PanelCall(X, Y, MinimapSurface->w, MinimapSurface->h, amiwincr::Hash(5, X, Y, AmiwMinimapSerial), true)) {
++	if (!amiwincr::PanelCall(X, Y, MinimapSurface->w, MinimapSurface->h, amiwincr::Hash(5, X, Y, AmiwMinimapSerial))) { // not clipped: drawn whole or not at all
  	SDL_Rect drect = {Sint16(X), Sint16(Y), 0, 0};
  	SDL_BlitSurface(MinimapSurface, nullptr, TheScreen, &drect);
 +	}

@@ -450,7 +450,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..f4661818f 100644
+index 1bcd3803b..97cd7f6eb 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -462,7 +462,7 @@ index 1bcd3803b..f4661818f 100644
  
  #ifdef HAVE_COZ_PROFILER
  # include <coz.h>
-@@ -182,12 +184,405 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
+@@ -182,12 +184,411 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
  **  This functions updates everything on screen. The map, the gui, the
  **  cursors.
  */
@@ -505,11 +505,11 @@ index 1bcd3803b..f4661818f 100644
 +static void AmiwPrintStats()
 +{
 +	fprintf(stdout, "AmiWargus game frames %lu: panel drawn every-4th %lu, input %lu, menu %lu, map-cell %lu; "
-+	        "cells drawn %lu skipped %lu late %lu, full frames %lu of %lu (menu or first %lu, colour cycle %lu, view moved %lu), scrolled on the card %lu; panel passes: dry %lu, drawn %lu (inside a rectangle %lu, all sent %lu), blocks sent %lu; object passes: dry %lu, rectangles %lu, objects drawn %lu skipped %lu, cells deferred %lu\n",
++	        "cells drawn %lu skipped %lu late %lu, full frames %lu of %lu (menu or first %lu, colour cycle %lu, view moved %lu), scrolled on the card %lu; panel passes: dry %lu, drawn %lu (inside %lu rectangles in %lu passes, all sent %lu), blocks sent %lu; object passes: dry %lu, rectangles %lu, objects drawn %lu skipped %lu, cells deferred %lu\n",
 +	        AmiwPanelWhy[0], AmiwPanelWhy[1], AmiwPanelWhy[2], AmiwPanelWhy[3], AmiwPanelWhy[4],
 +	        amiwincr::S.statDrawn, amiwincr::S.statSkipped, amiwincr::S.statLate, amiwincr::S.statFull,
 +	        amiwincr::S.statFrames, amiwincr::S.statWhy[0], amiwincr::S.statWhy[1], amiwincr::S.statWhy[3], amiwincr::S.statScroll,
-+	        amiwincr::P.statDry, amiwincr::P.statDrawn, amiwincr::P.statPartial, amiwincr::P.statAll, amiwincr::P.statBlocks,
++	        amiwincr::P.statDry, amiwincr::P.statDrawn, amiwincr::P.statClipRects, amiwincr::P.statPartial, amiwincr::P.statAll, amiwincr::P.statBlocks,
 +	        amiwincr::O.statDry, amiwincr::O.statRects, amiwincr::O.statObjDrawn, amiwincr::O.statObjSkipped, amiwincr::S.statDeferred);
 +	fprintf(stdout, "AmiWargus frame to frame: %lu gaps, average %lu us, longest %lu us, over 33 ms %lu, over 50 ms %lu, over 100 ms %lu; the longest (us at cycle):",
 +	        AmiwGapCount, AmiwGapCount ? AmiwGapSumUs / AmiwGapCount : 0, AmiwGapMaxUs, AmiwGapOver33, AmiwGapOver50, AmiwGapOver100);
@@ -757,7 +757,13 @@ index 1bcd3803b..f4661818f 100644
 +			}
 +		}
 +		++partials;
-+		if (n || !dryEqual) {
++		static unsigned long movedOn = 0;
++		if (!dryEqual) {
++			// the two passes had other numbers: something moves on with every drawing (the event rings
++			// of the minimap), so the pictures cannot be compared
++			++movedOn;
++			fprintf(out, "partial pass %lu cycle %lu: not compared, the panel moved on between the two passes (%lu so far)\n", partials, GameCycle, movedOn);
++		} else if (n) {
 +			++badPartials;
 +			fprintf(out, "partial pass %lu cycle %lu, rectangle %d,%d-%d,%d: %ld pixels differ from the whole panel in %d,%d-%d,%d%s\n",
 +			        partials, GameCycle, amiwincr::P.cx0, amiwincr::P.cy0, amiwincr::P.cx1, amiwincr::P.cy1, n, bx0, by0, bx1, by1,
@@ -870,7 +876,7 @@ index 1bcd3803b..f4661818f 100644
  		// TODO: for e.g. environmental effects, we want to push to the renderer here with appropriate shaders set,
  		// then do the rest.
  		DrawMessages();
-@@ -200,7 +595,85 @@ void UpdateDisplay()
+@@ -200,7 +601,85 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
@@ -957,7 +963,7 @@ index 1bcd3803b..f4661818f 100644
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
  			}
-@@ -218,22 +691,130 @@ void UpdateDisplay()
+@@ -218,22 +697,124 @@ void UpdateDisplay()
  			UI.StatusLine.Draw();
  			UI.StatusLine.DrawCosts();
  			UI.ButtonPanel.Draw();
@@ -991,16 +997,10 @@ index 1bcd3803b..f4661818f 100644
 +					AmiwPanelCheck(amiwPanelCheckFile, 0, amiwDryEqual);
 +				}
 +				if (amiwPartial) {
-+					SDL_Rect oldClip;
-+					SDL_GetClipRect(TheScreen, &oldClip);
-+					SDL_Rect clip = {amiwincr::P.cx0, amiwincr::P.cy0, amiwincr::P.cx1 - amiwincr::P.cx0 + 1,
-+					                 amiwincr::P.cy1 - amiwincr::P.cy0 + 1};
-+					SDL_SetClipRect(TheScreen, &clip);
 +					amiwincr::PanelBegin(false, Video.Width, Video.Height);
 +					amiwincr::P.clipOn = true;
 +					amiwDrawPanel();
 +					amiwincr::PanelEnd();
-+					SDL_SetClipRect(TheScreen, &oldClip);
 +					++amiwincr::P.statPartial;
 +					AmiwGapFlags |= 4;
 +					if (amiwPanelCheckFile) {
