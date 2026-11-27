@@ -1,0 +1,3 @@
+Set AMIW_PANEL_VERIFY RAM:amiw-panel.txt
+Execute WorkSD:Games/AmiWargus-test/run-skirmish WorkSD:Games/AmiWargus-test/ WorkSD:Games/AmiWargus-test/data 2 1
+Unset AMIW_PANEL_VERIFY

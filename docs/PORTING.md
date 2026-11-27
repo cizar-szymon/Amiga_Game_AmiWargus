@@ -1192,6 +1192,22 @@ zmian. Sprawdzone zrzutem na Amidze 2. Do poprawy: „Hardware cursor” w prefe
   wstaje do menu głównego po polsku, na Workbenchu nie ma okna konsoli. Nie sprawdzone: rozmiar stosu w działaniu
   (`tc_SPUpper - tc_SPLower`), Tool Types (nie ma jeszcze żadnych), `Avail` przed i po.
 
+### Linia statusu: zostawały kawałki starego tekstu (zgłoszenie użytkownika, 27.11.2026)
+
+**Przyczyna:** rysowanie panelu samo zmienia to, co rysuje. `CButtonPanel::Draw` ustawia tekst linii statusu dla
+przycisku pod wskaźnikiem, a jest wołane po `UI.StatusLine.Draw()`. Przebieg próbny widział więc stary tekst,
+zaplanował prostokąty bez linii statusu, a przebieg rysujący miał już nowy tekst: rysowały się tylko znaki
+zahaczające o zaplanowane prostokąty, a liczby bloków zapisywały się jak dla całego nowego tekstu (kolejny przebieg
+nie widział różnicy). Tryb `AMIW_PANEL_VERIFY` to wykrywał (7 złych przebiegów na 120), ale sam przerysowuje panel
+i maskował błąd na ekranie.
+
+**Poprawka** (`UpdateDisplay`): gdy liczby bloków przebiegu rysującego różnią się od przebiegu próbnego, panel jest
+w tej klatce rysowany jeszcze raz w całości. Licznik „partial panel passes redone whole” w `RAM:amiw-out.txt`.
+
+**Test, Amiga 2** (potyczka, zaznaczony chłop, wskaźnik po kolei nad 6 przyciskami rozkazów, mysz wstrzykiwana
+`mouse` z Diablo, zrzuty linii statusu): przed poprawką „BUDUJ:J DREWNO/ZŁOTO (H)”, „ATDUJ:J …”; po poprawce
+każdy tekst czysty, 7 przebiegów przerysowanych w całości na 445.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
