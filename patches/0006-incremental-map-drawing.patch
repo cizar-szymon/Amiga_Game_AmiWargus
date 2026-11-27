@@ -1,9 +1,9 @@
 diff --git a/src/include/amiw_incr.h b/src/include/amiw_incr.h
 new file mode 100644
-index 000000000..6b88ea518
+index 000000000..54b7eeec5
 --- /dev/null
 +++ b/src/include/amiw_incr.h
-@@ -0,0 +1,703 @@
+@@ -0,0 +1,899 @@
 +//  AmiWargus: incremental drawing of the map view.
 +//
 +//  The engine redraws every tile of the view in every frame and the whole frame goes to the card.
@@ -33,6 +33,7 @@ index 000000000..6b88ea518
 +
 +#include <cstdlib>
 +#include <cstring>
++#include <functional>
 +
 +namespace amiwincr
 +{
@@ -64,6 +65,7 @@ index 000000000..6b88ea518
 +	unsigned long touches = 0;   // rectangles that marked cells (Touch inside the view)
 +	unsigned long statWhy[4] = {0, 0, 0, 0}; // full frames: menu or first frame, colour cycle, comparison, view moved
 +	int whyNext = 0;
++	std::function<void()> dryObjects; // set by the viewport: the dry pass of its objects (ObjState)
 +	// After a scroll inside the card memory the frame buffer does not hold the picture of the cells
 +	// that were not drawn since: fresh[] = the frame buffer of the cell is what the screen shows.
 +	unsigned char fresh[MaxCells];
@@ -81,6 +83,137 @@ index 000000000..6b88ea518
 +};
 +
 +inline State S;
++
++// ---- The objects on the map view (units, missiles, particles) -----------------------------------
++// Before the background is drawn, a "dry" pass runs the drawing of all objects without touching a
++// pixel: every drawing call mixes a number made of its arguments into the cells it covers
++// (cur[]), and widens the box of the object it belongs to. A cell whose number is the same as when
++// it was drawn last (prev[]), with the same background signature and nothing drawn over it, shows
++// the same picture: it is not drawn and not sent. So a standing building costs nothing.
++// The cells that are drawn form rectangles; for each of them the objects whose box reaches into it
++// are drawn with the clip rectangle set to it.
++struct ObjState {
++	int enabled = -1;        // -1: not read yet (variable AMIW_OBJ=0 turns this off)
++	bool use = false;        // this frame has the numbers of a dry pass
++	bool active = false;     // drawing calls come from the objects and go to ObjCall()
++	bool dry = false;
++	bool overflow = false;   // more objects than boxes: every cell is drawn, every object in every rectangle
++	bool clipOn = false;     // the drawn pass of one rectangle rx0, ry0 - rx1, ry1
++	int rx0 = 0, ry0 = 0, rx1 = -1, ry1 = -1;
++	int curObj = 0, numObjs = 0;
++	static constexpr int MaxObjs = 2048;
++	struct Box { short x0, y0, x1, y1; };
++	Box box[MaxObjs];
++	unsigned cur[MaxCells];
++	unsigned prev[MaxCells];
++	unsigned palOverride = 0; // the colour set of the next blit is known by this number, not by its palette
++	unsigned long statDry = 0, statRects = 0, statObjDrawn = 0, statObjSkipped = 0;
++};
++
++inline ObjState O;
++
++inline bool ObjEnabled()
++{
++	if (O.enabled < 0) {
++		const char *e = getenv("AMIW_OBJ");
++		O.enabled = (e && e[0] == '0') ? 0 : 1;
++	}
++	return O.enabled == 1;
++}
++
++/// A drawing call of an object covers x, y, w, h. Returns true when the call must not draw.
++inline bool ObjCall(int x, int y, int w, int h, unsigned hash)
++{
++	int x0 = x, y0 = y, x1 = x + w - 1, y1 = y + h - 1;
++	if (x0 < S.clipX0) x0 = S.clipX0;
++	if (y0 < S.clipY0) y0 = S.clipY0;
++	if (x1 > S.clipX1) x1 = S.clipX1;
++	if (y1 > S.clipY1) y1 = S.clipY1;
++	const bool empty = x0 > x1 || y0 > y1;
++	if (O.dry) {
++		if (!empty) {
++			const int cx1 = (x1 - S.originX) / S.tileW, cy1 = (y1 - S.originY) / S.tileH;
++			for (int cy = (y0 - S.originY) / S.tileH; cy <= cy1; ++cy) {
++				unsigned *row = O.cur + cy * MaxCols;
++				for (int cx = (x0 - S.originX) / S.tileW; cx <= cx1; ++cx) {
++					row[cx] = (row[cx] * 16777619u) ^ hash;
++				}
++			}
++			if (!O.overflow) {
++				ObjState::Box &b = O.box[O.curObj];
++				if (x0 < b.x0) b.x0 = static_cast<short>(x0);
++				if (y0 < b.y0) b.y0 = static_cast<short>(y0);
++				if (x1 > b.x1) b.x1 = static_cast<short>(x1);
++				if (y1 > b.y1) b.y1 = static_cast<short>(y1);
++			}
++		}
++		return true;
++	}
++	if (O.clipOn && (empty || x1 < O.rx0 || x0 > O.rx1 || y1 < O.ry0 || y0 > O.ry1)) {
++		return true;
++	}
++	return false;
++}
++
++/// Before object number seq (in drawing order) is drawn. Returns false when it is to be skipped.
++inline bool ObjNext(int seq)
++{
++	if (!O.active) {
++		return true;
++	}
++	if (O.dry) {
++		if (seq >= ObjState::MaxObjs) {
++			O.overflow = true;
++			return true;
++		}
++		while (O.numObjs <= seq) {
++			O.box[O.numObjs++] = ObjState::Box{32767, 32767, -32768, -32768};
++		}
++		O.curObj = seq;
++		return true;
++	}
++	if (O.clipOn && !O.overflow) {
++		if (seq >= O.numObjs) {
++			return false;
++		}
++		const ObjState::Box &b = O.box[seq];
++		if (b.x1 < O.rx0 || b.x0 > O.rx1 || b.y1 < O.ry0 || b.y0 > O.ry1) {
++			++O.statObjSkipped;
++			return false;
++		}
++		++O.statObjDrawn;
++	}
++	return true;
++}
++
++inline void ObjBeginDry()
++{
++	memset(O.cur, 0, sizeof(O.cur));
++	O.numObjs = 0;
++	O.curObj = 0;
++	O.overflow = false;
++	O.active = true;
++	O.dry = true;
++	O.clipOn = false;
++	O.use = true;
++	++O.statDry;
++}
++
++inline void ObjBeginRect(int x0, int y0, int x1, int y1)
++{
++	O.active = true;
++	O.dry = false;
++	O.clipOn = true;
++	O.rx0 = x0; O.ry0 = y0; O.rx1 = x1; O.ry1 = y1;
++	++O.statRects;
++}
++
++inline void ObjEnd()
++{
++	O.active = false;
++	O.dry = false;
++	O.clipOn = false;
++}
 +
 +inline bool Enabled()
 +{
@@ -107,6 +240,7 @@ index 000000000..6b88ea518
 +                       int clipX0, int clipY0, int clipX1, int clipY1, int mapX, int mapY)
 +{
 +	S.usable = false;
++	O.use = false;
 +	S.marking = false;
 +	if (!Enabled() || !allowed || tileW <= 0 || tileH <= 0) {
 +		S.allDirty = true;
@@ -132,6 +266,7 @@ index 000000000..6b88ea518
 +		const int viewW = clipX1 - clipX0 + 1, viewH = clipY1 - clipY0 + 1;
 +		if (abs(dx) < viewW / 2 && abs(dy) < viewH / 2) {
 +			static unsigned sigNew[MaxCells];
++			static unsigned objNew[MaxCells];
 +			static unsigned char dirtyNew[MaxCells];
 +			const int tdx = S.mapX - mapX, tdy = S.mapY - mapY; // new cell index = old index + this
 +			// the part of the view that holds moved, valid pixels after the copy
@@ -149,15 +284,18 @@ index 000000000..6b88ea518
 +					if (y1 > clipY1) y1 = clipY1;
 +					if (ox >= 0 && oy >= 0 && ox < S.cols && oy < S.rows && x0 >= vx0 && x1 <= vx1 && y0 >= vy0 && y1 <= vy1) {
 +						sigNew[i] = S.sig[oy * MaxCols + ox];
++						objNew[i] = O.prev[oy * MaxCols + ox];
 +						dirtyNew[i] = S.dirty[oy * MaxCols + ox];
 +					} else {
 +						sigNew[i] = 0; // newly shown, or part of it was outside the view: drawn
++						objNew[i] = 0;
 +						dirtyNew[i] = 1;
 +					}
 +				}
 +			}
 +			for (int cy = 0; cy < rows; ++cy) {
 +				memcpy(S.sig + cy * MaxCols, sigNew + cy * MaxCols, cols * sizeof(unsigned));
++				memcpy(O.prev + cy * MaxCols, objNew + cy * MaxCols, cols * sizeof(unsigned));
 +				memcpy(S.dirty + cy * MaxCols, dirtyNew + cy * MaxCols, cols);
 +			}
 +			memset(S.fresh, 0, sizeof(S.fresh));
@@ -217,11 +355,12 @@ index 000000000..6b88ea518
 +		return true;
 +	}
 +	const int i = cy * MaxCols + cx;
-+	if (!S.dirty[i] && S.sig[i] == sig) {
++	if (!S.dirty[i] && S.sig[i] == sig && (!O.use || (!O.overflow && O.cur[i] == O.prev[i]))) {
 +		++S.statSkipped;
 +		return false;
 +	}
 +	S.sig[i] = sig;
++	O.prev[i] = O.use ? O.cur[i] : 0;
 +	S.dirty[i] = 0;
 +	S.redrawn[i] = 1;
 +	S.fresh[i] = 1;
@@ -331,6 +470,9 @@ index 000000000..6b88ea518
 +/// A drawing call to the screen covers x, y, w, h. Returns true when the call must not draw.
 +inline bool PanelCall(int x, int y, int w, int h, unsigned hash, bool clippable = false)
 +{
++	if (O.active) {
++		return ObjCall(x, y, w, h, hash);
++	}
 +	if (!P.recording) {
 +		return false;
 +	}
@@ -492,7 +634,7 @@ index 000000000..6b88ea518
 +/// A drawing call covered the screen rectangle x, y, w, h: its cells need a new background.
 +inline void Touch(int x, int y, int w, int h)
 +{
-+	if (P.dry || !S.marking || w <= 0 || h <= 0) {
++	if (P.dry || O.dry || !S.marking || w <= 0 || h <= 0) {
 +		return;
 +	}
 +	int x0 = x, y0 = y, x1 = x + w - 1, y1 = y + h - 1;
@@ -636,6 +778,59 @@ index 000000000..6b88ea518
 +	}
 +}
 +
++/// The cells whose background was drawn in this frame, as rectangles of screen pixels clipped to the
++/// view: runs of cells in a row, joined with the same run in the rows below. fn(x0, y0, x1, y1).
++template <typename Fn>
++inline void ForEachRedrawnRect(Fn fn)
++{
++	if (!S.usable) {
++		return;
++	}
++	static unsigned char done[MaxCells];
++	memset(done, 0, sizeof(done));
++	for (int cy = 0; cy < S.rows; ++cy) {
++		int cx = 0;
++		while (cx < S.cols) {
++			if (!S.redrawn[cy * MaxCols + cx] || done[cy * MaxCols + cx]) {
++				++cx;
++				continue;
++			}
++			int end = cx;
++			while (end + 1 < S.cols && S.redrawn[cy * MaxCols + end + 1] && !done[cy * MaxCols + end + 1]) {
++				++end;
++			}
++			int last = cy; // the rows below with the same cells drawn
++			for (;;) {
++				const int ny = last + 1;
++				if (ny >= S.rows) {
++					break;
++				}
++				bool same = true;
++				for (int k = cx; k <= end && same; ++k) {
++					same = S.redrawn[ny * MaxCols + k] && !done[ny * MaxCols + k];
++				}
++				if (!same) {
++					break;
++				}
++				last = ny;
++			}
++			for (int y = cy; y <= last; ++y) {
++				memset(done + y * MaxCols + cx, 1, end - cx + 1);
++			}
++			int x0 = S.originX + cx * S.tileW, x1 = S.originX + (end + 1) * S.tileW - 1;
++			int y0 = S.originY + cy * S.tileH, y1 = S.originY + (last + 1) * S.tileH - 1;
++			if (x0 < S.clipX0) x0 = S.clipX0;
++			if (y0 < S.clipY0) y0 = S.clipY0;
++			if (x1 > S.clipX1) x1 = S.clipX1;
++			if (y1 > S.clipY1) y1 = S.clipY1;
++			if (x0 <= x1 && y0 <= y1) {
++				fn(x0, y0, x1, y1);
++			}
++			cx = end + 1;
++		}
++	}
++}
++
 +/// The areas whose pixels changed in this frame, as horizontal runs of cells clipped to the view.
 +/// fn(x, y, w, h). Returns the number of runs, or -1 when the frame was not incremental.
 +template <typename Fn>
@@ -680,7 +875,7 @@ index 000000000..6b88ea518
 +/// SDL_BlitSurface for the files that draw to the screen: a blit to TheScreen marks its cells.
 +inline int AmiwBlitSurface(SDL_Surface *src, const SDL_Rect *srcrect, SDL_Surface *dst, SDL_Rect *dstrect)
 +{
-+	if (dst == TheScreen && amiwincr::P.recording) {
++	if (dst == TheScreen && (amiwincr::P.recording || amiwincr::O.active)) {
 +		if (amiwincr::P.suppress) {
 +			amiwincr::P.suppress = false; // the caller has given the number of this blit
 +		} else {
@@ -690,7 +885,8 @@ index 000000000..6b88ea518
 +			Uint8 alpha = 255;
 +			SDL_GetSurfaceAlphaMod(src, &alpha);
 +			// the palette version changes only with the colours (patches/0005)
-+			const unsigned pal = src->format->palette ? src->format->palette->version : 0;
++			const unsigned pal = amiwincr::O.palOverride ? amiwincr::O.palOverride
++			                     : src->format->palette ? src->format->palette->version : 0;
 +			if (amiwincr::PanelCall(x, y, w, h, amiwincr::Hash(1, static_cast<const void *>(src), sx, sy, w, h, x, y, pal, alpha), true)) {
 +				return 0;
 +			}
@@ -903,7 +1099,7 @@ index e25044acd..bae4b618d 100644
  /*----------------------------------------------------------------------------
  --  Variables
 diff --git a/src/video/font.cpp b/src/video/font.cpp
-index 87bd68804..12752255c 100644
+index 87bd68804..f399c239b 100644
 --- a/src/video/font.cpp
 +++ b/src/video/font.cpp
 @@ -43,6 +43,10 @@
@@ -923,7 +1119,7 @@ index 87bd68804..12752255c 100644
  	SDL_Rect drect = {Sint16(x), Sint16(y), 0, 0};
 +	// AmiWargus: the number of a character for the panel passes (amiw_incr.h) is made of the colour
 +	// set, not of the palette of the font, which changes with every colour switch
-+	if (amiwincr::P.recording) {
++	if (amiwincr::P.recording || amiwincr::O.active) {
 +		if (amiwincr::PanelCall(x, y, w, h, amiwincr::Hash(2, static_cast<const void *>(g.getSurface()), gx, gy, w, h, x, y, static_cast<const void *>(&fc)), true)) {
 +			return;
 +		}

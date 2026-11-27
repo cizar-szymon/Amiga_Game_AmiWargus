@@ -580,6 +580,51 @@ panel 2,4, reszta (logika, zdarzenia) ok. 3.
 **Nie zmierzone:** gra z ruchem myszy i klikaniem (panel jest wtedy „należny” w każdej klatce, więc przejście na sucho
 idzie co klatkę); Amiga 1 po krokach 4–5.
 
+### Krok 6 – obliczanie mgły tylko dla widoku; stojące jednostki i budynki nie są rysowane (27.11.2026)
+
+**Mgła (`CFogOfWar::Update`, `GenerateFog`):** tablica widoczności (`VisTable`) była co drugą klatkę liczona dla całej mapy
+(128×128 pól, każde pole to odczyt `CMapField`), choć rysowanie czyta ją tylko dla pól widoku. Teraz w każdej klatce
+jest liczona dla widoków z marginesem 2 pól (kafelek mgły patrzy na sąsiadów), a dla całej mapy tylko przed przebudową
+minimapy (jedyny czytelnik całości; pętla główna woła `FogOfWar->Update(true)`). Koszt: 6,2 → 0,5 ms na klatkę.
+
+**Obiekty (`amiw_incr.h`, `ObjState`; `map_draw.cpp`):** dotąd każde pole, na którym coś narysowano, było w następnej
+klatce rysowane od nowa (tło, obiekty, mgła) i wysyłane – także pod stojącym budynkiem. Teraz:
+- przed tłem idzie **przejście na sucho** przez rysowanie wszystkich obiektów widoku (jednostki, pociski, cząsteczki):
+  wywołania rysujące nie dotykają pikseli, tylko mieszają liczbę ze swoich argumentów do pól, które przykrywają, i
+  poszerzają prostokąt swojego obiektu;
+- pole jest rysowane, gdy zmieniła się sygnatura tła, liczba obiektów pola albo coś narysowano na nim poza przejściem
+  obiektów (napis, ramka zaznaczenia) – inaczej pokazuje ten sam obraz i nie jest ani rysowane, ani wysyłane;
+- rysowane pola są łączone w prostokąty; dla każdego rysowane są tylko obiekty, których prostokąt w niego sięga,
+  przycięte do niego. Pola „spóźnione” już nie powstają;
+- grafiki w kolorach graczy: liczba bierze indeks koloru gracza zamiast wersji palety (paleta zmienia się przy każdej
+  zmianie gracza, a w przejściu na sucho nie jest ustawiana).
+- Wyłącznik `AMIW_OBJ=0`.
+
+**Przy okazji (wyszło w trybie porównania na PC):**
+- przy poprawianiu jednego pola prymitywy (paski życia) oznaczały też pola sąsiednie – oznaczanie jest teraz przycięte
+  do poprawianego pola;
+- pole dotknięte przez nakładkę (napis, ramka, rozkazy), którego bufor klatki jest nieaktualny po przewinięciu na
+  karcie, nie jest wysyłane w tej klatce; następna rysuje je w całości (`DeferStaleCells`);
+- kursor rysowany programowo (PC z myszą nad oknem) nie jest rysowany w trybie przewijania na karcie.
+
+**Sprawdzenie:** tryb porównania na PC – gra z człowiekiem na stojąco i z przewijaniem, scena 8 AI po 4 minutach gry:
+2700 klatek, **0 różnic**; `SyncHash` bez zmian (6d69846b / a6aa8968 / 58932f29 w cyklach 150 / 300 / 450).
+
+**Pomiary, Amiga 2 (A4000 + Warp 7060), ms na klatkę:**
+
+| Scena | krok 5 | mgła | mgła + obiekty |
+|---|---|---|---|
+| człowiek, mgła, 2 AI, widok stoi | 31 | 26 | **12** |
+| człowiek, mgła, 2 AI, przewijanie w górę | 20,5 | 15,5 | 16 |
+| 8 AI, mapa odkryta, przewijanie w dół | 21 | – | 19 |
+| 8 AI, mapa odkryta, widok stoi, po 4 min gry (97 jednostek) | 35 | 33 | **18** |
+
+Cała droga tego dnia dla gry z człowiekiem: widok stoi 38 → 12 ms, przewijanie 96 → 16 ms.
+Liczniki sceny po 4 minutach gry: 355 klatek, 5971 pól narysowanych, 63609 pominiętych (8,6% pól na klatkę).
+
+**Nie zmierzone:** gra z ruchem myszy, zaznaczaniem i klikaniem; duża bitwa (setki jednostek w widoku – przejście na
+sucho rośnie z liczbą obiektów); Amiga 1.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

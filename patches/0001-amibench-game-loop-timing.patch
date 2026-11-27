@@ -170,7 +170,7 @@ index 000000000..33d658db2
 +
 +#endif
 diff --git a/src/map/map_draw.cpp b/src/map/map_draw.cpp
-index 5b0eccbea..9f0a72aa3 100644
+index 5b0eccbea..81aeffdaa 100644
 --- a/src/map/map_draw.cpp
 +++ b/src/map/map_draw.cpp
 @@ -29,6 +29,7 @@
@@ -189,7 +189,7 @@ index 5b0eccbea..9f0a72aa3 100644
  
  bool CViewport::ShowGrid = false;
  bool CViewport::ShowAStarPassability = false;
-@@ -304,6 +306,20 @@ void CViewport::DrawMapBackgroundInViewport(const fieldHighlightChecker highligh
+@@ -304,6 +306,23 @@ void CViewport::DrawMapBackgroundInViewport(const fieldHighlightChecker highligh
  		sy = dv.quot * graphicTileOffset;
  		dy -= dv.rem;
  	}
@@ -203,6 +203,9 @@ index 5b0eccbea..9f0a72aa3 100644
 +		amiwIncr = amiwincr::BeginFrame(allowed, this->TopLeftPos.x - this->Offset.x, this->TopLeftPos.y - this->Offset.y,
 +		                                graphicTileSize.x, graphicTileSize.y, this->TopLeftPos.x, this->TopLeftPos.y,
 +		                                this->BottomRightPos.x, this->BottomRightPos.y, this->MapPos.x, this->MapPos.y);
++		if (amiwIncr && amiwincr::S.dryObjects) {
++			amiwincr::S.dryObjects(); // the numbers of the objects per cell, before cells are chosen
++		}
 +	} else {
 +		amiwincr::BeginFrame(false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 +	}
@@ -210,7 +213,7 @@ index 5b0eccbea..9f0a72aa3 100644
  	sy *= mapW;
  
  	while (dy <= ey && sy < map_max) {
-@@ -315,6 +331,19 @@ void CViewport::DrawMapBackgroundInViewport(const fieldHighlightChecker highligh
+@@ -315,6 +334,19 @@ void CViewport::DrawMapBackgroundInViewport(const fieldHighlightChecker highligh
  			dx -= dv.rem;
  		}
  		while (dx <= ex && (sx - sy < mapW)) {
@@ -230,42 +233,144 @@ index 5b0eccbea..9f0a72aa3 100644
  			if (sx - sy < 0 || (canShortcut && !FogOfWar->GetVisibilityForTile(Vec2i(sx % mapW, sx / mapH)))) {
  				if constexpr(graphicalTileIsLogicalTile) {
  					++sx;
-@@ -427,12 +456,17 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+@@ -426,13 +458,6 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+ 	PushClipping();
  	this->SetClipping();
  
- 	/* this may take while */
+-	/* this may take while */
 -	if (Map.Tileset.getLogicalToGraphicalTileSizeShift() > 0) {
 -		this->DrawMapBackgroundInViewport<false>(highlightChecker);
 -	} else {
 -		this->DrawMapBackgroundInViewport<true>(highlightChecker);
-+	{
-+		amibench::Scope bench(amibench::DrawMapBg);
-+		if (Map.Tileset.getLogicalToGraphicalTileSizeShift() > 0) {
-+			this->DrawMapBackgroundInViewport<false>(highlightChecker);
-+		} else {
-+			this->DrawMapBackgroundInViewport<true>(highlightChecker);
-+		}
- 	}
- 
-+	amiwincr::SetMarking(true); // units, missiles, particles: their cells need a new background
-+
+-	}
+-
  	Missile *clickMissile = nullptr;
  	CurrentViewport = this;
  	{
-@@ -445,6 +479,8 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+@@ -445,6 +470,9 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
  		const size_t nmissiles = missiletable.size();
  		const size_t nparticles = particletable.size();
  
 +		// AmiWargus: the drawing of all objects as a function, see ForEachLateCell() below
 +		auto amiwDrawObjects = [&]() {
++		int amiwSeq = 0; // number of the object in drawing order
  		size_t i = 0;
  		size_t j = 0;
  		size_t k = 0;
-@@ -517,11 +553,37 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
- 		for (; k < nparticles; ++k) {
- 			particletable[k]->draw();
+@@ -454,29 +482,29 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+ 			   || (j < nmissiles && k < nparticles)) {
+ 			if (i == nunits) {
+ 				if (missiletable[j]->Type->DrawLevel < particletable[k]->getDrawLevel()) {
+-					missiletable[j]->DrawMissile(*this);
++					if (amiwincr::ObjNext(amiwSeq++)) { missiletable[j]->DrawMissile(*this); }
+ 					if (clickMissile == nullptr && missiletable[j]->Type->Ident == ClickMissile) {
+ 						clickMissile = missiletable[j];
+ 					}
+ 					++j;
+ 				} else {
+-					particletable[k]->draw();
++					if (amiwincr::ObjNext(amiwSeq++)) { particletable[k]->draw(); }
+ 					++k;
+ 				}
+ 			} else if (j == nmissiles) {
+ 				if (unittable[i]->GetDrawLevel() < particletable[k]->getDrawLevel()) {
+-					unittable[i]->Draw(*this);
++					if (amiwincr::ObjNext(amiwSeq++)) { unittable[i]->Draw(*this); }
+ 					++i;
+ 				} else {
+-					particletable[k]->draw();
++					if (amiwincr::ObjNext(amiwSeq++)) { particletable[k]->draw(); }
+ 					++k;
+ 				}
+ 			} else if (k == nparticles) {
+ 				if (unittable[i]->GetDrawLevel() < missiletable[j]->Type->DrawLevel) {
+-					unittable[i]->Draw(*this);
++					if (amiwincr::ObjNext(amiwSeq++)) { unittable[i]->Draw(*this); }
+ 					++i;
+ 				} else {
+-					missiletable[j]->DrawMissile(*this);
++					if (amiwincr::ObjNext(amiwSeq++)) { missiletable[j]->DrawMissile(*this); }
+ 					if (clickMissile == nullptr && missiletable[j]->Type->Ident == ClickMissile) {
+ 						clickMissile = missiletable[j];
+ 					}
+@@ -485,43 +513,104 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+ 			} else {
+ 				if (unittable[i]->GetDrawLevel() <= missiletable[j]->Type->DrawLevel) {
+ 					if (unittable[i]->GetDrawLevel() < particletable[k]->getDrawLevel()) {
+-						unittable[i]->Draw(*this);
++						if (amiwincr::ObjNext(amiwSeq++)) { unittable[i]->Draw(*this); }
+ 						++i;
+ 					} else {
+-						particletable[k]->draw();
++						if (amiwincr::ObjNext(amiwSeq++)) { particletable[k]->draw(); }
+ 						++k;
+ 					}
+ 				} else {
+ 					if (missiletable[j]->Type->DrawLevel < particletable[k]->getDrawLevel()) {
+-						missiletable[j]->DrawMissile(*this);
++						if (amiwincr::ObjNext(amiwSeq++)) { missiletable[j]->DrawMissile(*this); }
+ 						if (clickMissile == nullptr && missiletable[j]->Type->Ident == ClickMissile) {
+ 							clickMissile = missiletable[j];
+ 						}
+ 						++j;
+ 					} else {
+-						particletable[k]->draw();
++						if (amiwincr::ObjNext(amiwSeq++)) { particletable[k]->draw(); }
+ 						++k;
+ 					}
+ 				}
+ 			}
  		}
+ 		for (; i < nunits; ++i) {
+-			unittable[i]->Draw(*this);
++			if (amiwincr::ObjNext(amiwSeq++)) { unittable[i]->Draw(*this); }
+ 		}
+ 		for (; j < nmissiles; ++j) {
+-			missiletable[j]->DrawMissile(*this);
++			if (amiwincr::ObjNext(amiwSeq++)) { missiletable[j]->DrawMissile(*this); }
+ 			if (clickMissile == nullptr && missiletable[j]->Type->Ident == ClickMissile) {
+ 				clickMissile = missiletable[j];
+ 			}
+ 		}
+ 		for (; k < nparticles; ++k) {
+-			particletable[k]->draw();
++			if (amiwincr::ObjNext(amiwSeq++)) { particletable[k]->draw(); }
++		}
 +		};
++		// AmiWargus: the dry pass of the objects runs inside the background function, after the
++		// geometry of the frame is known (amiw_incr.h, ObjState)
++		if (amiwincr::Enabled() && amiwincr::ObjEnabled()) {
++			amiwincr::S.dryObjects = [&]() {
++				amiwincr::ObjBeginDry();
++				amiwDrawObjects();
++				amiwincr::ObjEnd();
++			};
++		}
++		/* this may take while */
++		{
++			amibench::Scope bench(amibench::DrawMapBg);
++			if (Map.Tileset.getLogicalToGraphicalTileSizeShift() > 0) {
++				this->DrawMapBackgroundInViewport<false>(highlightChecker);
++			} else {
++				this->DrawMapBackgroundInViewport<true>(highlightChecker);
++			}
++		}
++
++		amiwincr::S.dryObjects = nullptr;
++		amiwincr::SetMarking(true); // units, missiles, particles: their cells need a new background
++		if (amiwincr::O.use) {
++			// every drawn cell gets its objects: per rectangle of drawn cells, clipped to it
++			amiwincr::SetMarking(false);
++			amiwincr::ForEachRedrawnRect([&](int rx0, int ry0, int rx1, int ry1) {
++				PushClipping();
++				::SetClipping(rx0, ry0, rx1, ry1);
++				amiwincr::ObjBeginRect(rx0, ry0, rx1, ry1);
++				amiwDrawObjects();
++				amiwincr::ObjEnd();
++				PopClipping();
++			});
++			amiwincr::SetMarking(true);
++		} else {
 +		amiwDrawObjects();
 +		// AmiWargus: cells an object drew on although their background was not drawn in this frame
 +		// are done again, so that the fog goes over the object as in a full frame (amiw_incr.h)
@@ -289,6 +394,7 @@ index 5b0eccbea..9f0a72aa3 100644
 +			amiwDrawObjects();
 +			PopClipping();
 +		});
+ 		}
  		ParticleManager.endDraw();
  	}
  
@@ -321,7 +427,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..d1fc9106b 100644
+index 1bcd3803b..605a60b0f 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -333,7 +439,7 @@ index 1bcd3803b..d1fc9106b 100644
  
  #ifdef HAVE_COZ_PROFILER
  # include <coz.h>
-@@ -182,12 +184,371 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
+@@ -182,12 +184,372 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
  **  This functions updates everything on screen. The map, the gui, the
  **  cursors.
  */
@@ -359,11 +465,12 @@ index 1bcd3803b..d1fc9106b 100644
 +static void AmiwPrintStats()
 +{
 +	fprintf(stdout, "AmiWargus game frames %lu: panel drawn every-4th %lu, input %lu, menu %lu, map-cell %lu; "
-+	        "cells drawn %lu skipped %lu late %lu, full frames %lu of %lu (menu or first %lu, colour cycle %lu, view moved %lu), scrolled on the card %lu; panel passes: dry %lu, drawn %lu (inside a rectangle %lu, all sent %lu), blocks sent %lu\n",
++	        "cells drawn %lu skipped %lu late %lu, full frames %lu of %lu (menu or first %lu, colour cycle %lu, view moved %lu), scrolled on the card %lu; panel passes: dry %lu, drawn %lu (inside a rectangle %lu, all sent %lu), blocks sent %lu; object passes: dry %lu, rectangles %lu, objects drawn %lu skipped %lu, cells deferred %lu\n",
 +	        AmiwPanelWhy[0], AmiwPanelWhy[1], AmiwPanelWhy[2], AmiwPanelWhy[3], AmiwPanelWhy[4],
 +	        amiwincr::S.statDrawn, amiwincr::S.statSkipped, amiwincr::S.statLate, amiwincr::S.statFull,
 +	        amiwincr::S.statFrames, amiwincr::S.statWhy[0], amiwincr::S.statWhy[1], amiwincr::S.statWhy[3], amiwincr::S.statScroll,
-+	        amiwincr::P.statDry, amiwincr::P.statDrawn, amiwincr::P.statPartial, amiwincr::P.statAll, amiwincr::P.statBlocks);
++	        amiwincr::P.statDry, amiwincr::P.statDrawn, amiwincr::P.statPartial, amiwincr::P.statAll, amiwincr::P.statBlocks,
++	        amiwincr::O.statDry, amiwincr::O.statRects, amiwincr::O.statObjDrawn, amiwincr::O.statObjSkipped, amiwincr::S.statDeferred);
 +	fflush(stdout);
 +}
 +
@@ -707,7 +814,7 @@ index 1bcd3803b..d1fc9106b 100644
  		// TODO: for e.g. environmental effects, we want to push to the renderer here with appropriate shaders set,
  		// then do the rest.
  		DrawMessages();
-@@ -200,7 +561,29 @@ void UpdateDisplay()
+@@ -200,7 +562,29 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
@@ -738,7 +845,7 @@ index 1bcd3803b..d1fc9106b 100644
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
  			}
-@@ -218,22 +601,128 @@ void UpdateDisplay()
+@@ -218,22 +602,128 @@ void UpdateDisplay()
  			UI.StatusLine.Draw();
  			UI.StatusLine.DrawCosts();
  			UI.ButtonPanel.Draw();
@@ -868,7 +975,7 @@ index 1bcd3803b..d1fc9106b 100644
  	Invalidate();
  }
  
-@@ -263,10 +752,10 @@ static void GameLogicLoop()
+@@ -263,10 +753,10 @@ static void GameLogicLoop()
  		++GameCycle;
  		MultiPlayerReplayEachCycle();
  		NetworkCommands(); // Get network commands
@@ -883,7 +990,7 @@ index 1bcd3803b..d1fc9106b 100644
  		UpdateTimer();      // update game timer
  
  
-@@ -284,6 +773,7 @@ static void GameLogicLoop()
+@@ -284,6 +774,7 @@ static void GameLogicLoop()
  			case 0: // At cycle 0, start all ai players...
  				if (GameCycle == 0) {
  					for (int player = 0; player < NumPlayers; ++player) {
@@ -891,7 +998,7 @@ index 1bcd3803b..d1fc9106b 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -298,16 +788,17 @@ static void GameLogicLoop()
+@@ -298,16 +789,17 @@ static void GameLogicLoop()
  			case 4:
  				break;
  			case 5: // forest grow
@@ -911,7 +1018,7 @@ index 1bcd3803b..d1fc9106b 100644
  					PlayersEachSecond(player);
  				}
  			}
-@@ -320,12 +811,36 @@ static void GameLogicLoop()
+@@ -320,12 +812,36 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -950,7 +1057,7 @@ index 1bcd3803b..d1fc9106b 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -346,6 +861,10 @@ static void DisplayLoop()
+@@ -346,6 +862,10 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -961,7 +1068,7 @@ index 1bcd3803b..d1fc9106b 100644
  		UI.Minimap.Update();
  		UI.Minimap.UpdateCache = false;
  	}
-@@ -362,10 +881,11 @@ static void DisplayLoop()
+@@ -362,10 +882,11 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  

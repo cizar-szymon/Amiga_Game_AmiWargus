@@ -57,7 +57,7 @@ index b4c4a141d..e99255a58 100644
  			ErrorPrint("That isn't a number '%s'.\n", s.data());
  		} else if (ec == std::errc::result_out_of_range) {
 diff --git a/src/video/graphic.cpp b/src/video/graphic.cpp
-index b69851420..8635e3a71 100644
+index b69851420..2517cb8dc 100644
 --- a/src/video/graphic.cpp
 +++ b/src/video/graphic.cpp
 @@ -46,6 +46,10 @@
@@ -84,7 +84,37 @@ index b69851420..8635e3a71 100644
  
  
  	size_t srcOffset = mSurface->w * gy + gx;
-@@ -1142,8 +1152,8 @@ void CGraphic::OverlayGraphic(CGraphic *other, bool mask)
+@@ -341,8 +351,14 @@ void CPlayerColorGraphic::DrawPlayerColorFrameClip(int colorIndex, unsigned fram
+ 												   int x, int y,
+ 												   SDL_Surface *surface /*= TheScreen*/)
+ {
+-	GraphicPlayerPixels(colorIndex, *this);
++	// AmiWargus: for the numbers of drawing calls (amiw_incr.h) the colours are known by the player
++	// colour index; the palette itself changes with every other player and is not set in a dry pass
++	amiwincr::O.palOverride = 0x80000000u | static_cast<unsigned>(colorIndex);
++	if (!amiwincr::O.dry && !amiwincr::P.dry) {
++		GraphicPlayerPixels(colorIndex, *this);
++	}
+ 	DrawFrameClip(frame, x, y, surface);
++	amiwincr::O.palOverride = 0;
+ }
+ 
+ /**
+@@ -444,8 +460,12 @@ void CPlayerColorGraphic::DrawPlayerColorFrameClipX(int colorIndex, unsigned fra
+ 													int x, int y,
+ 													SDL_Surface *surface /*= TheScreen*/)
+ {
+-	GraphicPlayerPixels(colorIndex, *this);
++	amiwincr::O.palOverride = 0x80000000u | static_cast<unsigned>(colorIndex);
++	if (!amiwincr::O.dry && !amiwincr::P.dry) {
++		GraphicPlayerPixels(colorIndex, *this);
++	}
+ 	DrawFrameClipX(frame, x, y, surface);
++	amiwincr::O.palOverride = 0;
+ }
+ 
+ /*----------------------------------------------------------------------------
+@@ -1142,8 +1162,8 @@ void CGraphic::OverlayGraphic(CGraphic *other, bool mask)
  	}
  
  	int bpp = mSurface->format->BytesPerPixel;
@@ -95,7 +125,7 @@ index b69851420..8635e3a71 100644
  
  	if (!((bpp == 1 && SDL_GetColorKey(other->mSurface, &srcColorKey) == 0 && SDL_GetColorKey(mSurface, &dstColorKey) == 0) || bpp == 4)) {
  		PrintOnStdOut(Format("ERROR: OverlayGraphic only supported for 8-bit graphics with "
-@@ -1344,7 +1354,7 @@ void CFiller::bits_map::Init(CGraphic *g)
+@@ -1344,7 +1364,7 @@ void CFiller::bits_map::Init(CGraphic *g)
  {
  	SDL_Surface *s = g->getSurface();
  	int bpp = s->format->BytesPerPixel;
