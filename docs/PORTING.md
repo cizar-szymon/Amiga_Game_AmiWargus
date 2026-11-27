@@ -898,6 +898,25 @@ a czekania poniżej 20 ms nie było wcale – pętla kręciła się w miejscu). 
 wyłącznie klatka z przebudową minimapy co 30 cykli (ok. 37 ms). `Avail` przed i po grze zakończonej Ctrl-C:
 różnica 2 KB (do sprawdzenia osobno, razem z testem sprzątania).
 
+### Piąta profilowana gra: 38 kl./s, jedna klatka na cykl (27.11.2026, Amiga 2, build 158198d)
+
+`docs/play-amiga2-*-5-2026-11-27.txt`, 6430 klatek, mapa 128×128, 2 AI, 32–47 jednostek.
+
+- **Tempo:** 34,4 klatki i 34,4 cykla gry na sekundę (żądane 38) – gra idzie z ok. 90% prędkości nominalnej.
+  W grze 4 (60 kl./s żądane) było ok. 43–51 kl./s, czyli 27–32 cykle/s (72–85%).
+- **Odstępy między klatkami:** średnio 29,1 ms (budżet 26,3); ponad 33 ms 1318 (20,6%), ponad 50 ms 239 (3,7%),
+  ponad 100 ms 9. Spóźniona klatka nie jest nadrabiana (silnik liczy następny termin od spóźnionej), więc każda
+  klatka ponad budżet zwalnia grę.
+- **Praca na klatkę (= na cykl), odcinki po 900 cykli:** rysowanie 9,2–14,9 ms (mapa 5,1–10,7, panel 2,5–3,9),
+  wysyłanie 2,8–6,3 ms, logika 2,0–3,4 ms, tablica mgły 0,8 ms; czekanie 5–13 ms. Średnio 15–21 ms pracy na 26,3 ms.
+- Pól rysowanych 15 na klatkę + 2 paski; panel: 1995 przejść na sucho, 1414 narysowanych.
+- Profil: zamiana na 16 bitów i zapis 19,3%, blity 8→32 19,1%.
+
+**Koszt samych pomiarów:** liczniki czasu to ok. 16 odcinków na cykl = 32 odczyty zegara (`ReadEClock`, 0,52 µs na
+Amidze 2 z łatką Warpa) = ok. 17 µs na cykl (0,06%); profiler próbkujący: 50 przerwań na sekundę; liczniki odstępów:
+kilka odczytów zegara na klatkę. Razem poniżej 0,2% na Amidze 2. Na Amidze 1 (zegar bez łatki, 13 µs na odczyt) te same
+liczniki kosztowałyby ok. 0,4 ms na cykl (1,5%) – tam mierzyć tylko w trybie pomiarowym.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

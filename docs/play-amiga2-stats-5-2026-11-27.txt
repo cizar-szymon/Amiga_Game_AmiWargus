@@ -1,0 +1,29 @@
+AmiWargus video sync: refresh rate 38, logic cycles per second 19, frame every 26,32 ms, frames per cycle 2,00
+AmiWargus screen: 640x480, 16 bits, P96 format 10, converted here, written into the screen bitmap
+Stratagus v3.3.3-gitf9e030b2c7d22c5b5289d957d4e8ffb55dff5135, Copyright (c) 1998-2025 by The Stratagus Project
+  written by Lutz Sammer, Fabrice Rossi, Vladi Shabanski, Patrice Fortier,
+  Jon Gabrielson, Andreas Arens, Nehal Mistry, Jimmy Salmon, Pali Rohar,
+  cybermind and others.
+	https://github.com/Wargus/stratagus
+Compile options ZLIB 
+
+Stratagus may be copied only under the terms of the GNU General Public License
+which may be found in the Stratagus source kit.
+
+DISCLAIMER:
+This software is provided as-is.  The author(s) can not be held liable for any
+damage that might arise from the use of this software.
+Use it at your own risk.
+
+AmiWargus video sync: refresh rate 38, logic cycles per second 19, frame every 26,32 ms, frames per cycle 2,00
+AI: human:All with wc2-land-attack:wc2-land-attack
+AI: orc:All with wc2-air-attack:wc2-air-attack
+AmiWargus video sync: refresh rate 38, logic cycles per second 19, frame every 26,32 ms, frames per cycle 2,00
+Frames 6448, Slow frames 2091 = 32%
+Thanks for playing Stratagus.
+AmiWargus game frames 6430: panel looked at: state or time 1518, input 495, menu 19, map-cell 0; cells drawn 96713 (and 12808 as a strip) skipped 1254892 late 0, full frames 34 of 6430 (menu or first 32, colour cycle 0, view moved 2), scrolled on the card 1119; panel passes: dry 1995, drawn 1414 (inside 1698 rectangles in 1360 passes, all sent 32), blocks sent 28042; object passes: dry 6430, rectangles 48646, objects drawn 14863 skipped 127013, cells deferred 5, frames without map drawing 0
+AmiWargus frame to frame: 6397 gaps, average 29103 us, longest 330066 us, over 33 ms 1318, over 50 ms 239, over 100 ms 9; the longest (us at cycle): 330066 at 57 167745 at 6367 161389 at 1238 146399 at 1987 121465 at 1334
+AmiWargus measured pace: 186,2 s, 6398 frames = 34,4 per second, 6397 logic cycles = 34,4 per second
+AmiWargus profiler samples of the game (first-last in code:first-last outside): 1425-8602:235-583
+AmiWargus gaps over 60 ms with profiler samples (cycle:us:first-last in code:first-last outside): 46:67088:1451-1455:236-236 57:330066:1458-1474:236-239 278:102007:1639-1645:243-243 367:77965:1709-1714:246-246 472:88091:1778-1781:247-247 473:98015:1781-1787:247-247 658:64508:1957-1961:252-252 800:60692:2108-2112:263-263 1120:64987:2342-2344:272-273 1238:161389:2464-2474:276-276 1334:121465:2573-2579:279-280 1335:93614:2579-2585:280-280 1560:64700:2809-2812:291-292 1687:95710:3000-3005:302-302 1718:93983:3040-3046:305-305 1927:79266:3259-3264:320-320 1987:146399:3338-3345:328-328 1994:90928:3352-3357:328-328 2010:63397:3375-3378:329-329 2011:78489:3378-3383:329-329 2074:67590:3451-3455:331-331 2222:63379:3594-3597:338-338 2265:79308:3645-3650:343-343 2266:82965:3650-3655:343-343
+AmiWargus gaps over 30 ms after cycle 200 (cycle:us:flags): 201:34454:0 202:41694:4 213:36978:1 231:30256:0 232:50119:2 241:48439:2 243:34325:1 244:48663:2 254:36235:4 267:50260:4 270:44166:4 273:41236:5 274:44474:4 278:102007:4 279:38546:4 281:39527:4 286:31857:4 303:39603:1 304:59883:4 308:32883:4 312:34648:4 314:32293:4 321:31062:4 327:34951:4 331:30487:0 333:58630:5 353:34720:4 359:48422:4 361:32168:4 363:37029:1 364:44530:4 367:77965:0 369:31213:4 376:32555:4 377:31028:4 393:34346:1 394:51477:4 417:31238:4 423:40701:1 424:53981:4 431:30017:0 449:41884:4 453:40837:1 454:33768:4 467:30023:0 472:88091:8 473:98015:18 479:53494:20
