@@ -66,3 +66,46 @@ int amiw_lstat(const char *path, struct stat *st)
     }
     return r;
 }
+
+/* Start from the Workbench icon. libnix calls main() with argc == 0 then. The game gets the same
+   arguments as the test scripts give it: data in <program dir>/data, the player's files
+   (preferences, saved games) in <program dir>/user, 640x480. Full paths, not PROGDIR:, because the
+   engine joins and compares paths. Everything the engine prints goes to RAM:amiw-out.txt: a write
+   to stdout would make libnix open a console window on the Workbench (PORTING_PLAN, phase 3). */
+#include <stdio.h>
+#include <dos/dos.h>
+#include <proto/dos.h>
+
+static char amiwDataDir[300], amiwUserDir[300];
+static char *amiwWbArgv[8];
+
+void AMIW_WorkbenchArgs(int *argc, char ***argv)
+{
+    char dir[256];
+    size_t n;
+
+    if (*argc != 0) {
+        return; /* started from a Shell: the arguments are there */
+    }
+    freopen("RAM:amiw-out.txt", "w", stdout);
+    freopen("RAM:amiw-err.txt", "w", stderr);
+    if (!NameFromLock(GetProgramDir(), (STRPTR)dir, sizeof(dir))) {
+        strcpy(dir, "PROGDIR:");
+    }
+    n = strlen(dir);
+    if (n > 0 && dir[n - 1] != ':' && dir[n - 1] != '/') {
+        strcat(dir, "/");
+    }
+    snprintf(amiwDataDir, sizeof(amiwDataDir), "%sdata", dir);
+    snprintf(amiwUserDir, sizeof(amiwUserDir), "%suser", dir);
+    amiwWbArgv[0] = (char *)"AmiWargus";
+    amiwWbArgv[1] = (char *)"-d";
+    amiwWbArgv[2] = amiwDataDir;
+    amiwWbArgv[3] = (char *)"-u";
+    amiwWbArgv[4] = amiwUserDir;
+    amiwWbArgv[5] = (char *)"-W";
+    amiwWbArgv[6] = (char *)"640x480";
+    amiwWbArgv[7] = NULL;
+    *argc = 7;
+    *argv = amiwWbArgv;
+}

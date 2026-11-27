@@ -1179,6 +1179,19 @@ zmian. Sprawdzone zrzutem na Amidze 2. Do poprawy: „Hardware cursor” w prefe
   (edytor map, sieć); „Wczytaj mod”, „Edytor map”, „Powtórka gry” nie były uruchamiane; pierwszy przycisk w menu
   kampanii ma ucięty napis; start misji kampanii i potyczki z menu nie był jeszcze przechodzony do końca.
 
+### Start z ikony (prośba użytkownika, 27.11.2026)
+
+- Program startuje bez argumentów: przy starcie z Workbencha (`argc == 0`) `AMIW_WorkbenchArgs`
+  (`port/amiga/src/amiga_start.c`, wołane z `main`, łatka 0012) podaje `-d <katalog programu>/data`,
+  `-u <katalog programu>/user`, `-W 640x480` (pełne ścieżki z `NameFromLock`), a wyjście silnika idzie do
+  `RAM:amiw-out.txt` / `RAM:amiw-err.txt`, żeby libnix nie otwierał okna konsoli.
+- Ikona `AmiWargus.info` (`tools/make_icon.py` z Settlers, kadr gry 76x70, 64 kolory, stos 1 000 000). Obrazek
+  pochodzi z grafiki gry – w publicznym wydaniu trzeba dać własny.
+- Ustawienia i zapisy przy starcie z ikony leżą na dysku (`user/`), więc wybór języka zostaje po restarcie.
+- Test, Amiga 2: `wbstart` (OpenWorkbenchObjectA, z OpenDUNE) na `WorkSD:Games/AmiWargus-test/AmiWargus` – gra
+  wstaje do menu głównego po polsku, na Workbenchu nie ma okna konsoli. Nie sprawdzone: rozmiar stosu w działaniu
+  (`tc_SPUpper - tc_SPLower`), Tool Types (nie ma jeszcze żadnych), `Avail` przed i po.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
