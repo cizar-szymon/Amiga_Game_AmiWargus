@@ -1,9 +1,9 @@
 diff --git a/src/include/amiw_incr.h b/src/include/amiw_incr.h
 new file mode 100644
-index 000000000..75d56c77e
+index 000000000..6b88ea518
 --- /dev/null
 +++ b/src/include/amiw_incr.h
-@@ -0,0 +1,656 @@
+@@ -0,0 +1,703 @@
 +//  AmiWargus: incremental drawing of the map view.
 +//
 +//  The engine redraws every tile of the view in every frame and the whole frame goes to the card.
@@ -64,6 +64,13 @@ index 000000000..75d56c77e
 +	unsigned long touches = 0;   // rectangles that marked cells (Touch inside the view)
 +	unsigned long statWhy[4] = {0, 0, 0, 0}; // full frames: menu or first frame, colour cycle, comparison, view moved
 +	int whyNext = 0;
++	// After a scroll inside the card memory the frame buffer does not hold the picture of the cells
++	// that were not drawn since: fresh[] = the frame buffer of the cell is what the screen shows.
++	unsigned char fresh[MaxCells];
++	unsigned char deferred[MaxCells]; // this frame: touched, not sent (DeferStaleCells)
++	unsigned long statDeferred = 0;
++	bool limitOn = false;        // Touch marks only inside limitX0.. (ForEachLateCell)
++	int limitX0 = 0, limitY0 = 0, limitX1 = -1, limitY1 = -1;
 +	// Scrolling by a copy inside the card memory (the screen keeps the picture, the frame buffer in
 +	// Fast RAM is not moved: a cell that is sent is always drawn completely before).
 +	bool vramScroll = false;     // the output can move the view (Amiga screen, or the comparison mode)
@@ -153,6 +160,7 @@ index 000000000..75d56c77e
 +				memcpy(S.sig + cy * MaxCols, sigNew + cy * MaxCols, cols * sizeof(unsigned));
 +				memcpy(S.dirty + cy * MaxCols, dirtyNew + cy * MaxCols, cols);
 +			}
++			memset(S.fresh, 0, sizeof(S.fresh));
 +			S.scrolled = true;
 +			S.scrollDx = dx;
 +			S.scrollDy = dy;
@@ -189,6 +197,7 @@ index 000000000..75d56c77e
 +	S.clipX0 = clipX0; S.clipY0 = clipY0; S.clipX1 = clipX1; S.clipY1 = clipY1;
 +	S.cols = cols; S.rows = rows; S.mapX = mapX; S.mapY = mapY;
 +	memset(S.redrawn, 0, sizeof(S.redrawn));
++	memset(S.deferred, 0, sizeof(S.deferred));
 +	memset(S.fogAct, 0, sizeof(S.fogAct));
 +	memset(S.changed, 0, sizeof(S.changed));
 +	S.usable = true;
@@ -215,6 +224,7 @@ index 000000000..75d56c77e
 +	S.sig[i] = sig;
 +	S.dirty[i] = 0;
 +	S.redrawn[i] = 1;
++	S.fresh[i] = 1;
 +	S.changed[i] = 1;
 +	++S.statDrawn;
 +	return true;
@@ -490,6 +500,14 @@ index 000000000..75d56c77e
 +	if (y0 < S.clipY0) y0 = S.clipY0;
 +	if (x1 > S.clipX1) x1 = S.clipX1;
 +	if (y1 > S.clipY1) y1 = S.clipY1;
++	if (S.limitOn) {
++		// one cell is being redone, the drawing is clipped to it: a call given with its whole size
++		// (a primitive) marks nothing outside
++		if (x0 < S.limitX0) x0 = S.limitX0;
++		if (y0 < S.limitY0) y0 = S.limitY0;
++		if (x1 > S.limitX1) x1 = S.limitX1;
++		if (y1 > S.limitY1) y1 = S.limitY1;
++	}
 +	if (x0 > x1 || y0 > y1) {
 +		return;
 +	}
@@ -584,8 +602,37 @@ index 000000000..75d56c77e
 +		const int i = list[k];
 +		const int cx = i % MaxCols, cy = i / MaxCols;
 +		S.redrawn[i] = 1;
++		S.fresh[i] = 1;
 +		++S.statLate;
++		S.limitOn = true;
++		S.limitX0 = S.originX + cx * S.tileW;
++		S.limitY0 = S.originY + cy * S.tileH;
++		S.limitX1 = S.limitX0 + S.tileW - 1;
++		S.limitY1 = S.limitY0 + S.tileH - 1;
 +		fn(cx, cy, S.originX + cx * S.tileW, S.originY + cy * S.tileH);
++		S.limitOn = false;
++	}
++}
++
++/// At the end of the drawing of a frame: something drew over a cell after the map pass (a message,
++/// the selection rectangle, the orders of a unit) and the cell was not drawn in this frame. When the
++/// frame buffer does not hold its picture (see fresh[]), the cell is not sent now: it is dirty, so
++/// the next frame draws it completely, with what lies over it.
++inline void DeferStaleCells()
++{
++	if (!S.usable || !S.vramScroll) {
++		return;
++	}
++	for (int cy = 0; cy < S.rows; ++cy) {
++		for (int cx = 0; cx < S.cols; ++cx) {
++			const int i = cy * MaxCols + cx;
++			if (S.changed[i] && !S.redrawn[i] && !S.fresh[i]) {
++				S.changed[i] = 0;
++				S.deferred[i] = 1;
++				S.dirty[i] = 1;
++				++S.statDeferred;
++			}
++		}
 +	}
 +}
 +
@@ -661,7 +708,7 @@ index 000000000..75d56c77e
 +
 +#endif
 diff --git a/src/include/fow.h b/src/include/fow.h
-index 120f99542..9f1382c11 100644
+index 120f99542..c9e951be1 100644
 --- a/src/include/fow.h
 +++ b/src/include/fow.h
 @@ -51,6 +51,9 @@ enum class FogOfWarTypes { cTiled, cEnhanced, cTiledLegacy, cNumOfTypes };  ///
@@ -674,8 +721,17 @@ index 120f99542..9f1382c11 100644
      CFogOfWar()
      {
          SetOpacityLevels(this->Settings.ExploredOpacity, this->Settings.RevealedOpacity, this->Settings.UnseenOpacity);
+@@ -98,7 +101,7 @@ class CFogOfWar
+ 	                           const uint8_t alphaFrom,
+ 	                           const uint8_t alphaTo);
+ 
+-    void GenerateFog();
++    void GenerateFog(int rx0 = 0, int ry0 = 0, int rx1 = -1, int ry1 = -1);
+     void FogUpscale4x4();
+ 
+     uint8_t DeterminePattern(const size_t index, const uint8_t visFlag) const;
 diff --git a/src/map/fow.cpp b/src/map/fow.cpp
-index 3a6171e89..6bdb54693 100644
+index 3a6171e89..afc3c2eed 100644
 --- a/src/map/fow.cpp
 +++ b/src/map/fow.cpp
 @@ -45,6 +45,7 @@
@@ -686,7 +742,67 @@ index 3a6171e89..6bdb54693 100644
  
  /*----------------------------------------------------------------------------
  --  Defines
-@@ -900,6 +901,24 @@ void CFogOfWar::DrawTiled(CViewport &viewport)
+@@ -291,8 +292,20 @@ void CFogOfWar::InitBlurrer(const float radius1, const float radius2, const uint
+ ** fill map-sized table with values of visibility for current player/players
+ **
+ */
+-void CFogOfWar::GenerateFog()
++void CFogOfWar::GenerateFog(int rx0 /*= 0*/, int ry0 /*= 0*/, int rx1 /*= -1*/, int ry1 /*= -1*/)
+ {
++	// AmiWargus: only the map fields rx0,ry0 - rx1,ry1 (default: the whole map)
++	if (rx1 < 0) {
++		rx1 = Map.Info.MapWidth - 1;
++		ry1 = Map.Info.MapHeight - 1;
++	}
++	rx0 = std::max(rx0, 0);
++	ry0 = std::max(ry0, 0);
++	rx1 = std::min<int>(rx1, Map.Info.MapWidth - 1);
++	ry1 = std::min<int>(ry1, Map.Info.MapHeight - 1);
++	if (rx0 > rx1 || ry0 > ry1) {
++		return;
++	}
+     /// FIXME: Maybe to update this with every change of shared vision
+     std::set<uint8_t> playersToRenderView;
+     for (const uint8_t player : VisionFor) {
+@@ -309,15 +322,15 @@ void CFogOfWar::GenerateFog()
+     {
+         const uint16_t thisThread   = omp_get_thread_num();
+         const uint16_t numOfThreads = omp_get_num_threads();
+-        const uint16_t lBound = (thisThread    ) * Map.Info.MapHeight / numOfThreads;
+-        const uint16_t uBound = (thisThread + 1) * Map.Info.MapHeight / numOfThreads;
++        const uint16_t lBound = ry0 + (thisThread    ) * (ry1 - ry0 + 1) / numOfThreads;
++        const uint16_t uBound = ry0 + (thisThread + 1) * (ry1 - ry0 + 1) / numOfThreads;
+ 
+         for (uint16_t row = lBound; row < uBound; row++) {
+ 
+             const size_t visIndex = VisTable_Index0 + row * VisTableWidth;
+             const size_t mapIndex = size_t(row) * Map.Info.MapWidth;
+ 
+-            for (uint16_t col = 0; col < Map.Info.MapWidth; col++) {
++            for (uint16_t col = rx0; col <= rx1; col++) {
+ 
+                 uint8_t &visCell = VisTable[visIndex + col];
+                 visCell = 0; /// Clear it before check for players
+@@ -343,6 +356,18 @@ void CFogOfWar::GenerateFog()
+ void CFogOfWar::Update(bool doAtOnce /*= false*/)
+ {
+     if (Settings.Type == FogOfWarTypes::cTiled || Settings.Type == FogOfWarTypes::cTiledLegacy) {
++        // AmiWargus: the table is read for the fields of the viewports (drawing) and for the whole
++        // map by the minimap only. So in every frame it is made for the viewports with a border of
++        // two fields (the fog tile of a field looks at its neighbours), and for the whole map when
++        // the caller asks for it: the main loop does before it rebuilds the minimap. The whole map
++        // in every second frame was 6 ms per frame on a 68060 (128x128 fields).
++        if (amiwincr::Enabled() && !doAtOnce && this->State != States::cFirstEntry) {
++            for (std::size_t i = 0; i != UI.NumViewports; ++i) {
++                const CViewport &vp = UI.Viewports[i];
++                GenerateFog(vp.MapPos.x - 2, vp.MapPos.y - 2, vp.MapPos.x + vp.MapWidth + 2, vp.MapPos.y + vp.MapHeight + 2);
++            }
++            return;
++        }
+         if (doAtOnce || this->State == States::cFirstEntry){
+             GenerateFog();
+             this->State = States::cGenerateFog;
+@@ -900,6 +925,24 @@ void CFogOfWar::DrawTiled(CViewport &viewport)
  **
  **  @param viewport     viewport to generate fog of war texture for
  */
@@ -711,7 +827,7 @@ index 3a6171e89..6bdb54693 100644
  void CFogOfWar::DrawTiledLegacy(CViewport &viewport)
  {
  	const int ex = viewport.BottomRightPos.x;
-@@ -909,13 +928,22 @@ void CFogOfWar::DrawTiledLegacy(CViewport &viewport)
+@@ -909,13 +952,22 @@ void CFogOfWar::DrawTiledLegacy(CViewport &viewport)
      size_t visIndexBase = viewport.MapPos.y * VisTableWidth + VisTable_Index0;
      int dy = viewport.TopLeftPos.y - viewport.Offset.y;
  
