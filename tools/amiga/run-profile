@@ -1,8 +1,8 @@
 ; AmiWargus: a skirmish played by a person, with the timers and the sampling profiler watching.
-; Usage: Execute run-profile <program dir> <data dir> [AI players] [map]
+; Usage: Execute run-profile <program dir> <data dir> [AI players] [frame skipping 1|0] [map]
 ; After the game is left: RAM:amibench.txt (time split per 30 game seconds), RAM:amiw-prof.txt
 ; (profiler samples), RAM:amiw-out.txt (statistics; tools/prof_game.py and tools/prof_gaps.py read them).
-.KEY prog/A,data/A,ais,map
+.KEY prog/A,data/A,ais,skip,map
 .BRA {
 .KET }
 FailAt 21
@@ -10,6 +10,7 @@ Unset AMIW_HEADLESS
 Unset AMIW_BENCH_SCROLL
 Unset AMIW_BENCH_FF
 Set SDL_AUDIODRIVER dummy
+Set AMIW_FRAMESKIP {skip$1}
 Set AMIW_PROFILE 1
 Set AMIW_BENCH 100000000
 Set AMIW_BENCH_STEP 900
@@ -20,3 +21,4 @@ Delete RAM:amiw-out.txt RAM:amibench.txt RAM:amiw-prof.txt QUIET
 Unset AMIW_BENCH
 Unset AMIW_BENCH_PLAY
 Unset AMIW_PROFILE
+Unset AMIW_FRAMESKIP

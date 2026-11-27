@@ -1,8 +1,8 @@
 ; AmiWargus: starts a skirmish at once (no main menu): human player with the fog of war against AI players.
-; Usage: Execute run-skirmish <program dir> <data dir> [AI players] [map]
+; Usage: Execute run-skirmish <program dir> <data dir> [AI players] [frame skipping 1|0] [map]
 ; Example: Execute WorkSD:Games/AmiWargus-test/run-skirmish WorkSD:Games/AmiWargus-test/ WorkSD:Games/AmiWargus-test/data 2
 ; Output: RAM:amiw-out.txt. Quit from the game menu, or Ctrl-C (AmiAgent: stop stratagus).
-.KEY prog/A,data/A,ais,map
+.KEY prog/A,data/A,ais,skip,map
 .BRA {
 .KET }
 FailAt 21
@@ -10,5 +10,7 @@ Unset AMIW_HEADLESS
 Unset AMIW_BENCH
 Unset AMIW_PROFILE
 Set SDL_AUDIODRIVER dummy
+Set AMIW_FRAMESKIP {skip$1}
 Delete RAM:amiw-out.txt QUIET
 {prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W 640x480 -c scripts/singleplayer.lua -G "map={map$maps/skirmish/(8)garden-of-war.smp.gz},type=0,aiplayers={ais$2}"
+Unset AMIW_FRAMESKIP
