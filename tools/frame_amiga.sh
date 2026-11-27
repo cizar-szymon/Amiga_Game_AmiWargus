@@ -2,7 +2,10 @@
 # Frame timing of the Amiga build on a real Amiga, with the RTG screen open: uploads the build,
 # runs the start of the 8-AI scene with every frame drawn and prints milliseconds per frame for
 # the parts of a frame. Takes and releases the lock itself; the game is stopped after the limit.
-# Usage: sh tools/frame_amiga.sh [-cfg FILE] [-lock NAME] [-shot FILE.png] [-tips] [cycles] [limit seconds]
+# Usage: sh tools/frame_amiga.sh [-cfg FILE] [-lock NAME] [-shot FILE.png] [-tips] [-type 0|1] [cycles] [limit seconds]
+#   -ff N: the first N game cycles run without drawing (a later, busier state of the game), then
+#          <cycles> cycles with every frame drawn
+#   -type 0: normal game with the fog of war (default 1: machine against machine, map revealed)
 #   defaults: Amiga 1 (C:/amiga-dev/amiagent.cfg, lock amiga1), 100 cycles, 120 s
 # Result file: build/amiga/amibench.txt
 cd "$(dirname "$0")/.."
@@ -11,9 +14,14 @@ CFG=C:/amiga-dev/amiagent.cfg
 LOCK=amiga1
 SHOT=
 KEEP_TIPS=0
+FF=0
+GTYPE=1
+AIS=8
 while [ $# -gt 0 ]; do
   case "$1" in
     -tips) KEEP_TIPS=1; shift ;;
+    -ff) FF=$2; shift 2 ;;
+    -type) GTYPE=$2; [ "$2" = 0 ] && AIS=7; shift 2 ;;
     -cfg) CFG=$2; shift 2 ;;
     -lock) LOCK=$2; shift 2 ;;
     -shot) SHOT=$2; shift 2 ;;
@@ -29,7 +37,7 @@ trap 'python C:/amiga-dev/locks/lock.py release $LOCK amiwargus >/dev/null' EXIT
 if timeout 20 $R run Status 2>/dev/null | grep -q stratagus; then echo "stratagus already runs there"; exit 1; fi
 timeout 300 $R put build/amiga/stratagus $D/stratagus | tail -1
 timeout 60 $R put tools/amiga/run-bench $D/run-bench >/dev/null
-timeout 30 $R start "Execute $D/run-bench $D/ $D/data $CYCLES 50 0 scripts/singleplayer.lua ON" >/dev/null
+timeout 30 $R start "Execute $D/run-bench $D/ $D/data $((FF + CYCLES)) 50 $FF scripts/singleplayer.lua ON $GTYPE $AIS" >/dev/null
 T0=$(date +%s)
 SHOT_DONE=0
 ESC_DONE=0
@@ -51,8 +59,8 @@ while :; do
 done
 echo "finished after $(( $(date +%s) - T0 )) s"
 timeout 30 $R get RAM:amibench.txt build/amiga/amibench.txt >/dev/null || { echo "no result file"; exit 1; }
-awk '/^cycle/ && $2 > 0 {
-  f = $8; printf "cycle %s frames=%s, ms per frame:", $2, f
+awk -v ff=$FF '/^cycle/ && $2 > ff {
+  f = $8; printf "cycle %s units=%s frames=%s, ms per frame:", $2, $4, f
   for (i = 12; i <= NF; i += 2) if ($i ~ /^(fow|draw|present|\(d-.*\))$/) {
     split($(i+1), a, "/"); gsub(",", ".", a[1]); printf " %s=%.1f", $i, a[1] * 50 / f / 1000 }
   gsub(",", ".", $10); printf " | frame total %.1f ms\n", $10 * 50 / f / 1000

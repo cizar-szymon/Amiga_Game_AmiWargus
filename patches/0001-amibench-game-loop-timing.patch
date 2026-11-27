@@ -40,28 +40,24 @@ index bec3eadd2..6e62e5353 100644
  	}
  }
 diff --git a/src/game/game.cpp b/src/game/game.cpp
-index ff4c86a47..844635f8a 100644
+index ff4c86a47..a097a4063 100644
 --- a/src/game/game.cpp
 +++ b/src/game/game.cpp
-@@ -118,6 +118,11 @@ void SaveGameSettings(CFile &file)
+@@ -118,6 +118,9 @@ void SaveGameSettings(CFile &file)
  /// forward declaration
  void CreateGame(const fs::path &filename, CMap *map);
  
-+#ifdef AMIWARGUS
 +/// AmiWargus: the empty container that is the top widget while a game runs without a menu
 +const gcn::Widget *AmiwGameTop = nullptr;
-+#endif
 +
  void StartMap(const std::string &filename, bool clean)
  {
  	gcn::Widget *oldTop = Gui->getTop();
-@@ -125,6 +130,9 @@ void StartMap(const std::string &filename, bool clean)
+@@ -125,6 +128,7 @@ void StartMap(const std::string &filename, bool clean)
  	container->setDimension(gcn::Rectangle(0, 0, Video.Width, Video.Height));
  	container->setOpaque(false);
  	Gui->setTop(container.get());
-+#ifdef AMIWARGUS
-+	AmiwGameTop = container.get(); // a menu is open when the top widget is another one
-+#endif
++	AmiwGameTop = container.get(); // AmiWargus: a menu is open when the top widget is another one
  
  	NetConnectRunning = 0;
  	InterfaceState = IfaceState::Normal;
@@ -174,7 +170,7 @@ index 000000000..33d658db2
 +
 +#endif
 diff --git a/src/map/map_draw.cpp b/src/map/map_draw.cpp
-index 5b0eccbea..fd71a1ea3 100644
+index 5b0eccbea..9f0a72aa3 100644
 --- a/src/map/map_draw.cpp
 +++ b/src/map/map_draw.cpp
 @@ -29,6 +29,7 @@
@@ -185,7 +181,56 @@ index 5b0eccbea..fd71a1ea3 100644
  #include "stratagus.h"
  
  #include "viewport.h"
-@@ -427,10 +428,13 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+@@ -48,6 +49,7 @@
+ #include "editor.h"
+ 
+ #include <cstdlib>
++#include "amiw_incr.h"
+ 
+ bool CViewport::ShowGrid = false;
+ bool CViewport::ShowAStarPassability = false;
+@@ -304,6 +306,20 @@ void CViewport::DrawMapBackgroundInViewport(const fieldHighlightChecker highligh
+ 		sy = dv.quot * graphicTileOffset;
+ 		dy -= dv.rem;
+ 	}
++	// AmiWargus: incremental drawing (amiw_incr.h): one viewport, tiles as large as map fields,
++	// the tiled legacy fog, no editor overlays
++	bool amiwIncr = false;
++	if constexpr(graphicalTileIsLogicalTile) {
++		const bool allowed = UI.NumViewports == 1 && highlightChecker == nullptr && !CViewport::isGridEnabled()
++		                     && Editor.Running == EditorNotRunning && this->MapPos.x >= 0 && this->MapPos.y >= 0
++		                     && FogOfWar->GetType() == FogOfWarTypes::cTiledLegacy;
++		amiwIncr = amiwincr::BeginFrame(allowed, this->TopLeftPos.x - this->Offset.x, this->TopLeftPos.y - this->Offset.y,
++		                                graphicTileSize.x, graphicTileSize.y, this->TopLeftPos.x, this->TopLeftPos.y,
++		                                this->BottomRightPos.x, this->BottomRightPos.y, this->MapPos.x, this->MapPos.y);
++	} else {
++		amiwincr::BeginFrame(false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
++	}
++
+ 	sy *= mapW;
+ 
+ 	while (dy <= ey && sy < map_max) {
+@@ -315,6 +331,19 @@ void CViewport::DrawMapBackgroundInViewport(const fieldHighlightChecker highligh
+ 			dx -= dv.rem;
+ 		}
+ 		while (dx <= ex && (sx - sy < mapW)) {
++			if (amiwIncr) {
++				unsigned sig = 0x7fffffffu;
++				if (sx - sy >= 0) {
++					const CMapField &sigField = Map.Fields[sx];
++					const unsigned tile = ReplayRevealMap ? sigField.getGraphicTile() : sigField.playerInfo.SeenTile;
++					sig = FogOfWar->AmiwCellSig(sx % mapW, sx / mapW) | ((tile + 1u) & 0xFFFFu);
++				}
++				if (!amiwincr::CellNeedsDraw(dx, dy, sig)) {
++					++sx;
++					dx += graphicTileSize.x;
++					continue;
++				}
++			}
+ 			if (sx - sy < 0 || (canShortcut && !FogOfWar->GetVisibilityForTile(Vec2i(sx % mapW, sx / mapH)))) {
+ 				if constexpr(graphicalTileIsLogicalTile) {
+ 					++sx;
+@@ -427,12 +456,17 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
  	this->SetClipping();
  
  	/* this may take while */
@@ -202,13 +247,56 @@ index 5b0eccbea..fd71a1ea3 100644
 +		}
  	}
  
++	amiwincr::SetMarking(true); // units, missiles, particles: their cells need a new background
++
  	Missile *clickMissile = nullptr;
-@@ -521,7 +525,7 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+ 	CurrentViewport = this;
+ 	{
+@@ -445,6 +479,8 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+ 		const size_t nmissiles = missiletable.size();
+ 		const size_t nparticles = particletable.size();
+ 
++		// AmiWargus: the drawing of all objects as a function, see ForEachLateCell() below
++		auto amiwDrawObjects = [&]() {
+ 		size_t i = 0;
+ 		size_t j = 0;
+ 		size_t k = 0;
+@@ -517,11 +553,37 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+ 		for (; k < nparticles; ++k) {
+ 			particletable[k]->draw();
+ 		}
++		};
++		amiwDrawObjects();
++		// AmiWargus: cells an object drew on although their background was not drawn in this frame
++		// are done again, so that the fog goes over the object as in a full frame (amiw_incr.h)
++		amiwincr::ForEachLateCell([&](int cellX, int cellY, int dx, int dy) {
++			const int tx = this->MapPos.x + cellX;
++			const int ty = this->MapPos.y + cellY;
++			PushClipping();
++			::SetClipping(std::max(dx, this->TopLeftPos.x), std::max(dy, this->TopLeftPos.y),
++			            std::min(dx + PixelTileSize.x - 1, this->BottomRightPos.x),
++			            std::min(dy + PixelTileSize.y - 1, this->BottomRightPos.y));
++			if (tx >= 0 && ty >= 0 && tx < Map.Info.MapWidth && ty < Map.Info.MapHeight) {
++				// the same rule as in DrawMapBackgroundInViewport(): an unexplored tile is not drawn
++				const bool canShortcut = (GameSettings.RevealMap == MapRevealModes::cHidden
++				                          || FogOfWar->GetType() == FogOfWarTypes::cTiledLegacy)
++				                         && FogOfWar->GetType() != FogOfWarTypes::cEnhanced && !ReplayRevealMap;
++				if (!(canShortcut && !FogOfWar->GetVisibilityForTile(Vec2i(tx, ty)))) {
++					const CMapField &mf = Map.Fields[ty * Map.Info.MapWidth + tx];
++					Map.TileGraphic->DrawFrameClip(ReplayRevealMap ? mf.getGraphicTile() : mf.playerInfo.SeenTile, dx, dy);
++				}
++			}
++			amiwDrawObjects();
++			PopClipping();
++		});
+ 		ParticleManager.endDraw();
  	}
  
  	/// Draw Fog of War
 -	this->DrawMapFogOfWar();
++	amiwincr::SetMarking(false); // the fog belongs to the background of a cell
 +	{ amibench::Scope bench(amibench::DrawMapFog); this->DrawMapFogOfWar(); }
++	amiwincr::SetMarking(true);
  
  	// If there was a click missile, draw it again here above the fog
  	if (clickMissile != nullptr) {
@@ -233,7 +321,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..28c47d9c7 100644
+index 1bcd3803b..99be1904d 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -245,24 +333,131 @@ index 1bcd3803b..28c47d9c7 100644
  
  #ifdef HAVE_COZ_PROFILER
  # include <coz.h>
-@@ -182,12 +184,29 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
+@@ -182,12 +184,138 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
  **  This functions updates everything on screen. The map, the gui, the
  **  cursors.
  */
-+#ifdef AMIWARGUS
-+// AmiWargus (port/amiga, src/video/sdl.cpp): input counter and the invalidation of one area
-+extern unsigned AmiwInputSerial;
-+extern void AmiwInvalidateOnly(int x, int y, int w, int h);
++// AmiWargus: incremental drawing of the map view (amiw_incr.h)
++#include "amiw_incr.h"
 +#include "widgets.h"
++#include <vector>
 +extern std::unique_ptr<gcn::Gui> Gui;
 +extern const gcn::Widget *AmiwGameTop;
++#ifdef AMIWARGUS
++// AmiWargus (port/amiga, src/video/sdl.cpp): input counter and what goes to the card
++extern unsigned AmiwInputSerial;
++extern void AmiwPresentPlan(bool panel, bool cells);
 +#endif
++
++/// AmiWargus, AMIW_INCR_VERIFY=<file>: the incremental frame that was just drawn is compared with
++/// the same frame drawn in full. Differences (cells of the map view) go to the file.
++static bool AmiwVerifying = false;
++
++static void AmiwVerifyFrame(const char *fileName)
++{
++	static FILE *out = nullptr;
++	static unsigned long frames = 0, badFrames = 0, badCells = 0;
++	if (!out) {
++		out = fopen(fileName, "w");
++		if (!out) {
++			return;
++		}
++	}
++	const amiwincr::State geom = amiwincr::S; // the frame that was just drawn
++	const int x0 = geom.clipX0, y0 = geom.clipY0;
++	const int w = geom.clipX1 - x0 + 1, h = geom.clipY1 - y0 + 1;
++	if (w <= 0 || h <= 0 || TheScreen->format->BytesPerPixel != 4) {
++		return;
++	}
++	std::vector<Uint32> saved(static_cast<size_t>(w) * h);
++	for (int y = 0; y < h; ++y) {
++		memcpy(&saved[static_cast<size_t>(y) * w],
++		       static_cast<const Uint8 *>(TheScreen->pixels) + (y0 + y) * TheScreen->pitch + x0 * 4, w * 4);
++	}
++	AmiwVerifying = true;
++	amiwincr::InvalidateAll();
++	UpdateDisplay(); // the same state, every cell drawn
++	AmiwVerifying = false;
++	int cells = 0;
++	char list[256];
++	int listLen = 0;
++	list[0] = 0;
++	for (int cy = 0; cy < geom.rows; ++cy) {
++		for (int cx = 0; cx < geom.cols; ++cx) {
++			int cx0 = geom.originX + cx * geom.tileW, cy0 = geom.originY + cy * geom.tileH;
++			int cx1 = cx0 + geom.tileW - 1, cy1 = cy0 + geom.tileH - 1;
++			if (cx0 < geom.clipX0) cx0 = geom.clipX0;
++			if (cy0 < geom.clipY0) cy0 = geom.clipY0;
++			if (cx1 > geom.clipX1) cx1 = geom.clipX1;
++			if (cy1 > geom.clipY1) cy1 = geom.clipY1;
++			bool differs = false;
++			for (int y = cy0; y <= cy1 && !differs; ++y) {
++				differs = memcmp(&saved[static_cast<size_t>(y - y0) * w + (cx0 - x0)],
++				                 static_cast<const Uint8 *>(TheScreen->pixels) + y * TheScreen->pitch + cx0 * 4,
++				                 (cx1 - cx0 + 1) * 4) != 0;
++			}
++			if (differs) {
++				++cells;
++				if (listLen < 230) {
++					listLen += snprintf(list + listLen, sizeof(list) - listLen, " %d,%d", cx, cy);
++				}
++				if (badCells + cells <= 40) { // details of the first cells: where and what
++					int n = 0, bx0 = 1 << 30, by0 = 1 << 30, bx1 = -1, by1 = -1;
++					Uint32 was = 0, full = 0;
++					for (int y = cy0; y <= cy1; ++y) {
++						const Uint32 *a = &saved[static_cast<size_t>(y - y0) * w + (cx0 - x0)];
++						const Uint32 *b = reinterpret_cast<const Uint32 *>(static_cast<const Uint8 *>(TheScreen->pixels) + y * TheScreen->pitch + cx0 * 4);
++						for (int x = 0; x <= cx1 - cx0; ++x) {
++							if (a[x] != b[x]) {
++								if (!n) { was = a[x]; full = b[x]; }
++								++n;
++								if (cx0 + x < bx0) bx0 = cx0 + x;
++								if (cx0 + x > bx1) bx1 = cx0 + x;
++								if (y < by0) by0 = y;
++								if (y > by1) by1 = y;
++							}
++						}
++					}
++					fprintf(out, "  cell %d,%d (screen %d,%d): %d pixels in %d,%d-%d,%d, first incremental %08x full %08x; sig %08x dirty %d redrawn %d changed %d fog %d | full: sig %08x fog %d\n",
++					        cx, cy, cx0, cy0, n, bx0, by0, bx1, by1, (unsigned)was, (unsigned)full,
++					        geom.sig[cy * amiwincr::MaxCols + cx], geom.dirty[cy * amiwincr::MaxCols + cx],
++					        geom.redrawn[cy * amiwincr::MaxCols + cx], geom.changed[cy * amiwincr::MaxCols + cx],
++					        geom.fogAct[cy * amiwincr::MaxCols + cx], amiwincr::S.sig[cy * amiwincr::MaxCols + cx],
++					        amiwincr::S.fogAct[cy * amiwincr::MaxCols + cx]);
++				}
++			}
++		}
++	}
++	++frames;
++	if (cells) {
++		++badFrames;
++		badCells += cells;
++		fprintf(out, "frame %lu cycle %lu: %d cells differ:%s\n", frames, GameCycle, cells, list);
++	}
++	if (frames % 100 == 0 || cells) {
++		fprintf(out, "summary: %lu frames compared, %lu with differences, %lu cells; drawn %lu skipped %lu full %lu\n",
++		        frames, badFrames, badCells, amiwincr::S.statDrawn, amiwincr::S.statSkipped, amiwincr::S.statFull);
++		fflush(out);
++	}
++}
 +
  void UpdateDisplay()
  {
 +#ifdef AMIWARGUS
 +	bool amiwPanelDrawn = true;
 +#endif
++	// AmiWargus: menus (drawn by the widget library without marking), the editor and the big map
++	// are not drawn incrementally
++	// - and neither is the first frame after one of them: their pixels are still on the map view
++	static bool amiwFullBefore = true;
++	const bool amiwFullNow = !GameRunning || BigMapMode || Editor.Running != EditorNotRunning
++	                         || (Gui && Gui->getTop() != AmiwGameTop);
++	if (amiwFullNow || amiwFullBefore) {
++		amiwincr::InvalidateAll();
++	}
++	if (!AmiwVerifying) {
++		amiwFullBefore = amiwFullNow;
++	}
  	if (GameRunning || Editor.Running == EditorEditing) {
  		// to prevent empty spaces in the UI
 -		Video.FillRectangleClip(ColorBlack, 0, 0, Video.Width, Video.Height);
@@ -271,13 +466,15 @@ index 1bcd3803b..28c47d9c7 100644
 +		// AmiWargus: no clear of the whole screen before every frame in a running game (1.2 MB,
 +		// 19 ms on a 68060): the map view and the panel cover the screen. The editor keeps it.
 +		if (!GameRunning)
++#else
++		if (!GameRunning || !amiwincr::Enabled()) // PC with AMIW_INCR=1: as on the Amiga
 +#endif
 +		{ amibench::Scope b(amibench::DrawClear); Video.FillRectangleClip(ColorBlack, 0, 0, Video.Width, Video.Height); }
 +		{ amibench::Scope b(amibench::DrawMap); DrawMapArea(); }
  		// TODO: for e.g. environmental effects, we want to push to the renderer here with appropriate shaders set,
  		// then do the rest.
  		DrawMessages();
-@@ -200,7 +219,20 @@ void UpdateDisplay()
+@@ -200,7 +328,29 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
@@ -286,11 +483,20 @@ index 1bcd3803b..28c47d9c7 100644
 +		// AmiWargus: the panel, the minimap and the bars are drawn every 4th frame, at once after any
 +		// input and always while a menu is open. TheScreen is not cleared between frames, so on the
 +		// other frames their pixels are still there and only the map area is sent to the card.
++		// The panel reaches into the map view (its frame, popups): the cells it covers are kept apart
++		// (amiw_incr.h); when the background of one of them was drawn in this frame, the panel is
++		// drawn too.
 +		static unsigned amiwFrame, amiwSerial;
 +		const bool amiwPanelDue = (++amiwFrame & 3) == 0 || amiwSerial != AmiwInputSerial
-+		                          || !GameRunning || (Gui && Gui->getTop() != AmiwGameTop);
++		                          || !GameRunning || (Gui && Gui->getTop() != AmiwGameTop)
++		                          || amiwincr::PanelNeedsRedraw();
 +		amiwSerial = AmiwInputSerial;
 +		amiwPanelDrawn = amiwPanelDue || BigMapMode;
++		struct AmiwPanelScope {
++			bool active;
++			explicit AmiwPanelScope(bool on) : active(on) { if (active) { amiwincr::BeginPanel(); } }
++			~AmiwPanelScope() { if (active) { amiwincr::EndPanel(); } }
++		} amiwPanelScope(!BigMapMode && amiwPanelDue);
 +		if (!BigMapMode && amiwPanelDue) {
 +#else
  		if (!BigMapMode) {
@@ -298,7 +504,11 @@ index 1bcd3803b..28c47d9c7 100644
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
  			}
-@@ -223,6 +255,7 @@ void UpdateDisplay()
+@@ -220,9 +370,11 @@ void UpdateDisplay()
+ 			UI.ButtonPanel.Draw();
+ 		}
+ 
++		amiwincr::EndPanel(); // AmiWargus: the timer is drawn in every frame, as an object over the map
  		DrawTimer();
  	}
  
@@ -306,21 +516,29 @@ index 1bcd3803b..28c47d9c7 100644
  	DrawPieMenu(); // draw pie menu only if needed
  
  	DrawGuichanWidgets();
-@@ -234,6 +267,13 @@ void UpdateDisplay()
+@@ -234,6 +386,21 @@ void UpdateDisplay()
  	//
  	// Update changes to display.
  	//
++	amiwincr::SetMarking(false);
++	if (!AmiwVerifying && amiwincr::S.usable) {
++		static const char *const verifyFile = getenv("AMIW_INCR_VERIFY");
++		if (verifyFile) {
++			AmiwVerifyFrame(verifyFile);
++			return; // the full frame drawn by the comparison is the one shown
++		}
++	}
 +#ifdef AMIWARGUS
-+	if (GameRunning && !amiwPanelDrawn) {
-+		AmiwInvalidateOnly(UI.MapArea.X, UI.MapArea.Y,
-+		                   UI.MapArea.EndX - UI.MapArea.X + 1, UI.MapArea.EndY - UI.MapArea.Y + 1);
++	if (GameRunning) {
++		// the panel when it was drawn; of the map view the changed cells, or all of it
++		AmiwPresentPlan(amiwPanelDrawn, amiwincr::S.usable && !AmiwVerifying);
 +		return;
 +	}
 +#endif
  	Invalidate();
  }
  
-@@ -263,10 +303,10 @@ static void GameLogicLoop()
+@@ -263,10 +430,10 @@ static void GameLogicLoop()
  		++GameCycle;
  		MultiPlayerReplayEachCycle();
  		NetworkCommands(); // Get network commands
@@ -335,7 +553,7 @@ index 1bcd3803b..28c47d9c7 100644
  		UpdateTimer();      // update game timer
  
  
-@@ -284,6 +324,7 @@ static void GameLogicLoop()
+@@ -284,6 +451,7 @@ static void GameLogicLoop()
  			case 0: // At cycle 0, start all ai players...
  				if (GameCycle == 0) {
  					for (int player = 0; player < NumPlayers; ++player) {
@@ -343,7 +561,7 @@ index 1bcd3803b..28c47d9c7 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -298,16 +339,17 @@ static void GameLogicLoop()
+@@ -298,16 +466,17 @@ static void GameLogicLoop()
  			case 4:
  				break;
  			case 5: // forest grow
@@ -363,7 +581,7 @@ index 1bcd3803b..28c47d9c7 100644
  					PlayersEachSecond(player);
  				}
  			}
-@@ -320,12 +362,32 @@ static void GameLogicLoop()
+@@ -320,12 +489,32 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -398,7 +616,7 @@ index 1bcd3803b..28c47d9c7 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -346,6 +408,7 @@ static void DisplayLoop()
+@@ -346,6 +535,7 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -406,7 +624,7 @@ index 1bcd3803b..28c47d9c7 100644
  		UI.Minimap.Update();
  		UI.Minimap.UpdateCache = false;
  	}
-@@ -362,10 +425,11 @@ static void DisplayLoop()
+@@ -362,10 +552,11 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  

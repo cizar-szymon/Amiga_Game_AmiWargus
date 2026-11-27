@@ -57,10 +57,31 @@ index b4c4a141d..e99255a58 100644
  			ErrorPrint("That isn't a number '%s'.\n", s.data());
  		} else if (ec == std::errc::result_out_of_range) {
 diff --git a/src/video/graphic.cpp b/src/video/graphic.cpp
-index b69851420..cd090d022 100644
+index b69851420..dd28e411a 100644
 --- a/src/video/graphic.cpp
 +++ b/src/video/graphic.cpp
-@@ -1142,8 +1142,8 @@ void CGraphic::OverlayGraphic(CGraphic *other, bool mask)
+@@ -46,6 +46,10 @@
+ #include <set>
+ #include <string>
+ #include <tuple>
++#include "amiw_incr.h"
++// AmiWargus: blits to TheScreen mark the cells of the map view they cover (amiw_incr.h)
++#undef SDL_BlitSurface
++#define SDL_BlitSurface AmiwBlitSurface
+ 
+ /*----------------------------------------------------------------------------
+ --  Variables
+@@ -133,6 +137,9 @@ void CGraphic::DrawSubCustomMod(int gx, int gy, int w, int h, int x, int y,
+ {
+ 	Assert(surface);
+ 	Assert(surface->format->BitsPerPixel == 32);
++	if (surface == TheScreen) {
++		amiwincr::Touch(x, y, w, h);
++	}
+ 
+ 
+ 	size_t srcOffset = mSurface->w * gy + gx;
+@@ -1142,8 +1149,8 @@ void CGraphic::OverlayGraphic(CGraphic *other, bool mask)
  	}
  
  	int bpp = mSurface->format->BytesPerPixel;
@@ -71,7 +92,7 @@ index b69851420..cd090d022 100644
  
  	if (!((bpp == 1 && SDL_GetColorKey(other->mSurface, &srcColorKey) == 0 && SDL_GetColorKey(mSurface, &dstColorKey) == 0) || bpp == 4)) {
  		PrintOnStdOut(Format("ERROR: OverlayGraphic only supported for 8-bit graphics with "
-@@ -1344,7 +1344,7 @@ void CFiller::bits_map::Init(CGraphic *g)
+@@ -1344,7 +1351,7 @@ void CFiller::bits_map::Init(CGraphic *g)
  {
  	SDL_Surface *s = g->getSurface();
  	int bpp = s->format->BytesPerPixel;
@@ -81,10 +102,10 @@ index b69851420..cd090d022 100644
  	if (bstore) {
  		free(bstore);
 diff --git a/src/video/sdl.cpp b/src/video/sdl.cpp
-index 18af13249..6d32b8766 100644
+index 18af13249..c93956c68 100644
 --- a/src/video/sdl.cpp
 +++ b/src/video/sdl.cpp
-@@ -321,6 +321,13 @@ static void setDpiAware() {
+@@ -321,6 +321,14 @@ static void setDpiAware() {
  }
  #endif
  
@@ -92,13 +113,14 @@ index 18af13249..6d32b8766 100644
 +extern "C" void AMIW_PresentARGB(const void *pixels, int pitch, int w, int h);
 +extern "C" void AMIW_PresentRect(const void *pixels, int pitch, int x, int y, int w, int h);
 +unsigned AmiwInputSerial; // counts input events: the panel is redrawn at once after input
++#include "amiw_incr.h"
 +extern "C" int AMIW_HasDisplay(void);
 +#endif
 +
  /**
  **  Initialize the video part for SDL.
  */
-@@ -455,7 +462,8 @@ void InitVideoSdl()
+@@ -455,7 +463,8 @@ void InitVideoSdl()
  // 	}
  // #endif
  
@@ -108,7 +130,7 @@ index 18af13249..6d32b8766 100644
  		std::string FullGameNameL = FullGameName;
  		for (size_t i = 0; i < FullGameNameL.size(); ++i) {
  			FullGameNameL[i] = tolower(FullGameNameL[i]);
-@@ -497,6 +505,11 @@ void InitVideoSdl()
+@@ -497,6 +506,11 @@ void InitVideoSdl()
  		if (icon) {
  			SDL_SetWindowIcon(TheWindow, icon);
  		}
@@ -120,31 +142,34 @@ index 18af13249..6d32b8766 100644
  #endif
  	Video.FullScreen = (SDL_GetWindowFlags(TheWindow) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
  	Video.Depth = TheScreen->format->BitsPerPixel;
-@@ -548,6 +561,23 @@ void InvalidateArea(int x, int y, int w, int h)
+@@ -548,6 +562,26 @@ void InvalidateArea(int x, int y, int w, int h)
  /**
  **  Invalidate whole window
  */
 +#ifdef AMIWARGUS
-+/// AmiWargus: only this area changed in the frame. A whole-screen invalidation that was not
-+/// sent yet (a skipped frame) stays.
-+void AmiwInvalidateOnly(int x, int y, int w, int h)
++/// AmiWargus: what the frame of a running game sends to the card. panel: everything outside the
++/// map view was drawn; cells: the map view was drawn incrementally, so only its changed cells go
++/// (otherwise the whole view). A plan that was not sent (a skipped frame) widens the next one.
++static bool AmiwPlanPending = false, AmiwPlanPanel = false, AmiwPlanCells = false;
++
++void AmiwPresentPlan(bool panel, bool cells)
 +{
-+	if (NumRects == 1 && Rects[0].x == 0 && Rects[0].y == 0
-+		&& Rects[0].w == Video.Width && Rects[0].h == Video.Height) {
-+		return;
++	if (AmiwPlanPending) {
++		AmiwPlanPanel = AmiwPlanPanel || panel;
++		AmiwPlanCells = false; // the changes of the frame that was not sent are not known any more
++	} else {
++		AmiwPlanPanel = panel;
++		AmiwPlanCells = cells;
 +	}
-+	Rects[0].x = x;
-+	Rects[0].y = y;
-+	Rects[0].w = w;
-+	Rects[0].h = h;
-+	NumRects = 1;
++	AmiwPlanPending = true;
++	NumRects = 0;
 +}
 +#endif
 +
  void Invalidate()
  {
  	Rects[0].x = 0;
-@@ -569,6 +599,16 @@ static bool isTextInput(int key) {
+@@ -569,6 +603,16 @@ static bool isTextInput(int key) {
  */
  static void SdlDoEvent(const EventCallback &callbacks, SDL_Event &event)
  {
@@ -161,13 +186,36 @@ index 18af13249..6d32b8766 100644
  	unsigned int keysym = 0;
  
  	switch (event.type) {
-@@ -839,6 +879,17 @@ void RealizeVideoMemory()
+@@ -839,6 +883,40 @@ void RealizeVideoMemory()
  	if (Preference.FrameSkip && (FrameCounter & Preference.FrameSkip)) {
  		return;
  	}
 +#ifdef AMIWARGUS
 +	// AmiWargus: the frame goes straight from TheScreen to the RTG screen (port/amiga/sdl/amiga_video.c),
 +	// not through a texture and the window surface of SDL's software renderer (two more copies of 1.2 MB)
++	if (AmiwPlanPending && NumRects == 0 && AMIW_HasDisplay()) {
++		const void *px = TheScreen->pixels;
++		const int pitch = TheScreen->pitch;
++		// the map view: its clip rectangle when it is drawn incrementally, else the map area
++		int mx0 = UI.MapArea.X, my0 = UI.MapArea.Y, mx1 = UI.MapArea.EndX, my1 = UI.MapArea.EndY;
++		if (AmiwPlanCells && amiwincr::S.usable) {
++			mx0 = amiwincr::S.clipX0; my0 = amiwincr::S.clipY0; mx1 = amiwincr::S.clipX1; my1 = amiwincr::S.clipY1;
++		} else {
++			AmiwPlanCells = false;
++		}
++		if (AmiwPlanPanel) { // the four bands around the map view
++			AMIW_PresentRect(px, pitch, 0, 0, Video.Width, my0);
++			AMIW_PresentRect(px, pitch, 0, my1 + 1, Video.Width, Video.Height - my1 - 1);
++			AMIW_PresentRect(px, pitch, 0, my0, mx0, my1 - my0 + 1);
++			AMIW_PresentRect(px, pitch, mx1 + 1, my0, Video.Width - mx1 - 1, my1 - my0 + 1);
++		}
++		if (AmiwPlanCells) {
++			amiwincr::ChangedRects([&](int x, int y, int w, int h) { AMIW_PresentRect(px, pitch, x, y, w, h); });
++		} else {
++			AMIW_PresentRect(px, pitch, mx0, my0, mx1 - mx0 + 1, my1 - my0 + 1);
++		}
++	}
++	AmiwPlanPending = false;
 +	if (NumRects && AMIW_HasDisplay()) {
 +		// only the invalidated areas go to the card
 +		for (int i = 0; i < NumRects; ++i) {

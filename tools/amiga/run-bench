@@ -1,15 +1,17 @@
 ; AmiWargus: benchmark run of the Amiga build. Headless by default (no screen, no sound);
 ; with a seventh argument ON the RTG screen is opened and the frames are shown.
-; Usage: Execute run-bench <program dir> <data dir> <last cycle> <step> <first drawn cycle> <start script> [ON]
+; Usage: Execute run-bench <program dir> <data dir> <last cycle> <step> <first drawn cycle> <start script> [ON|OFF] [game type] [AI players]
+; game type: 1 = machine against machine, map revealed (default); 0 = normal game with a human
+; player slot and the fog of war (use 7 AI players then: the 8th start position is the human's)
 ; Example: Execute AMIW:run-bench AMIW: AMIWDATA: 900 300 900 scripts/singleplayer.lua
 ; Variables are set with "Set" (local): getenv() of libnix does not see "SetEnv" (global) ones.
 ; Results: RAM:amibench.txt (timing), RAM:amiw-prof.txt (sampling profiler, tools/prof.sh), RAM:amiw-out.txt (program output), RAM:amiw-trace.txt (traced builds).
-.KEY prog/A,data/A,last/A,step/A,ff/A,script/A,show
+.KEY prog/A,data/A,last/A,step/A,ff/A,script/A,show,gtype,ais
 .BRA {
 .KET }
 FailAt 21
 Set AMIW_HEADLESS 1
-IF NOT "{show}" EQ ""
+IF "{show}" EQ "ON"
   Unset AMIW_HEADLESS
 ENDIF
 Set SDL_AUDIODRIVER dummy
@@ -19,4 +21,4 @@ Set AMIW_BENCH_FF {ff}
 Set AMIW_BENCH_OUT RAM:amibench.txt
 Set AMIW_PROFILE 1
 Delete RAM:amiw-trace.txt RAM:amiw-out.txt RAM:amibench.txt QUIET
-{prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W 640x480 -b -c {script} -G "map=maps/skirmish/(8)garden-of-war.smp.gz,type=1,aiplayers=8"
+{prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W 640x480 -b -c {script} -G "map=maps/skirmish/(8)garden-of-war.smp.gz,type={gtype$1},aiplayers={ais$8}"

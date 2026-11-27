@@ -1,0 +1,660 @@
+diff --git a/src/include/amiw_incr.h b/src/include/amiw_incr.h
+new file mode 100644
+index 000000000..394f0c3cb
+--- /dev/null
++++ b/src/include/amiw_incr.h
+@@ -0,0 +1,343 @@
++//  AmiWargus: incremental drawing of the map view.
++//
++//  The engine redraws every tile of the view in every frame and the whole frame goes to the card.
++//  On a 68060 the tiles alone cost 34 ms and the upload of the map area 33 ms. Here every cell
++//  (tile) of the view remembers a signature of what was drawn on it as background: the terrain
++//  tile and the state of the fog of war. TheScreen is not cleared between frames, so a cell whose
++//  signature is the same and which nothing drew over since keeps its pixels: it is neither drawn
++//  nor sent again.
++//
++//  A frame:
++//   1. background pass (CViewport::DrawMapBackgroundInViewport): a cell is drawn when it is dirty
++//      or its signature changed; marking is off;
++//   2. units, missiles, particles, messages, cursors...: every drawing call that reaches TheScreen
++//      marks the cells it covers as dirty (Touch), they get a fresh background in the next frame;
++//   3. fog pass (CFogOfWar::DrawTiledLegacy): only on the cells redrawn in step 1; marking is off;
++//   4. the cells redrawn or touched in this frame are the ones sent to the card (ChangedRects).
++//
++//  Works with one viewport and the tiled legacy fog ("fast" in Wargus) or no fog; otherwise, and
++//  whenever something else changed (scrolling, colour cycling, a menu), everything is redrawn.
++//
++//  Switch: on by default on the Amiga (AMIWARGUS); variable AMIW_INCR=0 turns it off, =1 turns it
++//  on elsewhere (PC reference). AMIW_INCR_VERIFY=<file>: after every incremental frame the frame is
++//  drawn again in full and compared; differences are written to the file (mainloop.cpp).
++
++#ifndef AMIW_INCR_H
++#define AMIW_INCR_H
++
++#include <cstdlib>
++#include <cstring>
++
++namespace amiwincr
++{
++constexpr int MaxCols = 48;
++constexpr int MaxRows = 40;
++constexpr int MaxCells = MaxCols * MaxRows;
++
++struct State {
++	int enabled = -1;            // -1: not read yet
++	bool usable = false;         // this frame is drawn incrementally
++	bool marking = false;        // drawing calls mark cells
++	bool allDirty = true;        // everything has to be drawn (set by InvalidateAll)
++	// geometry of the view in screen pixels: cell (0,0) starts at originX/originY (may be negative
++	// by the scroll offset), cells are tileW x tileH, clip is the visible rectangle of the view
++	int originX = 0, originY = 0, tileW = 32, tileH = 32;
++	int clipX0 = 0, clipY0 = 0, clipX1 = -1, clipY1 = -1;
++	int cols = 0, rows = 0;
++	int mapX = -1, mapY = -1;    // map position of cell (0,0): a change means scrolling
++	unsigned sig[MaxCells];      // background signature per cell, 0 = unknown
++	unsigned char dirty[MaxCells];    // something drew over the cell after its background
++	unsigned char redrawn[MaxCells];  // background drawn in this frame
++	unsigned char changed[MaxCells];  // pixels changed in this frame (redrawn or touched)
++	unsigned char panelNow[MaxCells];  // the panel (drawn after the map) covers part of the cell
++	unsigned char panelPrev[MaxCells]; // the same for the panel drawing before the last one
++	bool panelMode = false;            // drawing calls come from the panel
++	bool fullThisFrame = false;        // every cell was reset in this frame
++	unsigned char fogAct[MaxCells];   // for the comparison mode: what the fog pass did (1 black, 2 fog tile)
++	unsigned long statDrawn = 0, statSkipped = 0, statFull = 0, statFrames = 0;
++	unsigned long touches = 0;   // rectangles that marked cells (Touch inside the view)
++	unsigned long statLate = 0;  // cells redone because an object moved onto them (ForEachLateCell)
++};
++
++inline State S;
++
++inline bool Enabled()
++{
++	if (S.enabled < 0) {
++		const char *e = getenv("AMIW_INCR");
++#ifdef AMIWARGUS
++		S.enabled = (e && e[0] == '0') ? 0 : 1;
++#else
++		S.enabled = (e && e[0] == '1') ? 1 : 0;
++#endif
++	}
++	return S.enabled == 1;
++}
++
++/// Everything has to be drawn again in the next frame (scrolling, colour cycling, a menu, ...).
++inline void InvalidateAll()
++{
++	S.allDirty = true;
++}
++
++/// Start of the background pass. Returns true when the frame is drawn incrementally.
++inline bool BeginFrame(bool allowed, int originX, int originY, int tileW, int tileH,
++                       int clipX0, int clipY0, int clipX1, int clipY1, int mapX, int mapY)
++{
++	S.usable = false;
++	S.marking = false;
++	if (!Enabled() || !allowed || tileW <= 0 || tileH <= 0) {
++		S.allDirty = true;
++		return false;
++	}
++	const int cols = (clipX1 - originX) / tileW + 1;
++	const int rows = (clipY1 - originY) / tileH + 1;
++	if (cols <= 0 || rows <= 0 || cols > MaxCols || rows > MaxRows) {
++		S.allDirty = true;
++		return false;
++	}
++	// AMIW_INCR_FULL=1: every frame is drawn in full (to see what differs between two full drawings
++	// of the same frame in the comparison mode: things that move with every drawing)
++	static const bool alwaysFull = getenv("AMIW_INCR_FULL") != nullptr;
++	if (alwaysFull || S.allDirty || cols != S.cols || rows != S.rows || originX != S.originX || originY != S.originY
++		|| tileW != S.tileW || tileH != S.tileH || mapX != S.mapX || mapY != S.mapY
++		|| clipX0 != S.clipX0 || clipY0 != S.clipY0 || clipX1 != S.clipX1 || clipY1 != S.clipY1) {
++		memset(S.sig, 0, sizeof(S.sig));
++		memset(S.dirty, 1, sizeof(S.dirty));
++		memset(S.panelNow, 0, sizeof(S.panelNow));
++		S.fullThisFrame = true;
++		++S.statFull;
++	} else {
++		S.fullThisFrame = false;
++	}
++	S.allDirty = false;
++	S.originX = originX; S.originY = originY; S.tileW = tileW; S.tileH = tileH;
++	S.clipX0 = clipX0; S.clipY0 = clipY0; S.clipX1 = clipX1; S.clipY1 = clipY1;
++	S.cols = cols; S.rows = rows; S.mapX = mapX; S.mapY = mapY;
++	memset(S.redrawn, 0, sizeof(S.redrawn));
++	memset(S.fogAct, 0, sizeof(S.fogAct));
++	memset(S.changed, 0, sizeof(S.changed));
++	S.usable = true;
++	++S.statFrames;
++	return true;
++}
++
++/// Background pass: has the cell at screen position (dx, dy) to be drawn? sig must not be 0.
++inline bool CellNeedsDraw(int dx, int dy, unsigned sig)
++{
++	if (!S.usable) {
++		return true;
++	}
++	const int cx = (dx - S.originX) / S.tileW;
++	const int cy = (dy - S.originY) / S.tileH;
++	if (cx < 0 || cy < 0 || cx >= S.cols || cy >= S.rows) {
++		return true;
++	}
++	const int i = cy * MaxCols + cx;
++	if (!S.dirty[i] && S.sig[i] == sig) {
++		++S.statSkipped;
++		return false;
++	}
++	S.sig[i] = sig;
++	S.dirty[i] = 0;
++	S.redrawn[i] = 1;
++	S.changed[i] = 1;
++	++S.statDrawn;
++	return true;
++}
++
++/// Fog pass: was the background of the cell at screen position (dx, dy) drawn in this frame?
++inline bool CellRedrawn(int dx, int dy)
++{
++	if (!S.usable) {
++		return true;
++	}
++	const int cx = (dx - S.originX) / S.tileW;
++	const int cy = (dy - S.originY) / S.tileH;
++	if (cx < 0 || cy < 0 || cx >= S.cols || cy >= S.rows) {
++		return true;
++	}
++	return S.redrawn[cy * MaxCols + cx] != 0;
++}
++
++/// Comparison mode: remember what the fog pass did on the cell at screen position (dx, dy).
++inline void NoteFog(int dx, int dy, int action)
++{
++	if (S.usable) {
++		const int cx = (dx - S.originX) / S.tileW, cy = (dy - S.originY) / S.tileH;
++		if (cx >= 0 && cy >= 0 && cx < S.cols && cy < S.rows) {
++			S.fogAct[cy * MaxCols + cx] = static_cast<unsigned char>(action);
++		}
++	}
++}
++
++inline void SetMarking(bool on)
++{
++	S.marking = on && S.usable;
++}
++
++/// A drawing call covered the screen rectangle x, y, w, h: its cells need a new background.
++inline void Touch(int x, int y, int w, int h)
++{
++	if (!S.marking || w <= 0 || h <= 0) {
++		return;
++	}
++	int x0 = x, y0 = y, x1 = x + w - 1, y1 = y + h - 1;
++	if (x0 < S.clipX0) x0 = S.clipX0;
++	if (y0 < S.clipY0) y0 = S.clipY0;
++	if (x1 > S.clipX1) x1 = S.clipX1;
++	if (y1 > S.clipY1) y1 = S.clipY1;
++	if (x0 > x1 || y0 > y1) {
++		return;
++	}
++	++S.touches;
++	const int cx0 = (x0 - S.originX) / S.tileW, cx1 = (x1 - S.originX) / S.tileW;
++	const int cy0 = (y0 - S.originY) / S.tileH, cy1 = (y1 - S.originY) / S.tileH;
++	if (S.panelMode) {
++		// the panel: its pixels stay on the cell, the cell is not given a new background for it
++		for (int cy = cy0; cy <= cy1; ++cy) {
++			for (int cx = cx0; cx <= cx1; ++cx) {
++				S.panelNow[cy * MaxCols + cx] = 1;
++				S.changed[cy * MaxCols + cx] = 1;
++			}
++		}
++		return;
++	}
++	for (int cy = cy0; cy <= cy1; ++cy) {
++		unsigned char *d = S.dirty + cy * MaxCols;
++		unsigned char *c = S.changed + cy * MaxCols;
++		for (int cx = cx0; cx <= cx1; ++cx) {
++			d[cx] = 1;
++			c[cx] = 1;
++		}
++	}
++}
++
++/// The panel (everything around the map view, drawn after it) reaches into the view: its frame at
++/// the edges, popups. When the panel is not drawn in every frame, a cell it covers must not lose
++/// those pixels: has the background of such a cell been drawn in this frame? Then the panel has
++/// to be drawn too.
++inline bool PanelNeedsRedraw()
++{
++	if (!S.usable || S.fullThisFrame) {
++		return true;
++	}
++	for (int cy = 0; cy < S.rows; ++cy) {
++		for (int cx = 0; cx < S.cols; ++cx) {
++			const int i = cy * MaxCols + cx;
++			if (S.panelNow[i] && S.redrawn[i]) {
++				return true;
++			}
++		}
++	}
++	return false;
++}
++
++/// Around the drawing of the panel. A cell the panel covered before and does not cover now (a
++/// popup went away) gets a new background in the next frame.
++inline void BeginPanel()
++{
++	if (S.usable) {
++		memcpy(S.panelPrev, S.panelNow, sizeof(S.panelPrev));
++		memset(S.panelNow, 0, sizeof(S.panelNow));
++		S.panelMode = true;
++	}
++}
++
++inline void EndPanel()
++{
++	if (S.usable && S.panelMode) {
++		for (int i = 0; i < MaxCells; ++i) {
++			if (S.panelPrev[i] && !S.panelNow[i]) {
++				S.dirty[i] = 1;
++			}
++		}
++	}
++	S.panelMode = false;
++}
++
++/// After the objects (units, missiles, particles) were drawn: the cells they drew on although the
++/// background of the cell was not drawn in this frame (an object moved onto the cell). In a full
++/// frame the fog goes over the object there, so the caller redoes such a cell - background, then
++/// the objects clipped to it - and the cell counts as redrawn for the fog pass.
++/// fn(cellX, cellY, screenX, screenY) with the screen position of the cell's top left corner.
++template <typename Fn>
++inline void ForEachLateCell(Fn fn)
++{
++	if (!S.usable) {
++		return;
++	}
++	static short list[MaxCells];
++	int n = 0;
++	for (int cy = 0; cy < S.rows; ++cy) {
++		for (int cx = 0; cx < S.cols; ++cx) {
++			const int i = cy * MaxCols + cx;
++			if (S.changed[i] && !S.redrawn[i]) {
++				list[n++] = static_cast<short>(i);
++			}
++		}
++	}
++	for (int k = 0; k < n; ++k) {
++		const int i = list[k];
++		const int cx = i % MaxCols, cy = i / MaxCols;
++		S.redrawn[i] = 1;
++		++S.statLate;
++		fn(cx, cy, S.originX + cx * S.tileW, S.originY + cy * S.tileH);
++	}
++}
++
++/// The areas whose pixels changed in this frame, as horizontal runs of cells clipped to the view.
++/// fn(x, y, w, h). Returns the number of runs, or -1 when the frame was not incremental.
++template <typename Fn>
++inline int ChangedRects(Fn fn)
++{
++	if (!S.usable) {
++		return -1;
++	}
++	int n = 0;
++	for (int cy = 0; cy < S.rows; ++cy) {
++		const unsigned char *c = S.changed + cy * MaxCols;
++		int cx = 0;
++		while (cx < S.cols) {
++			if (!c[cx]) {
++				++cx;
++				continue;
++			}
++			int end = cx;
++			while (end + 1 < S.cols && c[end + 1]) {
++				++end;
++			}
++			int x0 = S.originX + cx * S.tileW, x1 = S.originX + (end + 1) * S.tileW - 1;
++			int y0 = S.originY + cy * S.tileH, y1 = y0 + S.tileH - 1;
++			if (x0 < S.clipX0) x0 = S.clipX0;
++			if (y0 < S.clipY0) y0 = S.clipY0;
++			if (x1 > S.clipX1) x1 = S.clipX1;
++			if (y1 > S.clipY1) y1 = S.clipY1;
++			if (x0 <= x1 && y0 <= y1) {
++				fn(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
++				++n;
++			}
++			cx = end + 1;
++		}
++	}
++	return n;
++}
++} // namespace amiwincr
++
++#include <SDL.h>
++extern SDL_Surface *TheScreen;
++
++/// SDL_BlitSurface for the files that draw to the screen: a blit to TheScreen marks its cells.
++inline int AmiwBlitSurface(SDL_Surface *src, const SDL_Rect *srcrect, SDL_Surface *dst, SDL_Rect *dstrect)
++{
++	if (dst == TheScreen && amiwincr::S.marking) {
++		SDL_Rect local = {0, 0, 0, 0};
++		SDL_Rect *r = dstrect ? dstrect : &local;
++		const int result = SDL_UpperBlit(src, srcrect, dst, r); // r comes back clipped
++		amiwincr::Touch(r->x, r->y, r->w, r->h);
++		return result;
++	}
++	return SDL_UpperBlit(src, srcrect, dst, dstrect);
++}
++
++#endif
+diff --git a/src/include/fow.h b/src/include/fow.h
+index 120f99542..9f1382c11 100644
+--- a/src/include/fow.h
++++ b/src/include/fow.h
+@@ -51,6 +51,9 @@ enum class FogOfWarTypes { cTiled, cEnhanced, cTiledLegacy, cNumOfTypes };  ///
+ class CFogOfWar
+ {
+ public:
++    /// AmiWargus: what the tiled legacy fog draws on a map tile, as a number (amiw_incr.h)
++    unsigned AmiwCellSig(int tileX, int tileY);
++
+     CFogOfWar()
+     {
+         SetOpacityLevels(this->Settings.ExploredOpacity, this->Settings.RevealedOpacity, this->Settings.UnseenOpacity);
+diff --git a/src/map/fow.cpp b/src/map/fow.cpp
+index 3a6171e89..0da59f0c2 100644
+--- a/src/map/fow.cpp
++++ b/src/map/fow.cpp
+@@ -45,6 +45,7 @@
+ #include "viewport.h"
+ 
+ #include <algorithm>
++#include "amiw_incr.h"
+ 
+ /*----------------------------------------------------------------------------
+ --  Defines
+@@ -900,6 +901,24 @@ void CFogOfWar::DrawTiled(CViewport &viewport)
+ **
+ **  @param viewport     viewport to generate fog of war texture for
+ */
++/// AmiWargus: everything DrawTiledLegacy() / DrawFogTile() look at for one map tile, packed into bits
++/// 16..31 of a number (the caller puts the terrain tile into bits 0..15). Never 0.
++unsigned CFogOfWar::AmiwCellSig(int tileX, int tileY)
++{
++	const size_t visIndex = VisTable_Index0 + tileX + VisTableWidth * tileY;
++	const unsigned vis = VisTable[visIndex];
++	const unsigned reveal = ReplayRevealMap ? 0x80000000u : 0;
++	if (!vis) {
++		return 0x40000000u | reveal;
++	}
++	int fogTile = 0;
++	int blackFogTile = 0;
++	const size_t mapIndexBase = static_cast<size_t>(tileY) * Map.Info.MapWidth;
++	GetFogTile(visIndex, mapIndexBase + tileX, mapIndexBase, &fogTile, &blackFogTile);
++	return 0x20000000u | reveal | ((vis & 3u) << 27) | ((static_cast<unsigned>(blackFogTile) & 0x1Fu) << 22)
++	       | ((static_cast<unsigned>(fogTile) & 0x3Fu) << 16);
++}
++
+ void CFogOfWar::DrawTiledLegacy(CViewport &viewport)
+ {
+ 	const int ex = viewport.BottomRightPos.x;
+@@ -916,6 +935,15 @@ void CFogOfWar::DrawTiledLegacy(CViewport &viewport)
+         int dx = viewport.TopLeftPos.x - viewport.Offset.x;
+ 
+         while (dx < ex) {
++            if (!amiwincr::CellRedrawn(dx, dy)) {
++                // AmiWargus: the background of this cell was not drawn in this frame, so the
++                // fog of the earlier frame is still on it
++                mapIndex++;
++                visIndex++;
++                dx += PixelTileSize.x;
++                continue;
++            }
++            amiwincr::NoteFog(dx, dy, VisTable[visIndex] ? 2 : 1);
+             if (VisTable[visIndex]) {
+                 DrawFogTile(visIndex, mapIndex, mapIndexBase, dx, dy, TheScreen);
+             } else {
+diff --git a/src/video/cursor.cpp b/src/video/cursor.cpp
+index e25044acd..bae4b618d 100644
+--- a/src/video/cursor.cpp
++++ b/src/video/cursor.cpp
+@@ -52,6 +52,10 @@
+ 
+ #include <memory>
+ #include <vector>
++#include "amiw_incr.h"
++// AmiWargus: blits to TheScreen mark the cells of the map view they cover (amiw_incr.h)
++#undef SDL_BlitSurface
++#define SDL_BlitSurface AmiwBlitSurface
+ 
+ /*----------------------------------------------------------------------------
+ --  Variables
+diff --git a/src/video/font.cpp b/src/video/font.cpp
+index 87bd68804..d3e46e68b 100644
+--- a/src/video/font.cpp
++++ b/src/video/font.cpp
+@@ -43,6 +43,10 @@
+ #include <guisan/sdl/sdlinput.hpp>
+ #include <map>
+ #include <vector>
++#include "amiw_incr.h"
++// AmiWargus: blits to TheScreen mark the cells of the map view they cover (amiw_incr.h)
++#undef SDL_BlitSurface
++#define SDL_BlitSurface AmiwBlitSurface
+ 
+ /*----------------------------------------------------------------------------
+ --  Variables
+diff --git a/src/video/linedraw.cpp b/src/video/linedraw.cpp
+index 64e28dfea..0674d0861 100644
+--- a/src/video/linedraw.cpp
++++ b/src/video/linedraw.cpp
+@@ -34,10 +34,13 @@
+ -- Includes
+ ----------------------------------------------------------------------------*/
+ 
++#include <algorithm>
++#include <cstdlib>
+ #include "stratagus.h"
+ #include "video.h"
+ 
+ #include "intern_video.h"
++#include "amiw_incr.h"
+ 
+ 
+ /*----------------------------------------------------------------------------
+@@ -940,134 +943,165 @@ void InitLineDraw()
+ 
+ void CVideo::DrawPixelClip(Uint32 color, int x, int y)
+ {
++	amiwincr::Touch(x, y, 1, 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawPixelClip(color, x, y);
+ }
+ void CVideo::DrawTransPixelClip(Uint32 color, int x, int y, unsigned char alpha)
+ {
++	amiwincr::Touch(x, y, 1, 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawTransPixelClip(color, x, y, alpha);
+ }
+ 
+ void CVideo::DrawVLine(Uint32 color, int x, int y, int height)
+ {
++	amiwincr::Touch(x, y, 1, height); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawVLine(color, x, y, height);
+ }
+ void CVideo::DrawTransVLine(Uint32 color, int x, int y, int height, unsigned char alpha)
+ {
++	amiwincr::Touch(x, y, 1, height); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawTransVLine(color, x, y, height, alpha);
+ }
+ void CVideo::DrawVLineClip(Uint32 color, int x, int y, int height)
+ {
++	amiwincr::Touch(x, y, 1, height); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawVLineClip(color, x, y, height);
+ }
+ void CVideo::DrawTransVLineClip(Uint32 color, int x, int y, int height, unsigned char alpha)
+ {
++	amiwincr::Touch(x, y, 1, height); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawTransVLineClip(color, x, y, height, alpha);
+ }
+ 
+ void CVideo::DrawHLine(Uint32 color, int x, int y, int width)
+ {
++	amiwincr::Touch(x, y, width, 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawHLine(color, x, y, width);
+ }
+ void CVideo::DrawTransHLine(Uint32 color, int x, int y, int width, unsigned char alpha)
+ {
++	amiwincr::Touch(x, y, width, 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawTransHLine(color, x, y, width, alpha);
+ }
+ void CVideo::DrawHLineClip(Uint32 color, int x, int y, int width)
+ {
++	amiwincr::Touch(x, y, width, 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawHLineClip(color, x, y, width);
+ }
+ void CVideo::DrawTransHLineClip(Uint32 color, int x, int y, int width, unsigned char alpha)
+ {
++	amiwincr::Touch(x, y, width, 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawTransHLineClip(color, x, y, width, alpha);
+ }
+ 
+ void CVideo::DrawLine(Uint32 color, int sx, int sy, int dx, int dy)
+ {
++	amiwincr::Touch(std::min(sx, dx), std::min(sy, dy), abs(dx - sx) + 1, abs(dy - sy) + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawLine(color, sx, sy, dx, dy);
+ }
+ void CVideo::DrawTransLine(Uint32 color, int sx, int sy, int dx, int dy, unsigned char alpha)
+ {
++	amiwincr::Touch(std::min(sx, dx), std::min(sy, dy), abs(dx - sx) + 1, abs(dy - sy) + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawTransLine(color, sx, sy, dx, dy, alpha);
+ }
+ void CVideo::DrawLineClip(Uint32 color, const PixelPos &pos1, const PixelPos &pos2)
+ {
++	amiwincr::Touch(std::min(pos1.x, pos2.x), std::min(pos1.y, pos2.y), abs(pos2.x - pos1.x) + 1, abs(pos2.y - pos1.y) + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawLineClip(color, pos1.x, pos1.y, pos2.x, pos2.y);
+ }
+ void CVideo::DrawTransLineClip(Uint32 color, int sx, int sy, int dx, int dy, unsigned char alpha)
+ {
++	amiwincr::Touch(std::min(sx, dx), std::min(sy, dy), abs(dx - sx) + 1, abs(dy - sy) + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawTransLineClip(color, sx, sy, dx, dy, alpha);
+ }
+ 
+ void CVideo::DrawRectangle(Uint32 color, int x, int y, int w, int h)
+ {
++	amiwincr::Touch(x, y, w + 1, h + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawRectangle(color, x, y, w, h);
+ }
+ void CVideo::DrawTransRectangle(Uint32 color, int x, int y, int w, int h, unsigned char alpha)
+ {
++	amiwincr::Touch(x, y, w + 1, h + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawTransRectangle(color, x, y, w, h, alpha);
+ }
+ void CVideo::DrawRectangleClip(Uint32 color, int x, int y, int w, int h)
+ {
++	amiwincr::Touch(x, y, w + 1, h + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawRectangleClip(color, x, y, w, h);
+ }
+ void CVideo::DrawTransRectangleClip(Uint32 color, int x, int y, int w, int h, unsigned char alpha)
+ {
++	amiwincr::Touch(x, y, w + 1, h + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawTransRectangleClip(color, x, y, w, h, alpha);
+ }
+ 
+ void CVideo::FillRectangle(Uint32 color, int x, int y, int w, int h)
+ {
++	amiwincr::Touch(x, y, w + 1, h + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::FillRectangle(color, x, y, w, h);
+ }
+ void CVideo::FillTransRectangle(Uint32 color, int x, int y, int w, int h, unsigned char alpha)
+ {
++	amiwincr::Touch(x, y, w + 1, h + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::FillTransRectangle(color, x, y, w, h, alpha);
+ }
+ void CVideo::FillRectangleClip(Uint32 color, int x, int y, int w, int h)
+ {
++	amiwincr::Touch(x, y, w + 1, h + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::FillRectangleClip(color, x, y, w, h);
+ }
+ void CVideo::FillTransRectangleClip(Uint32 color, int x, int y, int w, int h, unsigned char alpha)
+ {
++	amiwincr::Touch(x, y, w + 1, h + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::FillTransRectangleClip(color, x, y, w, h, alpha);
+ }
+ 
+ void CVideo::DrawCircle(Uint32 color, int x, int y, int r)
+ {
++	amiwincr::Touch(x - r, y - r, 2 * r + 1, 2 * r + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawCircle(color, x, y, r);
+ }
+ void CVideo::DrawTransCircle(Uint32 color, int x, int y, int r, unsigned char alpha)
+ {
++	amiwincr::Touch(x - r, y - r, 2 * r + 1, 2 * r + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawTransCircle(color, x, y, r, alpha);
+ }
+ void CVideo::DrawCircleClip(Uint32 color, int x, int y, int r)
+ {
++	amiwincr::Touch(x - r, y - r, 2 * r + 1, 2 * r + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawCircleClip(color, x, y, r);
+ }
+ void CVideo::DrawTransCircleClip(Uint32 color, int x, int y, int r, unsigned char alpha)
+ {
++	amiwincr::Touch(x - r, y - r, 2 * r + 1, 2 * r + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawTransCircleClip(color, x, y, r, alpha);
+ }
+ 
+ void CVideo::DrawEllipseClip(Uint32 color, int xc, int yc, int rx, int ry)
+ {
++	amiwincr::Touch(xc - rx, yc - ry, 2 * rx + 1, 2 * ry + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::DrawEllipseClip(color, xc, yc, rx, ry);
+ }
+ 
+ void CVideo::FillCircle(Uint32 color, int x, int y, int r)
+ {
++	amiwincr::Touch(x - r, y - r, 2 * r + 1, 2 * r + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::FillCircle(color, x, y, r);
+ }
+ void CVideo::FillTransCircle(Uint32 color, int x, int y, int r, unsigned char alpha)
+ {
++	amiwincr::Touch(x - r, y - r, 2 * r + 1, 2 * r + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::FillTransCircle(color, x, y, r, alpha);
+ }
+ void CVideo::FillCircleClip(Uint32 color, const PixelPos &screenPos, int r)
+ {
++	amiwincr::Touch(screenPos.x - r, screenPos.y - r, 2 * r + 1, 2 * r + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::FillCircleClip(color, screenPos.x, screenPos.y, r);
+ }
+ void CVideo::FillTransCircleClip(Uint32 color, int x, int y, int r, unsigned char alpha)
+ {
++	amiwincr::Touch(x - r, y - r, 2 * r + 1, 2 * r + 1); // AmiWargus: marks the map cells it covers
+ 	linedraw_sdl::FillTransCircleClip(color, x, y, r, alpha);
+ }
+ 
+diff --git a/src/video/video.cpp b/src/video/video.cpp
+index ca44880ba..f98f4b163 100644
+--- a/src/video/video.cpp
++++ b/src/video/video.cpp
+@@ -96,6 +96,7 @@
+ #include <SDL_image.h>
+ #include <memory>
+ #include <vector>
++#include "amiw_incr.h"
+ 
+ extern std::unique_ptr<gcn::Gui> Gui;
+ 
+@@ -361,6 +362,9 @@ void VideoCclRegister()
+ void BlitSurfaceAlphaBlending_32bpp(const SDL_Surface *srcSurface, const SDL_Rect *srcRect,
+ 										  SDL_Surface *dstSurface, const SDL_Rect *dstRect, const bool enableMT/* = true*/)
+ {
++	if (dstSurface == TheScreen) {
++		amiwincr::Touch(dstRect->x, dstRect->y, dstRect->w, dstRect->h);
++	}
+ 	/// This implementation of blitting doesn't scale
+ 	Assert(srcRect->w == dstRect->w);
+ 	Assert(srcRect->h == dstRect->h);
+@@ -531,6 +535,7 @@ void ColorCycle()
+ 		return;
+ 	}
+ 	CColorCycling &colorCycling = CColorCycling::GetInstance();
++	amiwincr::InvalidateAll(); // the palettes change: every tile may look different
+ 	if (colorCycling.ColorCycleAll) {
+ 		++colorCycling.cycleCount;
+ 		for (SDL_Surface *surface : colorCycling.PaletteList) {

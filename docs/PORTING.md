@@ -419,6 +419,8 @@ kilka jednostek). Czas w ms na klatkę.
 | 1. bez czyszczenia całego ekranu przed klatką | menu | 100 | 44,5 | 153 | 6,5 |
 | 1. to samo | gra | 64–67 | 44,5 | 116 | 8,6 |
 | 2. panel co 4. klatkę, na kartę tylko obszar mapy | gra | **45** | **33** | **85** | **11,8** |
+| 3. przyrostowe rysowanie mapy (łatka 0006), wysyłanie zmienionych pól | gra, początek (58 jednostek) | **17** | **10** | **34** | **29** |
+| 3. to samo | gra po 4 minutach (95 jednostek), `-ff 7200` | 21–23 | 12–13 | 41–45 | 22–24 |
 
 - **Krok 1:** w działającej grze nie ma już `FillRectangleClip` całego ekranu (edytor zostaje bez zmian).
 - **Krok 2:** panel, minimapa i paski (28 ms) rysowane co 4. klatkę, od razu po zdarzeniu myszy lub klawiatury
@@ -428,6 +430,42 @@ kilka jednostek). Czas w ms na klatkę.
   + jednostki 4 ms + panel średnio 6,7 ms.
 - **Zostaje:** tło mapy 34 ms (kafelki 8 → 32 bity rysowane od nowa co klatkę) i wysłanie obszaru mapy 33 ms –
   następny krok to tło mapy z pamięci podręcznej i wysyłanie tylko zmienionych części.
+
+**Krok 3 – przyrostowe rysowanie widoku mapy (27.11.2026, `src/include/amiw_incr.h`, łatka 0006 + części w 0001/0002):**
+
+- Każde pole widoku (kafelek 32×32) pamięta sygnaturę tła: numer kafelka + wszystko, na co patrzy mgła kafelkowa
+  (`CFogOfWar::AmiwCellSig`: stan widoczności, kafelek mgły, czarny kafelek). `TheScreen` nie jest czyszczony, więc pole
+  z tą samą sygnaturą, którego nic nie przykryło, nie jest rysowane ani wysyłane.
+- Klatka: (1) tło – tylko pola „brudne” albo ze zmienioną sygnaturą; (2) jednostki, pociski, cząsteczki, napisy,
+  kursory – każde rysowanie do `TheScreen` oznacza przykryte pola jako brudne (`Touch`): `SDL_BlitSurface` w
+  `graphic.cpp` / `font.cpp` / `cursor.cpp` przez `AmiwBlitSurface`, 31 prymitywów w `linedraw.cpp`,
+  `BlitSurfaceAlphaBlending_32bpp`, `DrawSubCustomMod`; (3) mgła – tylko na polach narysowanych w tej klatce;
+  (4) na kartę idą pola narysowane lub przykryte w tej klatce, jako poziome pasy (`ChangedRects` → `AMIW_PresentRect`).
+- **Pola „spóźnione”:** obiekt, który wszedł na pole nierysowane w tej klatce, w pełnym rysowaniu jest przykrywany mgłą.
+  Dlatego takie pole jest robione jeszcze raz w tej samej klatce: tło, wszystkie obiekty przycięte do pola, potem mgła
+  (`ForEachLateCell`).
+- **Panel:** pola, na które zachodzi panel (ramka przy krawędzi widoku, dymki), są pamiętane osobno (`panelNow`); gdy
+  tło takiego pola zostało narysowane, panel rysuje się w tej samej klatce; pole, z którego dymek zniknął, dostaje nowe tło.
+- Wszystko od nowa: przewinięcie widoku, zmiana geometrii, cykl kolorów palety (`ColorCycle`), otwarte menu (rysuje je
+  biblioteka widżetów, bez oznaczania) i pierwsza klatka po jego zamknięciu, edytor, duża mapa.
+- Warunki: jeden widok, kafelki = pola mapy, mgła `"fast"` (kafelkowa, domyślna w Wargusie) albo brak mgły; inaczej
+  rysowanie pełne jak dotąd. Wyłącznik: zmienna `AMIW_INCR=0` (na PC włącznik `AMIW_INCR=1`).
+- **Tryb porównania** `AMIW_INCR_VERIFY=<plik>`: po każdej klatce przyrostowej ta sama klatka jest rysowana w całości
+  i porównywana pole po polu; różnice (pole, liczba pikseli, kolory, stan pola, co zrobiła mgła) idą do pliku.
+  `AMIW_INCR_FULL=1` porównuje dwa pełne rysowania (wykrywa rzeczy, które zmieniają się przy każdym rysowaniu).
+  Wyniki: PC – początek gry 1400 klatek, 11. minuta gry 1000 klatek: **0 różnic**; scena z mgłą
+  (`scripts/amibench-fog.lua`, widok gracza AI) 2300 klatek: 11 klatek / 24 pola różnic, **identycznych także między
+  dwoma pełnymi rysowaniami** (zachowanie silnika, nie błąd przyrostu); WinUAE (kod 68k) 900 klatek: **0 różnic**.
+  `SyncHash` bez zmian.
+- Błędy złapane trybem porównania: czyszczenie ekranu na PC (pola pominięte były czarne), brak mgły nad obiektem na
+  polu „spóźnionym”, resztki okna menu w pierwszej klatce po jego zamknięciu.
+- Udział pól rysowanych: początek gry ok. 27% pól widoku na klatkę; tło mapy 34 → 6 ms, wysyłanie 33 → 10 ms.
+- **Ograniczenia / do zrobienia:** cykl kolorów odświeża cały widok (co kilkanaście klatek) – docelowo tylko kafelki
+  z cyklicznymi kolorami; budynki i stojące jednostki są rysowane co klatkę razem z tłem pod nimi; przewijanie widoku
+  rysuje wszystko (docelowo przesunięcie w VRAM); scena z mgłą nie była mierzona na Amidze (brak dobrej sceny bez
+  gracza – do sprawdzenia w zwykłej grze); panel nadal 28 ms, gdy jest rysowany.
+- Skrypty: `tools/frame_amiga.sh` (`-ff N` późniejszy stan gry, `-type 0` gra z graczem-człowiekiem, `-tips`),
+  `tools/make_bench_fog_lua.py`, `tools/amiga/run-bench` (parametry: ekran, typ gry, liczba AI).
 
 **Zawieszenia Amigi 1 w tym etapie (trzy resety, 27.11.2026) – czego się nauczyłem:**
 
