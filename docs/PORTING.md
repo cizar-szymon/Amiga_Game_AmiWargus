@@ -1336,6 +1336,24 @@ Zostają w profilu: pętla po jednostkach (każda jednostka dotyka co cykl kilku
 czarów, zapis historii synchronizacji), parsowanie liczb animacji z tekstu (`ParseAnimInt`, `from_chars`, `to_number`,
 ok. 3,5% próbek), `UnitShowAnimationScaled` 3,5%.
 
+### Drobne oszczędności w pętli jednostek; pierwszy pomiar logiki na Amidze 1 (27.11.2026)
+
+- Linie rozkazów zaznaczonych jednostek zostają ćwierć sekundy po rozkazie (decyzja użytkownika; upstream 30 cykli,
+  czyli 0,8–0,9 s; `mouse.cpp`, łatka 0016). Shift dalej pokazuje je cały czas.
+- `ParseAnimInt`: zwykła liczba („frame 5”, „wait 3”) jest czytana od razu, a nie po całym łańcuchu testów liter
+  i `std::from_chars` – w każdym kroku animacji każdej jednostki (łatka 0017).
+- `RecordSyncDebugUnit`: historia do diagnozy rozsynchronizowania sieci nie jest zapisywana poza grą sieciową.
+- Liczniki pracy szukania drogi w wyjściu programu („path search work”).
+
+**Test, Amiga 1 (A1200 + Warp 1260), 8 AI, 22 000 cykli bez rysowania, poprzednia i nowa wersja jedna po drugiej**
+(`docs/bench-amiga1-ai8-2026-11-27.txt`): skróty stanu gry identyczne między wersjami i z Amigą 2; logika przy
+183 jednostkach 11,2 → 10,8 ms na cykl, jednostki 6,8 → 6,4 ms (ok. 3–4%). Amiga 1 i Amiga 2 dają w tym teście te same
+czasy co do 0,1 ms.
+
+**Szukanie drogi w liczbach:** 9391 wyszukań, średnio 24 kroki i 0,34 ms; 6 doszło do limitu 5120 kroków, 16 nie
+znalazło drogi; najdłuższe 89 ms, 36 dłuższych niż 5 ms. Pojedyncze przycięcia do 89 ms zostają (wyszukania, które
+dochodzą do limitu kroków) – skrócenie limitu zmieniłoby zachowanie gry, więc bez decyzji użytkownika nie ruszane.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

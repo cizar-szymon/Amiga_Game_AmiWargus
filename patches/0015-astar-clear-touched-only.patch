@@ -1,8 +1,16 @@
 diff --git a/src/pathfinder/astar.cpp b/src/pathfinder/astar.cpp
-index 43704b375..5925136fa 100644
+index 43704b375..4fabc78dc 100644
 --- a/src/pathfinder/astar.cpp
 +++ b/src/pathfinder/astar.cpp
-@@ -148,6 +148,20 @@ static int OpenSetSize;
+@@ -51,6 +51,7 @@
+ #include "pathfinder.h"
+ #include "settings.h"
+ #include "stratagus.h"
++#include <SDL.h> // AmiWargus: timing of the searches
+ #include "tileset.h"
+ #include "unit.h"
+ #include "unit_find.h"
+@@ -148,6 +149,32 @@ static int OpenSetSize;
  
  static std::vector<int32_t> CostMoveToCache;
  static constexpr int CacheNotSet = -1;
@@ -16,6 +24,18 @@ index 43704b375..5925136fa 100644
 +static std::vector<uint32_t> AmiwTouchedNodes;
 +static std::vector<uint32_t> AmiwTouchedCosts;
 +unsigned long AmiwAStarCleanUps, AmiwAStarFull, AmiwAStarWrong;
++unsigned long AmiwAStarSteps, AmiwAStarAtLimit, AmiwAStarUnreachable, AmiwAStarUs, AmiwAStarUsMax, AmiwAStarOver5ms;
++static Uint64 AmiwAStarT0;
++static void AmiwAStarDone(int counter, int ret)
++{
++	const unsigned long us = static_cast<unsigned long>((SDL_GetPerformanceCounter() - AmiwAStarT0) * 1000000 / SDL_GetPerformanceFrequency());
++	AmiwAStarSteps += AStarMaxSearchIterations - counter;
++	AmiwAStarAtLimit += counter <= 0;
++	AmiwAStarUnreachable += ret == PF_UNREACHABLE;
++	AmiwAStarUs += us;
++	AmiwAStarUsMax = std::max(AmiwAStarUsMax, us);
++	AmiwAStarOver5ms += us > 5000;
++}
 +#define AMIW_NODE_TOUCHED(o) AmiwTouchedNodes.push_back(o)
 +#else
 +#define AMIW_NODE_TOUCHED(o)
@@ -23,7 +43,7 @@ index 43704b375..5925136fa 100644
  
  /*----------------------------------------------------------------------------
  --  Profile
-@@ -338,6 +352,10 @@ void InitAStar(int mapWidth, int mapHeight)
+@@ -338,6 +365,10 @@ void InitAStar(int mapWidth, int mapHeight)
  	AStarMapHeight = mapHeight;
  
  	AStarMatrix.resize(AStarMapWidth * AStarMapHeight);
@@ -34,7 +54,7 @@ index 43704b375..5925136fa 100644
  #ifdef DEBUG
  	for (auto& node : AStarMatrix) {
  		node.SetDirection(-1);
-@@ -386,6 +404,44 @@ static void CostMoveToCacheCleanUp();
+@@ -386,6 +417,44 @@ static void CostMoveToCacheCleanUp();
  static void AStarCleanUp()
  {
  	ProfileBegin("AStarCleanUp");
@@ -79,7 +99,7 @@ index 43704b375..5925136fa 100644
  	AStarPrepare();
  	CostMoveToCacheCleanUp();
  	ProfileEnd("AStarCleanUp");
-@@ -630,6 +686,9 @@ static inline int CostMoveTo(unsigned int index, const CUnit &unit)
+@@ -630,6 +699,9 @@ static inline int CostMoveTo(unsigned int index, const CUnit &unit)
  		return *c - 1;
  	}
  	*c = CostMoveToCallBack_Default(index, unit) + 1;
@@ -89,7 +109,7 @@ index 43704b375..5925136fa 100644
  #ifdef DEBUG
  	Assert(*c >= 0);
  #endif
-@@ -644,6 +703,7 @@ class AStarGoalMarker
+@@ -644,6 +716,7 @@ class AStarGoalMarker
  	void operator()(int offset)
  	{
  		if (CostMoveTo(offset, unit) >= 0) {
@@ -97,7 +117,7 @@ index 43704b375..5925136fa 100644
  			AStarMatrix[offset].SetInGoal();
  			goal_reachable = true;
  		}
-@@ -832,6 +892,7 @@ static bool AStarMarkGoal(const Vec2i &goal,
+@@ -832,6 +905,7 @@ static bool AStarMarkGoal(const Vec2i &goal,
  		}
  		unsigned int offset = GetIndex(goal.x, goal.y);
  		if (CostMoveTo(offset, unit) >= 0) {
@@ -105,7 +125,17 @@ index 43704b375..5925136fa 100644
  			AStarMatrix[offset].SetInGoal();
  			ProfileEnd("AStarMarkGoal");
  			return true;
-@@ -1021,6 +1082,7 @@ int AStarFindPath(const Vec2i &startPos, const Vec2i &goalPosIn, int gw, int gh,
+@@ -1007,6 +1081,9 @@ int AStarFindPath(const Vec2i &startPos, const Vec2i &goalPosIn, int gw, int gh,
+ 	}
+ 
+ 	//  Initialize
++#ifdef AMIWARGUS
++	AmiwAStarT0 = SDL_GetPerformanceCounter();
++#endif
+ 	AStarCleanUp();
+ 
+ 	OpenSetSize = 0;
+@@ -1021,6 +1098,7 @@ int AStarFindPath(const Vec2i &startPos, const Vec2i &goalPosIn, int gw, int gh,
  	int eo = startPos.y * AStarMapWidth + startPos.x;
  	// it is quite important to start from 1 rather than 0, because we use
  	// 0 as a way to represent nodes that we have not visited yet.
@@ -113,7 +143,7 @@ index 43704b375..5925136fa 100644
  	AStarMatrix[eo].SetCostFromStart(1);
  	// 8 to say we are came from nowhere.
  	AStarMatrix[eo].SetDirection(8);
-@@ -1124,6 +1186,7 @@ int AStarFindPath(const Vec2i &startPos, const Vec2i &goalPosIn, int gw, int gh,
+@@ -1124,6 +1202,7 @@ int AStarFindPath(const Vec2i &startPos, const Vec2i &goalPosIn, int gw, int gh,
  			if (AStarMatrix[eo].GetCostFromStart() == 0) {
  				--counter;
  				// we are sure the current node has not been already visited
@@ -121,3 +151,23 @@ index 43704b375..5925136fa 100644
  				AStarMatrix[eo].SetCostFromStart(new_cost);
  				AStarMatrix[eo].SetDirection(i);
  				costToGoal = AStarCosts(endPos, goalPos);
+@@ -1159,6 +1238,9 @@ int AStarFindPath(const Vec2i &startPos, const Vec2i &goalPosIn, int gw, int gh,
+ 		}
+ 		if (OpenSetSize <= 0) { // no new nodes generated
+ 			ret = PF_UNREACHABLE;
++#ifdef AMIWARGUS
++			AmiwAStarDone(counter, ret);
++#endif
+ 			ProfileEnd("AStarFindPath");
+ 			return ret;
+ 		}
+@@ -1169,6 +1251,9 @@ int AStarFindPath(const Vec2i &startPos, const Vec2i &goalPosIn, int gw, int gh,
+ #endif
+ 	AstarDebugPrint("AStar counter %d/%d\n", counter, AStarMaxSearchIterations);
+ 	const int path_length = AStarSavePath(startPos, endPos, path, pathlen);
++#ifdef AMIWARGUS
++	AmiwAStarDone(counter, path_length);
++#endif
+ 
+ 	ret = path_length;
+ 

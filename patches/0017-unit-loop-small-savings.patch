@@ -1,0 +1,52 @@
+diff --git a/src/action/actions.cpp b/src/action/actions.cpp
+index f44cf547b..ea7a3f803 100644
+--- a/src/action/actions.cpp
++++ b/src/action/actions.cpp
+@@ -66,6 +66,7 @@
+ #include "script.h"
+ #include "spells.h"
+ #include "stratagus.h"
++#include "network.h" // AmiWargus: IsNetworkGame() in RecordSyncDebugUnit
+ #include "unit.h"
+ #include "unit_find.h"
+ #include "unit_manager.h"
+@@ -566,6 +567,13 @@ static void BeginSyncDebugCycle(unsigned long cycle, size_t unitCount)
+ 
+ static void RecordSyncDebugUnit(const CUnit &unit, const char *action, unsigned int hash)
+ {
++#ifdef AMIWARGUS
++	// AmiWargus: this history is only printed when a network game goes out of sync
++	// (DumpSyncDebugCycleHistory, network.cpp); without a network game it is not kept.
++	if (!IsNetworkGame()) {
++		return;
++	}
++#endif
+ 	SyncCycleDebugEntry *entry = GetSyncDebugEntry(GameCycle);
+ 	if (!entry) {
+ 		return;
+diff --git a/src/animation/animation.cpp b/src/animation/animation.cpp
+index ab00b7b7c..e210a62de 100644
+--- a/src/animation/animation.cpp
++++ b/src/animation/animation.cpp
+@@ -208,6 +208,21 @@ int ParseAnimInt(const CUnit &unit, const std::string_view s)
+ 	if (s.empty()) {
+ 		return 0;
+ 	}
++#ifdef AMIWARGUS
++	// AmiWargus: nearly every call is a plain number ("frame 5", "wait 3"), and it came to
++	// to_number() / std::from_chars only after the whole chain of letter tests below - in every
++	// animation step of every unit. A short run of digits is read here; anything else goes on.
++	if (s[0] >= '0' && s[0] <= '9' && s.size() <= 9) {
++		int value = 0;
++		size_t i = 0;
++		for (; i < s.size() && s[i] >= '0' && s[i] <= '9'; ++i) {
++			value = value * 10 + (s[i] - '0');
++		}
++		if (i == s.size()) {
++			return value;
++		}
++	}
++#endif
+ 	if (s[0] == 'v' || s[0] == 't') { //unit variable detected
+ 		if (s[0] == 't') {
+ 			if (unit.CurrentOrder()->HasGoal()) {
