@@ -54,6 +54,8 @@ static int amiDirect16;                 /* frames are converted to the 16-bit fo
 #define AMI_BAND_PIXELS 16384            /* 32 KB of converted pixels at a time: stays in the CPU cache */
 static UWORD amiBand[AMI_BAND_PIXELS];
 static int amiLockWrite;                /* 16-bit pixels go straight into the locked screen bitmap */
+static LONG amiHeldLock;                /* lock of the screen bitmap held for the areas of one frame */
+static struct RenderInfo amiHeldRi;
 
 /* ---- mouse pointer ------------------------------------------------------------------------
    The cursor of the game becomes the Intuition pointer of our window (a sprite moved by the
@@ -431,6 +433,18 @@ static void AMI_Convert16(const ULONG *src, UWORD *dst, int n)
 static void AMI_Send(const UBYTE *pixels, int pitch, int x, int y, int w, int h)
 {
     struct RenderInfo ri;
+    if (amiDirect16 && amiLockWrite && amiHeldLock != 0) {
+        /* the bitmap is locked for all areas of this frame (AMIW_PresentBegin) */
+        UBYTE *dst = (UBYTE *)amiHeldRi.Memory + (LONG)y * amiHeldRi.BytesPerRow + (LONG)x * 2;
+        const UBYTE *src = pixels + (LONG)y * pitch + (LONG)x * 4;
+        int r;
+        for (r = 0; r < h; ++r) {
+            AMI_Convert16((const ULONG *)src, (UWORD *)dst, w);
+            src += pitch;
+            dst += amiHeldRi.BytesPerRow;
+        }
+        return;
+    }
     if (amiDirect16 && amiLockWrite) {
         /* straight into the screen bitmap: one pass, the card memory is only written (the window
            is a backdrop at 0,0 of our own screen, nothing else draws on it) */
@@ -477,6 +491,32 @@ static void AMI_Send(const UBYTE *pixels, int pitch, int x, int y, int w, int h)
     ri.BytesPerRow = (WORD)pitch;
     ri.RGBFormat = RGBFB_A8R8G8B8;
     p96WritePixelArray(&ri, 0, 0, amiWindow->RPort, (UWORD)x, (UWORD)y, (UWORD)w, (UWORD)h);
+}
+
+/* Around the areas of one frame: the screen bitmap is locked once for all of them. A frame of a
+   game has 15 to 30 small areas; locking and unlocking for each one cost more than the pixels.
+   Nothing else may be called on the screen between the two (the scroll copy comes before). */
+void AMIW_PresentBegin(void)
+{
+    static int perArea = -1;
+    if (perArea < 0) {
+        perArea = getenv("AMIW_LOCKEACH") != NULL; /* AMIW_LOCKEACH=1: a lock per area, as before */
+    }
+    if (amiWindow && amiDirect16 && amiLockWrite && amiHeldLock == 0 && !perArea) {
+        amiHeldLock = p96LockBitMap(amiScreen->RastPort.BitMap, (UBYTE *)&amiHeldRi, sizeof(amiHeldRi));
+        if (amiHeldLock != 0 && (amiHeldRi.Memory == NULL || amiHeldRi.RGBFormat != amiFormat)) {
+            p96UnlockBitMap(amiScreen->RastPort.BitMap, amiHeldLock);
+            amiHeldLock = 0;
+        }
+    }
+}
+
+void AMIW_PresentEnd(void)
+{
+    if (amiHeldLock != 0) {
+        p96UnlockBitMap(amiScreen->RastPort.BitMap, amiHeldLock);
+        amiHeldLock = 0;
+    }
 }
 
 /* The picture inside the area x, y, w, h moves by dx, dy pixels: a copy inside the card memory

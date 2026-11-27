@@ -849,6 +849,32 @@ odłożone), nie żyje żadna cząsteczka (ruszają się według czasu) i poprze
 
 Zysk ok. 1 ms na cykl: przejście na sucho jest tańsze, niż szacowałem (rysowanie w scenie 8 AI 7,5 → 6,7 ms na cykl).
 
+### Czwarta profilowana gra; z czego składa się wysyłanie na kartę (27.11.2026, Amiga 2)
+
+**Gra użytkownika na buildzie 16bc3ae** (`docs/play-amiga2-*-4-2026-11-27.txt`), 8241 klatek:
+
+| Odstępy między klatkami | gra 1 | gra 2 | gra 3 | gra 4 |
+|---|---|---|---|---|
+| średnio | 22,2 ms | 22,5 ms | 21,5 ms | 19,7 ms |
+| ponad 33 ms | 1026 (13%) | 1175 (15%) | 1123 (14%) | 651 (8%) |
+| ponad 50 ms | 487 | 459 | 271 | 110 |
+| ponad 100 ms | 89 | 27 | 9 | 6 |
+
+Pól rysowanych 10,6 na klatkę + 2 jako pasek (gra 3: 15, gra 2: 39); klatek bez rysowania mapy 1476 (18%); przewinięć
+na karcie 1364. Rysowanie 10–18 ms na cykl, wysyłanie 3–7 ms na cykl. Profil: zamiana na 16 bitów i zapis na kartę
+17,7%, blity 8→32 13,5%, czekanie na klatkę ok. 12%.
+Lista odstępów ponad 30 ms (cykle 200–540): głównie klatki z rysowaniem panelu w prostokątach (4), część bez
+oznaczonej przyczyny (0), przebudowa minimapy (1, ok. 30 ms).
+
+**Wysyłanie – co sprawdziłem (scena 8 AI, przewijanie nad bazą, 5,4 ms na klatkę):**
+- kopia w pamięci karty: **0,8 ms** (nowy licznik `(p-scroll)`); `ClipBlit` i `BltBitMap` tak samo;
+- obszary panelu: 0,5 ms (`(p-panel)`);
+- blokada bitmapy raz na klatkę zamiast przy każdym obszarze (`AMIW_PresentBegin/End`): bez różnicy;
+- reszta, ok. 4,1 ms, to pola mapy: ok. 23 tys. pikseli na klatkę, **ok. 180 ns na piksel**. To czytanie 32-bitowego
+  bufora klatki z Fast RAM (4 bajty na piksel, małe prostokąty, wiersz po wierszu) i zapis 2 bajtów na kartę; według
+  `WarpBench/README.md` sam odczyt i zapis dałyby ok. 90 ns na piksel, więc pętla zamiany ma jeszcze zapas ok. 1,5×,
+  ale nie więcej. Mniej pikseli do wysłania daje więcej niż szybsza pętla.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

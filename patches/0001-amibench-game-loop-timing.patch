@@ -74,10 +74,10 @@ index ff4c86a47..9b85c8deb 100644
  	SetMessage("%s", _("Do it! Do it now!"));
 diff --git a/src/include/amibench.h b/src/include/amibench.h
 new file mode 100644
-index 000000000..33d658db2
+index 000000000..9ff91be4a
 --- /dev/null
 +++ b/src/include/amibench.h
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,104 @@
 +//  AmiWargus: benchmark of the game loop (time per section, fixed end cycle).
 +//
 +//  Off unless the environment variable AMIW_BENCH=<last game cycle> is set.
@@ -101,6 +101,7 @@ index 000000000..33d658db2
 +	Path, // nested: already counted inside Units / Ai
 +	AiScript, AiUnits, AiResource, AiForce, AiMagic, AiExplore, // nested: parts of Ai
 +	DrawClear, DrawMap, DrawMapBg, DrawMapFog, DrawUi, DrawGui, // nested: parts of Draw (DrawMapBg/Fog inside DrawMap)
++	PresentScroll, PresentPanel, // nested: parts of Present (the copy inside the card memory, the panel areas)
 +	Count
 +};
 +
@@ -108,7 +109,8 @@ index 000000000..33d658db2
 +	"units", "missiles", "players", "ai", "triggers", "logic-other",
 +	"minimap", "fow", "draw", "present", "events", "(path)",
 +	"(ai-script)", "(ai-units)", "(ai-resource)", "(ai-force)", "(ai-magic)", "(ai-explore)",
-+	"(d-clear)", "(d-map)", "(d-map-bg)", "(d-map-fog)", "(d-ui)", "(d-gui)"
++	"(d-clear)", "(d-map)", "(d-map-bg)", "(d-map-fog)", "(d-ui)", "(d-gui)",
++	"(p-scroll)", "(p-panel)"
 +};
 +
 +inline Uint64 Acc[Count];

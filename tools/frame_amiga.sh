@@ -65,7 +65,7 @@ echo "finished after $(( $(date +%s) - T0 )) s"
 timeout 30 $R get RAM:amibench.txt build/amiga/amibench.txt >/dev/null || { echo "no result file"; exit 1; }
 awk -v ff=$FF '/^cycle/ && $2 > ff {
   f = $8; printf "cycle %s units=%s frames=%s, ms per frame:", $2, $4, f
-  for (i = 12; i <= NF; i += 2) if ($i ~ /^(fow|draw|present|\(d-.*\))$/) {
+  for (i = 12; i <= NF; i += 2) if ($i ~ /^(fow|draw|present|\(d-.*\)|\(p-.*\))$/) {
     split($(i+1), a, "/"); gsub(",", ".", a[1]); printf " %s=%.1f", $i, a[1] * 50 / f / 1000 }
   gsub(",", ".", $10); printf " | frame total %.1f ms\n", $10 * 50 / f / 1000
 }' build/amiga/amibench.txt

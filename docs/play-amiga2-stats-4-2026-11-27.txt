@@ -1,0 +1,25 @@
+AmiWargus screen: 640x480, 16 bits, P96 format 10, converted here, written into the screen bitmap
+Stratagus v3.3.3-gitf9e030b2c7d22c5b5289d957d4e8ffb55dff5135, Copyright (c) 1998-2025 by The Stratagus Project
+  written by Lutz Sammer, Fabrice Rossi, Vladi Shabanski, Patrice Fortier,
+  Jon Gabrielson, Andreas Arens, Nehal Mistry, Jimmy Salmon, Pali Rohar,
+  cybermind and others.
+	https://github.com/Wargus/stratagus
+Compile options ZLIB 
+
+Stratagus may be copied only under the terms of the GNU General Public License
+which may be found in the Stratagus source kit.
+
+DISCLAIMER:
+This software is provided as-is.  The author(s) can not be held liable for any
+damage that might arise from the use of this software.
+Use it at your own risk.
+
+AI: human:All with wc2-land-attack:wc2-land-attack
+AI: orc:All with wc2-air-attack:wc2-air-attack
+Frames 8259, Slow frames 2833 = 34%
+Thanks for playing Stratagus.
+AmiWargus game frames 8241: panel looked at: state or time 1328, input 650, menu 22, map-cell 0; cells drawn 87491 (and 16896 as a strip) skipped 1348675 late 0, full frames 31 of 6765 (menu or first 30, colour cycle 0, view moved 1), scrolled on the card 1364; panel passes: dry 1967, drawn 1177 (inside 1482 rectangles in 1132 passes, all sent 30), blocks sent 25941; object passes: dry 6765, rectangles 55532, objects drawn 13390 skipped 115272, cells deferred 14, frames without map drawing 1476
+AmiWargus frame to frame: 8210 gaps, average 19653 us, longest 324702 us, over 33 ms 651, over 50 ms 110, over 100 ms 6; the longest (us at cycle): 324702 at 194 152398 at 1987 149575 at 1238 112527 at 4958 106760 at 2781
+AmiWargus profiler samples of the game (first-last in code:first-last outside): 1374-10428:217-657
+AmiWargus gaps over 60 ms with profiler samples (cycle:us:first-last in code:first-last outside): 3:67585:1376-1380:217-217 183:76960:1656-1660:233-233 194:324702:1674-1690:234-237 274:69542:1820-1824:238-238 278:79548:1828-1833:239-239 367:80003:1974-1979:243-243 514:63590:2217-2221:249-249 720:64772:2551-2555:273-273 1238:149575:3366-3375:313-313 1624:67526:3993-3996:334-335 1654:70461:4042-4046:338-338 1687:83722:4118-4122:343-344 1718:76813:4179-4184:348-348 1809:65121:4350-4354:359-359 1860:77397:4469-4474:360-360 1860:72003:4474-4478:360-360 1861:60393:4478-4482:360-360 1864:87580:4490-4495:360-360 1927:84191:4621-4626:365-365 1987:152398:4718-4727:377-377 1994:64722:4740-4744:377-377 2224:67996:5247-5251:395-395 2253:62175:5320-5324:399-399 2706:62532:6129-6132:450-450
+AmiWargus gaps over 30 ms after cycle 200 (cycle:us:flags): 213:30478:1 214:51244:4 226:39961:4 231:34306:4 242:38195:0 258:30707:0 273:30740:1 274:69542:4 278:79548:0 290:30505:0 303:32056:1 304:30540:4 307:32944:4 322:32481:0 327:34837:4 333:32408:1 338:35022:0 338:31610:4 348:35900:4 363:31754:1 364:49024:4 366:38839:4 367:80003:0 381:42878:4 382:33296:4 391:30364:4 392:45240:4 400:31018:4 423:30478:1 424:44303:4 438:31667:4 442:34599:4 454:37587:4 456:33299:4 459:44631:4 479:37064:4 484:49533:4 497:46203:4 510:37941:4 512:34940:4 513:33847:1 514:63590:4 530:30828:4 531:55363:4 540:43201:4 544:31629:4 547:31307:0 560:37016:4
