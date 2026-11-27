@@ -3,6 +3,8 @@
 Left out: the original archives (*.war, *.sud, *.cud) that wartool copies next to its output and
 the extraction log; the engine does not read them. The ZIP holds Blizzard data: it stays in build/
 (not in git) and goes only to the user's own machines.
+With the music rendered by tools/make_music.sh (build/music/out/*.aiff) it takes that in place of the
+MIDI files and sets the music extension in scripts/wc2-config.lua to .aiff.
 Usage: python tools/make_data_zip.py
 """
 import os
@@ -13,6 +15,9 @@ SRC = os.path.join(ROOT, "build", "pc-ref", "data")
 DST = os.path.join(ROOT, "build", "amiga", "amiw-data.zip")
 SKIP_EXT = (".war", ".sud", ".cud", ".log")
 SKIP_NAMES = ("portable-install", "amibench.lua")
+
+MUSIC = os.path.join(ROOT, "build", "music", "out")  # tools/make_music.sh
+have_music = os.path.isdir(MUSIC) and any(n.endswith(".aiff") for n in os.listdir(MUSIC))
 
 count = size = 0
 with zipfile.ZipFile(DST, "w", zipfile.ZIP_STORED) as z:
@@ -26,9 +31,28 @@ with zipfile.ZipFile(DST, "w", zipfile.ZIP_STORED) as z:
             info.external_attr = 0o644 << 16
             info.create_system = 3
             with open(path, "rb") as f:
-                z.writestr(info, f.read())
+                data = f.read()
+            if arc == "data/scripts/wc2-config.lua" and have_music:
+                # the Amiga plays the music rendered by tools/make_music.sh, not the MIDI files
+                data = data.replace(b'wargus.music_extension = ".mid"', b'wargus.music_extension = ".aiff"')
+            if arc.startswith("data/music/") and name.lower().endswith(".mid") and have_music:
+                continue
+            z.writestr(info, data)
             count += 1
             size += os.path.getsize(path)
             if len(name) > 30:
                 print("name longer than 30 characters (FFS limit):", arc)
+if have_music:
+    with zipfile.ZipFile(DST, "a", zipfile.ZIP_STORED) as z:
+        for name in sorted(os.listdir(MUSIC)):
+            if name.endswith(".aiff"):
+                info = zipfile.ZipInfo.from_file(os.path.join(MUSIC, name), "data/music/" + name)
+                info.external_attr = 0o644 << 16
+                info.create_system = 3
+                with open(os.path.join(MUSIC, name), "rb") as f:
+                    z.writestr(info, f.read())
+                count += 1
+                size += os.path.getsize(os.path.join(MUSIC, name))
+else:
+    print("no rendered music (tools/make_music.sh): the MIDI files go in and the game has no music")
 print("%d files, %.1f MB -> %s (%.1f MB)" % (count, size / 1e6, DST, os.path.getsize(DST) / 1e6))

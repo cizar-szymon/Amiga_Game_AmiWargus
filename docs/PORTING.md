@@ -1049,6 +1049,31 @@ starczyło na dwa takie odstępy (do 6 bloków, 279 ms). Test z oknem porady otw
 
 **Do zrobienia przy menu (krok „przebieg gry”):** klatka w menu i w oknach dialogowych trwa ok. 180 ms.
 
+### Muzyka: MIDI przeliczone na PC na próbki (27.11.2026, decyzja użytkownika)
+
+Użytkownik ocenił efekty: „dźwięk brzmi dobrze”.
+
+**`tools/make_music.sh`** (PC): 18 plików MIDI z danych gry → FluidSynth 2.6.1 z zestawem General MIDI Windows
+(`C:/Windows/System32/drivers/gm.dls`; soundfontu `.sf2` na tym PC nie ma) → WAV 22 050 Hz stereo → ffmpeg: wyrównanie
+głośności (`loudnorm`), obcięcie ciszy na końcu, **11 025 Hz, mono, 8 bitów ze znakiem, AIFF** – format, w którym
+pracuje mikser gry, więc Amiga niczego nie przelicza. Wynik: `build/music/out/*.aiff`, 18 plików, 19 MB.
+Pliki powstają z danych gry użytkownika i z zestawu instrumentów Microsoftu: tylko na Amigi użytkownika, nigdy do gita
+ani do publicznego wydania (`build/` jest ignorowany). Pułapki: FluidSynth i ffmpeg nie otwierają w MSYS pliku z
+apostrofem w nazwie („I'm a Medieval Man”) – skrypt pracuje na kopiach o prostych nazwach.
+
+**Na Amidze:** pliki w `data/music/`, w `data/scripts/wc2-config.lua` `wargus.music_extension = ".aiff"`
+(`tools/make_data_zip.py` robi jedno i drugie, gdy muzyka jest wyrenderowana). Silnik gra je przez `Mix_LoadMUS`
+(strumień AIFF SDL_mixer, czytany z dysku po kawałku), kolejne utwory wybiera skrypt Wargusa (`MusicStopped`).
+
+**Pomiar, Amiga 2, scena 8 AI po 4 minutach gry, przebieg `-b`:** bez dźwięku 12,3 ms na cykl, efekty 12,7, efekty
+i muzyka **13,0**; pompa zdarzeń z miksowaniem 0,15 → 0,47 → 0,67 ms na cykl. W profilu widać strumień muzyki
+(`SDL_NewAudioStream` 1,5%, `SDL_MixAudioFormat` 1,2%), komunikatów o błędzie odtwarzania nie ma. Czas ładowania bez
+zmian (46 s).
+
+**Do oceny przez użytkownika:** jak muzyka brzmi (11 kHz, 8 bitów, mono), głośność względem efektów.
+**Do zrobienia:** głośność i wyłączniki w ustawieniach; odczyt z dysku w pętli gry może dać przycięcie przy wolnej
+karcie SD (nie zaobserwowane); ewentualnie 22 kHz dla samej muzyki.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
