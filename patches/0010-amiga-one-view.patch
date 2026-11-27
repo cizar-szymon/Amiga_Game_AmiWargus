@@ -1,0 +1,16 @@
+diff --git a/src/ui/interface.cpp b/src/ui/interface.cpp
+index 5fea085d8..997a3097b 100644
+--- a/src/ui/interface.cpp
++++ b/src/ui/interface.cpp
+@@ -736,6 +736,11 @@ static bool CommandKey(int key)
+ 			break;
+ 
+ 		case 'v': // ALT+V, CTRL+V: Viewport
++#ifdef AMIWARGUS
++			// AmiWargus: one view only. A split view switches the incremental drawing off and the game
++			// runs 4 times slower (measured on a Warp 7060, docs/PORTING.md).
++			break;
++#endif
+ 			if (KeyModifiers & ModifierControl) {
+ 				CycleViewportMode(-1);
+ 			} else if (KeyModifiers & ModifierAlt) {

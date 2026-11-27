@@ -1159,6 +1159,13 @@ z menu. Ograniczenia pomiaru: scena bez walk, więc „obrażenia”, „lepsze 
 obciążone; „mgła wojny wył.” nie zadziałała (start potyczki ustawia mgłę sam); styl zaznaczenia i rozkazy wymagają
 zaznaczonych jednostek – nie mierzone.
 
+**Usunięte z gry (decyzja użytkownika 27.11.2026):** z menu preferencji „Układ widoków”, „Rodzaj mgły wojny”
+i „Mgła dwuliniowa” (`tools/make_scripts_amiga.py`, `menus/options.lua`); `stratagus.lua` ustawia zawsze jeden widok
+i mgłę „fast” bez względu na plik ustawień; skróty Ctrl-V / Alt-V nic nie robią (`interface.cpp`, łatka 0010)
+i nie ma ich w pomocy ani w poradach (`menus/help.lua`). Menu debugowania (tylko z włączonym debugiem) zostało bez
+zmian. Sprawdzone zrzutem na Amidze 2. Do poprawy: „Hardware cursor” w preferencjach jest ucięty i nieprzetłumaczony
+(nie ma go w plikach `.po` upstreamu).
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

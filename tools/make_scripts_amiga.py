@@ -73,12 +73,38 @@ edit("translate/translate.lua", [
      '\t"English", "", "",\n\t"Polski", "scripts/translate/stratagus-pl.po", "scripts/translate/pl_PL.po",\n'),
 ])
 
+def cut(rel, text, first, last, more=0):
+    """Take out the lines from the first one holding `first` to the next one holding `last`, and `more` after it."""
+    a = text.index(first)
+    a = text.rfind(chr(10), 0, a) + 1
+    b = text.index(last, a)
+    for _ in range(more + 1):
+        b = text.index(chr(10), b) + 1
+    return text[:a] + text[b:]
+
+
+# Settings that switch off the incremental drawing of the Amiga version and slow the game 4 to 9
+# times and more (measured, docs/PORTING.md): other fog types than "fast", bilinear fog, split view.
+# Out of the Preferences menu; whatever the preferences file holds, the fast ones are set.
 edit("stratagus.lua", [
     # default game speed: 34 logic cycles a second (setting 30 gives 38, the top on the Amiga)
     ('\tGameSpeed = 30,\n', '\tGameSpeed = 25, -- AmiWargus: 34 cycles a second, 30 is the top\n'),
+    ('SetNewViewportMode(wc2.preferences.ViewportMode)\n', 'SetNewViewportMode(0) -- AmiWargus: one view only\n'),
+    ('SetFogOfWarType(wc2.preferences.FogOfWarType)\nSetFogOfWarBilinear(wc2.preferences.FogOfWarBilinear)\n',
+     'SetFogOfWarType("fast") -- AmiWargus: the only fog type the Amiga version draws fast\nSetFogOfWarBilinear(false)\n'),
 ])
 
+edit("menus/help.lua", [
+    ('  {"Alt-V", _("- next view port")},\n  {"Ctrl-V", _("- previous view port")},\n', ''),
+])
+s = io.open(os.path.join(DST, "menus", "help.lua"), encoding="utf-8", newline="").read()
+s = cut("menus/help.lua", s, '_("Use CTRL-V or ALT-V to cycle through the viewport configuration', 'viewport configuration')
+write("menus/help.lua", s)
+
 edit("menus/options.lua", [
+    ('          wc2.preferences.FogOfWarType = fogOfWarTypes[fogOfWarType:getSelected() + 1]\n'
+     '          wc2.preferences.FogOfWarBilinear = fowBilinear:isMarked()\n', ''),
+    ('\t\t\t wc2.preferences.ViewportMode = viewportMode:getSelected()\n', ''),
     # the game speed slider ends at 30: faster settings only drop frames on a 68060
     ('gamespeed = menu:addImageSlider(15, 75, ', 'gamespeed = menu:addImageSlider(15, 30, '),
     # the menu inside a game shows Video only before a game (GameCycle == 0); Language moves up
@@ -93,3 +119,8 @@ edit("menus/options.lua", [
      '   -- AmiWargus: no Video menu, the Amiga version has one screen mode (640x480)\n'
      '   menu:addFullButton(_("Language"), "f13", offx + 208, offy + 104 + 36*4,\n'),
 ])
+
+s = io.open(os.path.join(DST, "menus", "options.lua"), encoding="utf-8", newline="").read()
+s = cut("menus/options.lua", s, "local viewportModeList = ", "viewportMode:setSize(120, 16)")
+s = cut("menus/options.lua", s, 'local fogOfWarTypes    = {"tiled", "enhanced", "fast"}', "SetFogOfWarBilinear(fowBilinear:isMarked())", 1)
+write("menus/options.lua", s)
