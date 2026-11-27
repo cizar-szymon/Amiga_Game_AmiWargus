@@ -463,6 +463,9 @@ static void AMI_Send(const UBYTE *pixels, int pitch, int x, int y, int w, int h)
                 AMI_Convert16((const ULONG *)src, (UWORD *)dst, w);
                 src += pitch;
                 dst += ri.BytesPerRow;
+                if ((r & 63) == 63 && w > 320) {
+                    AMIW_AudioPump(); /* menus send the whole screen through this branch */
+                }
             }
             p96UnlockBitMap(bm, lock);
             return;

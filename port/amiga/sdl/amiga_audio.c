@@ -7,7 +7,7 @@
    The driver "provides its own callback thread" in SDL's terms and that is the main loop of the
    game: AMIW_AudioPump() is called from the event pump of the video driver, once a frame. It keeps
    a few blocks queued at audio.device, so that the sound goes on through a slow frame:
-     3 blocks of spec.samples samples (3 x 512 at 11025 Hz = 139 ms), up to 6 when the pumps come slowly.
+     3 blocks of spec.samples samples (3 x 512 at 11025 Hz = 139 ms), up to 8 when the pumps come slowly.
    When the game does not pump for longer (loading, a long stop), Paula plays the queue to its end
    and is silent until the next pump.
 
@@ -33,7 +33,7 @@
 
 extern struct GfxBase *GfxBase;
 
-#define AMI_SLOTS 6       /* blocks that can be queued at most */
+#define AMI_SLOTS 8       /* blocks that can be queued at most (372 ms) */
 #define AMI_QUEUE_MIN 3   /* blocks kept queued when the pumps come at the pace of the game */
 
 static struct MsgPort *amiAudioPort;

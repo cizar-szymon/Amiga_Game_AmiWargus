@@ -1,0 +1,27 @@
+diff --git a/third-party/guisan/src/graphics.cpp b/third-party/guisan/src/graphics.cpp
+index a022e93..1e45e0f 100644
+--- a/third-party/guisan/src/graphics.cpp
++++ b/third-party/guisan/src/graphics.cpp
+@@ -64,11 +64,22 @@
+ #include "guisan/font.hpp"
+ #include "guisan/image.hpp"
+ 
++#ifdef __amigaos__
++extern "C" void AMIW_AudioPump(void);
++#endif
++
+ namespace gcn
+ {
+ 
+     bool Graphics::pushClipArea(Rectangle area)
+     {
++#ifdef __amigaos__
++        // AmiWargus: every widget comes through here when it is drawn. A menu with many widgets
++        // takes a few hundred milliseconds to draw on a 68060, longer than the queue of the sound
++        // driver holds: the sound is fed on the way (port/amiga/sdl/amiga_audio.c; the call does
++        // next to nothing while the queue is full).
++        AMIW_AudioPump();
++#endif
+         // Ignore area with a negative width or height
+         // by simple pushing an empty clip area to the stack.
+         if (area.isEmpty())
