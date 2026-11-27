@@ -1205,7 +1205,7 @@ index eaa6144d1..d2b6ce10e 100644
  	void add(CParticle* particle); // For tolua++
  
 diff --git a/src/map/fow.cpp b/src/map/fow.cpp
-index 3a6171e89..1332718b1 100644
+index 3a6171e89..5d36141bc 100644
 --- a/src/map/fow.cpp
 +++ b/src/map/fow.cpp
 @@ -45,6 +45,7 @@
@@ -1290,9 +1290,9 @@ index 3a6171e89..1332718b1 100644
 +        // AmiWargus: the table is read for the fields of the viewports (drawing) and for the whole
 +        // map by the minimap only. So in every frame it is made for the viewports with a border of
 +        // two fields (the fog tile of a field looks at its neighbours), and for the whole map when
-+        // the caller asks for it. For the minimap (it reads every field once a second) 1/32 of
-+        // the rows of the map is made per frame, in turn: there the table is about a second old at
-+        // most (1/8 per frame was 9% of the CPU time in a real game). The whole map in every second frame was 6 ms per frame on a 68060 (128x128 fields),
++        // the caller asks for it. For the minimap (it reads every field every 1.6 s) 1/64 of
++        // the rows of the map is made per frame, in turn: there the table is under two seconds old
++        // (1/8 per frame was 9% of the CPU time in a real game; 1/64 by decision of the user, 27.11.2026). The whole map in every second frame was 6 ms per frame on a 68060 (128x128 fields),
 +        // the whole map at once before the minimap a 12 ms step once a second.
 +        if (amiwincr::Enabled() && !doAtOnce && this->State != States::cFirstEntry) {
 +            for (std::size_t i = 0; i != UI.NumViewports; ++i) {
@@ -1300,7 +1300,7 @@ index 3a6171e89..1332718b1 100644
 +                GenerateFog(vp.MapPos.x - 2, vp.MapPos.y - 2, vp.MapPos.x + vp.MapWidth + 2, vp.MapPos.y + vp.MapHeight + 2);
 +            }
 +            static int sliceRow = 0;
-+            const int sliceRows = std::max(1, (Map.Info.MapHeight + 31) / 32);
++            const int sliceRows = std::max(1, (Map.Info.MapHeight + 63) / 64);
 +            if (sliceRow >= Map.Info.MapHeight) {
 +                sliceRow = 0;
 +            }
@@ -1511,7 +1511,7 @@ index be50b5c68..3f7ff3ffc 100644
  	DrawEvents();
  }
 diff --git a/src/ui/mainscr.cpp b/src/ui/mainscr.cpp
-index b3f2587c9..a6a02695b 100644
+index b3f2587c9..0649e6a22 100644
 --- a/src/ui/mainscr.cpp
 +++ b/src/ui/mainscr.cpp
 @@ -666,6 +666,20 @@ class MessagesDisplay
@@ -1547,6 +1547,20 @@ index b3f2587c9..a6a02695b 100644
  /**
  **  Clean messages
  */
+@@ -1105,9 +1124,13 @@ static void InfoPanel_draw_no_selection()
+ 			CLabel label(GetGameFont());
+ 			label.Draw(x, y, "Stratagus");
+ 			y += 16;
++#ifndef AMIWARGUS
++			// AmiWargus: no cycle counter (decision of the user, 27.11.2026): a number for developers that
++			// changed in every cycle and had the panel drawn for it
+ 			label.Draw(x, y,  _("Cycle:"));
+ 			label.Draw(x + 48, y, GameCycle);
+ 			label.Draw(x + 110, y, CyclesPerSecond);
++#endif
+ 			y += 20;
+ 
+ 			const auto [nc, rc] = GetDefaultTextColors();
 diff --git a/src/video/cursor.cpp b/src/video/cursor.cpp
 index e25044acd..5f6b78bb0 100644
 --- a/src/video/cursor.cpp
@@ -1912,7 +1926,7 @@ index 64e28dfea..876a5edf3 100644
  }
  
 diff --git a/src/video/video.cpp b/src/video/video.cpp
-index ca44880ba..315299bbd 100644
+index ca44880ba..e19e34729 100644
 --- a/src/video/video.cpp
 +++ b/src/video/video.cpp
 @@ -96,6 +96,8 @@
@@ -2052,7 +2066,14 @@ index ca44880ba..315299bbd 100644
  /**
  **  Color cycle.
  */
-@@ -531,6 +633,40 @@ void ColorCycle()
+@@ -527,10 +629,46 @@ static void ColorCycleSurface_Reverse(SDL_Surface &surface, unsigned int count)
+ void ColorCycle()
+ {
+ 	/// MACRO defines speed of colorcycling FIXME: should be made configurable
+-	if ((FrameCounter % ColorCycleSpeed) != 0) {
++	// AmiWargus: a step every third time (about every 2.4 s at 38 frames per second): every step
++	// draws and sends all cells with water again (decision of the user, 27.11.2026)
++	if ((FrameCounter % (amiwincr::Enabled() ? ColorCycleSpeed * 3 : ColorCycleSpeed)) != 0) {
  		return;
  	}
  	CColorCycling &colorCycling = CColorCycling::GetInstance();
@@ -2093,7 +2114,7 @@ index ca44880ba..315299bbd 100644
  	if (colorCycling.ColorCycleAll) {
  		++colorCycling.cycleCount;
  		for (SDL_Surface *surface : colorCycling.PaletteList) {
-@@ -545,6 +681,17 @@ void ColorCycle()
+@@ -545,6 +683,17 @@ void ColorCycle()
  void RestoreColorCyclingSurface()
  {
  	CColorCycling &colorCycling = CColorCycling::GetInstance();

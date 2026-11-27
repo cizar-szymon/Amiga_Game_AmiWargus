@@ -679,7 +679,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..afc5b8a6c 100644
+index 1bcd3803b..4de0ecc1c 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -691,7 +691,19 @@ index 1bcd3803b..afc5b8a6c 100644
  
  #ifdef HAVE_COZ_PROFILER
  # include <coz.h>
-@@ -182,15 +184,476 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
+@@ -105,6 +107,11 @@ void DoScrollArea(int state, bool fast, bool isKeyboard)
+ 	static int remy = 0; // FIXME: docu
+ 
+ 	int speed = isKeyboard ? UI.KeyScrollSpeed : UI.MouseScrollSpeed;
++#ifdef AMIWARGUS
++	// AmiWargus: the pointer at the edge of the screen scrolls as fast as the arrow keys (decision of
++	// the user, 27.11.2026; the Wargus default for the mouse is a quarter of the key speed)
++	speed = UI.KeyScrollSpeed;
++#endif
+ 
+ 	if (state == ScrollNone) {
+ 		return;
+@@ -182,15 +189,476 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
  **  This functions updates everything on screen. The map, the gui, the
  **  cursors.
  */
@@ -1171,7 +1183,7 @@ index 1bcd3803b..afc5b8a6c 100644
  
  		if (CursorState == CursorStates::Rectangle) {
  			DrawCursor();
-@@ -200,7 +663,122 @@ void UpdateDisplay()
+@@ -200,7 +668,122 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
@@ -1295,7 +1307,7 @@ index 1bcd3803b..afc5b8a6c 100644
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
  			}
-@@ -218,22 +796,124 @@ void UpdateDisplay()
+@@ -218,22 +801,124 @@ void UpdateDisplay()
  			UI.StatusLine.Draw();
  			UI.StatusLine.DrawCosts();
  			UI.ButtonPanel.Draw();
@@ -1421,7 +1433,7 @@ index 1bcd3803b..afc5b8a6c 100644
  	Invalidate();
  }
  
-@@ -263,10 +943,10 @@ static void GameLogicLoop()
+@@ -263,10 +948,10 @@ static void GameLogicLoop()
  		++GameCycle;
  		MultiPlayerReplayEachCycle();
  		NetworkCommands(); // Get network commands
@@ -1436,7 +1448,7 @@ index 1bcd3803b..afc5b8a6c 100644
  		UpdateTimer();      // update game timer
  
  
-@@ -284,6 +964,7 @@ static void GameLogicLoop()
+@@ -284,6 +969,7 @@ static void GameLogicLoop()
  			case 0: // At cycle 0, start all ai players...
  				if (GameCycle == 0) {
  					for (int player = 0; player < NumPlayers; ++player) {
@@ -1444,7 +1456,7 @@ index 1bcd3803b..afc5b8a6c 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -292,22 +973,31 @@ static void GameLogicLoop()
+@@ -292,22 +978,31 @@ static void GameLogicLoop()
  				break;
  			case 2:
  				break;
@@ -1480,7 +1492,7 @@ index 1bcd3803b..afc5b8a6c 100644
  					PlayersEachSecond(player);
  				}
  			}
-@@ -320,12 +1010,48 @@ static void GameLogicLoop()
+@@ -320,12 +1015,48 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -1531,7 +1543,7 @@ index 1bcd3803b..afc5b8a6c 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -336,6 +1062,11 @@ static void GameLogicLoop()
+@@ -336,6 +1067,11 @@ static void GameLogicLoop()
  #endif
  }
  
@@ -1543,7 +1555,7 @@ index 1bcd3803b..afc5b8a6c 100644
  static void DisplayLoop()
  {
  	/* update only if viewmode changed */
-@@ -346,8 +1077,10 @@ static void DisplayLoop()
+@@ -346,8 +1082,10 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -1554,7 +1566,7 @@ index 1bcd3803b..afc5b8a6c 100644
  	}
  
  	//
-@@ -362,10 +1095,21 @@ static void DisplayLoop()
+@@ -362,10 +1100,21 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  

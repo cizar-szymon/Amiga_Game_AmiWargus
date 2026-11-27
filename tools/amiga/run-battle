@@ -1,0 +1,26 @@
+; AmiWargus: a battle to watch. Machine against machine on a small map with the whole map visible;
+; the first <ff> game cycles run without picture (armies get built), then the game goes at its
+; normal pace with the timers and the profiler watching. The mouse scrolls the map as usual.
+; Usage: Execute run-battle <program dir> <data dir> [cycles without picture] [AI players] [frame skipping 1|0] [map]
+; Leave with the game menu (F10) or Ctrl-C. Results as for run-profile.
+.KEY prog/A,data/A,ff,ais,skip,map
+.BRA {
+.KET }
+FailAt 21
+Unset AMIW_HEADLESS
+Unset AMIW_BENCH_SCROLL
+Set SDL_AUDIODRIVER dummy
+Set AMIW_FRAMESKIP {skip$1}
+Set AMIW_PROFILE 1
+Set AMIW_BENCH 100000000
+Set AMIW_BENCH_STEP 900
+Set AMIW_BENCH_PLAY 1
+Set AMIW_BENCH_FF {ff$12000}
+Set AMIW_BENCH_OUT RAM:amibench.txt
+Delete RAM:amiw-out.txt RAM:amibench.txt RAM:amiw-prof.txt QUIET
+{prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W 640x480 -c scripts/singleplayer.lua -G "map={map$maps/skirmish/(4)nowhere-to-run.smp.gz},type=1,aiplayers={ais$4}"
+Unset AMIW_BENCH
+Unset AMIW_BENCH_PLAY
+Unset AMIW_BENCH_FF
+Unset AMIW_PROFILE
+Unset AMIW_FRAMESKIP

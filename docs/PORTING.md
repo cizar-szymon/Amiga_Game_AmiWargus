@@ -960,6 +960,36 @@ Do oceny przez użytkownika w prawdziwej grze.
   sam (Ctrl-C z AmiAgenta trafił już w pustkę). Zamykanie programu trwa więc kilkadziesiąt sekund z ekranem gry na
   wierzchu – wygląda jak zawieszenie. Do zmierzenia i naprawy w kroku „przebieg gry”.
 
+### Bitwa do oglądania i zmiany na życzenie użytkownika (27.11.2026, Amiga 2)
+
+**`tools/amiga/run-battle`:** maszyna przeciw maszynie na małej mapie (domyślnie „Nowhere to run”, 32×32, 4 AI), cała
+mapa odkryta, pierwsze N cykli bez obrazu, potem zwykłe tempo z licznikami i profilerem; mysz przewija normalnie.
+
+**Przebieg użytkownika** (`docs/play-amiga2-*-battle-2026-11-27.txt`, build 906c8e0, 397 s, cykle 12 000–26 600):
+36,9 cyklu gry na sekundę, 33,6 klatki na sekundę, 1345 klatek nienarysowanych z 14 648 (9%).
+
+| Jednostek | cykl (ms) | logika jednostek | AI | wyzwalacze | rysowanie | wysyłanie | czekanie |
+|---|---|---|---|---|---|---|---|
+| 40 | 26,3 | 1,1 | 0,3 | 1,5 | 7,7 | 3,2 | 11,7 |
+| 62 | 26,3 | 1,9 | 0,4 | 1,4 | 7,6 | 3,2 | 10,8 |
+| 86 | 26,3 | 3,6 | 0,5 | 1,5 | 7,8 | 2,6 | 9,5 |
+| 103 | 26,3 | 4,2 | 0,9 | 1,4 | 10,0 | 4,2 | 4,8 |
+| 119 | 27,3 | 5,0 | 2,9 | 1,4 | 9,8 | 3,9 | 3,6 |
+| 126 | 33,2 | 8,2 | 7,3 | 1,4 | 8,8 | 3,5 | 3,1 |
+
+Do ok. 100 jednostek gra trzyma 26,3 ms na cykl z zapasem 5–12 ms; przy 120–126 jednostkach zapas znika i w ostatnim
+odcinku cykl trwa 33 ms (logika jednostek 8,2 i AI 7,3 ms). Autozapis w cyklu 18 001: 3,2 s.
+**Zapas na dźwięk** (uwaga użytkownika): do ok. 100 jednostek 5–12 ms na cykl wolne; powyżej trzeba go wziąć z obrazu
+(pomijanie klatek) albo z logiki.
+
+**Zmiany na życzenie użytkownika:**
+- licznik „Cycle: N” w panelu bez zaznaczenia usunięty (`mainscr.cpp`, tylko Amiga);
+- cykl kolorów (woda) co trzeci raz, ok. co 2,4 s;
+- tablica mgły całej mapy: 1/64 wierszy na klatkę (było 1/32);
+- wskaźnik przy krawędzi ekranu przewija mapę z prędkością strzałek (`KeyScrollSpeed`, 4× szybciej niż domyślna
+  prędkość myszy Wargusa; ok. 29 pikseli na klatkę). Tryb porównania na Amidze 2 z tym krokiem przewijania nad bazą:
+  300 klatek, 261 przewiniętych, **0 różnic**.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
