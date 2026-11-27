@@ -450,7 +450,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..d7b020a3d 100644
+index 1bcd3803b..f4661818f 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -462,7 +462,7 @@ index 1bcd3803b..d7b020a3d 100644
  
  #ifdef HAVE_COZ_PROFILER
  # include <coz.h>
-@@ -182,12 +184,401 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
+@@ -182,12 +184,405 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
  **  This functions updates everything on screen. The map, the gui, the
  **  cursors.
  */
@@ -493,6 +493,8 @@ index 1bcd3803b..d7b020a3d 100644
 +static unsigned long AmiwGapList[48][3];
 +/// gaps over 60 ms with the range of profiler samples (port/amiga/src/amiga_prof.c) that fell into them
 +static unsigned long AmiwGapProf[24][6];
++static unsigned long AmiwProfRange[4]; // profiler samples of the drawn game frames: first, last (in code), first, last (outside)
++static bool AmiwProfRangeSet;
 +static int AmiwGapProfLen;
 +#ifdef AMIWARGUS
 +extern "C" unsigned long amiw_prof_count(void);
@@ -514,6 +516,8 @@ index 1bcd3803b..d7b020a3d 100644
 +	for (int i = 0; i < 5; ++i) {
 +		fprintf(stdout, " %lu at %lu", AmiwGapWorst[i], AmiwGapWorstCycle[i]);
 +	}
++	fprintf(stdout, "\nAmiWargus profiler samples of the game (first-last in code:first-last outside): %lu-%lu:%lu-%lu",
++	        AmiwProfRange[0], AmiwProfRange[1], AmiwProfRange[2], AmiwProfRange[3]);
 +	fprintf(stdout, "\nAmiWargus gaps over 60 ms with profiler samples (cycle:us:first-last in code:first-last outside):");
 +	for (int i = 0; i < AmiwGapProfLen; ++i) {
 +		fprintf(stdout, " %lu:%lu:%lu-%lu:%lu-%lu", AmiwGapProf[i][0], AmiwGapProf[i][1], AmiwGapProf[i][2], AmiwGapProf[i][3], AmiwGapProf[i][4], AmiwGapProf[i][5]);
@@ -866,7 +870,7 @@ index 1bcd3803b..d7b020a3d 100644
  		// TODO: for e.g. environmental effects, we want to push to the renderer here with appropriate shaders set,
  		// then do the rest.
  		DrawMessages();
-@@ -200,7 +591,78 @@ void UpdateDisplay()
+@@ -200,7 +595,85 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
@@ -907,6 +911,13 @@ index 1bcd3803b..d7b020a3d 100644
 +				AmiwGapProf[AmiwGapProfLen][4] = lastMissed;
 +				AmiwGapProf[AmiwGapProfLen++][5] = nowMissed;
 +			}
++			if (!AmiwProfRangeSet) {
++				AmiwProfRangeSet = true;
++				AmiwProfRange[0] = nowSamples;
++				AmiwProfRange[2] = nowMissed;
++			}
++			AmiwProfRange[1] = nowSamples;
++			AmiwProfRange[3] = nowMissed;
 +			lastSamples = nowSamples;
 +			lastMissed = nowMissed;
 +#endif
@@ -946,7 +957,7 @@ index 1bcd3803b..d7b020a3d 100644
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
  			}
-@@ -218,22 +680,130 @@ void UpdateDisplay()
+@@ -218,22 +691,130 @@ void UpdateDisplay()
  			UI.StatusLine.Draw();
  			UI.StatusLine.DrawCosts();
  			UI.ButtonPanel.Draw();
@@ -1023,11 +1034,11 @@ index 1bcd3803b..d7b020a3d 100644
 +					amiwincr::PanelCommit(false, [](int x, int y, int w, int h) { AmiwPresentPanelRect(x, y, w, h); });
 +				}
 +			}
- 		}
++		}
 +#else
 +		if (!BigMapMode) {
 +			amiwDrawPanel();
-+		}
+ 		}
 +#endif
  
 +		amiwincr::EndPanel(); // AmiWargus: the timer is drawn in every frame, as an object over the map
@@ -1078,7 +1089,7 @@ index 1bcd3803b..d7b020a3d 100644
  	Invalidate();
  }
  
-@@ -263,10 +833,10 @@ static void GameLogicLoop()
+@@ -263,10 +844,10 @@ static void GameLogicLoop()
  		++GameCycle;
  		MultiPlayerReplayEachCycle();
  		NetworkCommands(); // Get network commands
@@ -1093,7 +1104,7 @@ index 1bcd3803b..d7b020a3d 100644
  		UpdateTimer();      // update game timer
  
  
-@@ -284,6 +854,7 @@ static void GameLogicLoop()
+@@ -284,6 +865,7 @@ static void GameLogicLoop()
  			case 0: // At cycle 0, start all ai players...
  				if (GameCycle == 0) {
  					for (int player = 0; player < NumPlayers; ++player) {
@@ -1101,7 +1112,7 @@ index 1bcd3803b..d7b020a3d 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -298,16 +869,17 @@ static void GameLogicLoop()
+@@ -298,16 +880,17 @@ static void GameLogicLoop()
  			case 4:
  				break;
  			case 5: // forest grow
@@ -1121,7 +1132,7 @@ index 1bcd3803b..d7b020a3d 100644
  					PlayersEachSecond(player);
  				}
  			}
-@@ -320,12 +892,36 @@ static void GameLogicLoop()
+@@ -320,12 +903,40 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -1138,12 +1149,16 @@ index 1bcd3803b..d7b020a3d 100644
  		WaitEventsOneFrame();
  	}
 +	if (amibench::Enabled() && GameRunning) {
++		// AMIW_BENCH_PLAY=1: a person plays and the timers only watch (pause and the mouse work as usual).
++		static const bool benchPlay = getenv("AMIW_BENCH_PLAY") != nullptr;
++		if (!benchPlay) {
 +		// The benchmark runs unattended: a window without focus must not pause it.
 +		GamePaused = false;
 +		// The pointer may rest at an edge of the screen: it does not scroll the map in a benchmark.
 +		// AMIW_BENCH_SCROLL=<directions> (1 up, 2 down, 4 left, 8 right) scrolls all the time instead.
 +		static const char *const benchScroll = getenv("AMIW_BENCH_SCROLL");
 +		MouseScrollState = benchScroll ? atoi(benchScroll) : ScrollNone;
++		}
 +		if (GameCycle == 1 && getenv("AMIW_BENCH_FF")) {
 +			// Skip drawing and frame waits up to this cycle (as in a replay fast forward).
 +			FastForwardCycle = atol(getenv("AMIW_BENCH_FF"));
@@ -1160,7 +1175,7 @@ index 1bcd3803b..d7b020a3d 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -346,8 +942,10 @@ static void DisplayLoop()
+@@ -346,8 +957,10 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -1171,7 +1186,7 @@ index 1bcd3803b..d7b020a3d 100644
  	}
  
  	//
-@@ -362,10 +960,11 @@ static void DisplayLoop()
+@@ -362,10 +975,11 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  

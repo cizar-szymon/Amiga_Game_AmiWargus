@@ -668,6 +668,40 @@ później. Amiga 2, gra z człowiekiem, 700 cykli: odstępy ponad 100 ms 9 → 1
 Zostają: jeden odstęp 182 ms w 7. cyklu gry (grafika większa niż limit kroku, sprawdzana w całości) i dwa po 75 ms
 (cykle 278, 367) w logice gry: `UnitFindResource` → `TerrainTraversal` (robotnik szuka surowca przeszukiwaniem mapy).
 
+### Profil prawdziwej rozgrywki (27.11.2026, Amiga 2, użytkownik gra potyczkę z 2 AI)
+
+**Narzędzia:** `tools/amiga/run-profile` (potyczka z profilerem próbkującym i licznikami, `AMIW_BENCH_PLAY=1`: liczniki
+tylko obserwują – pauza i mysz działają normalnie), `tools/prof_game.py OUT PROFIL SYMBOLE` (profil samych klatek gry,
+bez ładowania i menu), `tools/prof_gaps.py` (co działało w odstępach ponad 60 ms). Symbole bez własnej nazwy trafiają do
+poprzedniego symbolu: `SDL_GetTicks` = `AMI_Convert16` (zamiana na 16 bitów przy wysyłaniu), `SDL_CalculateBlit0` =
+blity 8→32 bity (kafelki, sprite'y), `SDL_CalculateBlitN` = blity z alfą (mgła).
+
+**Gra użytkownika** (`docs/play-amiga2-stats-2026-11-27.txt`): 8229 klatek, 207 s próbek. Odstęp między klatkami
+średnio 22,2 ms; ponad 33 ms: 1026 (13%), ponad 50 ms: 487 (6%), ponad 100 ms: 89 (1,1%), najdłuższy 222 ms.
+Pól mapy rysowanych 147 578 z 1,75 mln (8,4%); panel: 2484 przejścia na sucho, 1324 narysowane (939 w prostokącie,
+318 w całości przy menu); przewinięć na karcie 505.
+
+| Udział próbek | Co |
+|---|---|
+| 14,2% | zamiana pikseli na 16 bitów i zapis na kartę |
+| 13,6% | blity 8→32 bity (kafelki i sprite'y) |
+| 9,5% | blity z alfą (mgła) |
+| 9,1% | tablica mgły całej mapy w plasterkach (`GenerateFog`) |
+| ok. 12% | czekanie na następną klatkę (pętla zdarzeń, `__udivdi3` w `SDL_GetTicks64`) |
+| 3,1% | tło mapy (pętla po polach) |
+| reszta | logika jednostek, panel, minimapa, drobne |
+
+W odstępach ponad 30 ms (lista z cykli 200–666) prawie zawsze był rysowany panel: w prostokącie (4) albo cały (2).
+W odstępach ponad 60 ms: blity z alfą i 8→32 (panel, mgła) oraz `TerrainTraversal` / `ResourceUnitFinder` (szukanie
+surowca).
+
+**Sceny automatyczne tym samym buildem** (ms na cykl; ok. 1,6 klatki na cykl): człowiek na stojąco 17,7, z przewijaniem
+12,8, 8 AI po 4 min 21,3 (`docs/bench-amiga2-profile-*.txt`).
+
+**Wnioski – kolejność prac:** (1) panel przy zaznaczonej jednostce i ruchu myszy: kilka prostokątów zamiast jednego
+obejmującego, tańsze przejście na sucho; (2) tablica mgły: 1/32 mapy na klatkę zamiast 1/8; (3) szukanie surowca;
+(4) czekanie na klatkę bez 64-bitowego dzielenia.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

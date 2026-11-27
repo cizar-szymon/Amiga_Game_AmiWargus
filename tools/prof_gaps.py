@@ -25,9 +25,10 @@ for line in open(prof, encoding="latin-1"):
         inside.append(int(line, 16))
 text = open(out, encoding="latin-1").read()
 key = "first-last outside):"
-if key not in text:
+if key not in text or "gaps over 60 ms" not in text:
     sys.exit("no gap line in " + out)
-items = text[text.index(key) + len(key):].splitlines()[0].split()
+start = text.index("gaps over 60 ms")
+items = text[text.index(key, start) + len(key):].splitlines()[0].split()
 for item in items:
     cycle, us, a, b = item.split(":")
     s0, s1 = map(int, a.split("-"))
