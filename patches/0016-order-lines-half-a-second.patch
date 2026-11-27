@@ -1,17 +1,18 @@
 diff --git a/src/ui/mouse.cpp b/src/ui/mouse.cpp
-index f4338a07f..c6c018e0e 100644
+index f4338a07f..ec401008c 100644
 --- a/src/ui/mouse.cpp
 +++ b/src/ui/mouse.cpp
-@@ -66,6 +66,16 @@
+@@ -66,6 +66,17 @@
  #include <guisan/actionevent.hpp>
  #include <stdexcept>
  
-+// AmiWargus: the order lines of the selected units stay for half a second after an order
++// AmiWargus: the order lines of the selected units stay for a quarter of a second after an order
 +// (user's decision 27.11.2026: with a whole group selected they slow the game down while they
 +// are drawn). Upstream: 30 cycles, 0.8 to 0.9 s here. The game runs 2 * CyclesPerSecond cycles
-+// in a second (see GetRefreshRate() in sdl.cpp), so CyclesPerSecond cycles are half a second.
++// in a second (see GetRefreshRate() in sdl.cpp), so CyclesPerSecond cycles are half a second
++// (first set to that, then halved on the user's word).
 +#ifdef AMIWARGUS
-+#define AMIW_ORDER_CYCLES CyclesPerSecond
++#define AMIW_ORDER_CYCLES ((CyclesPerSecond + 1) / 2)
 +#else
 +#define AMIW_ORDER_CYCLES CYCLES_PER_SECOND
 +#endif
@@ -19,7 +20,7 @@ index f4338a07f..c6c018e0e 100644
  /*----------------------------------------------------------------------------
  --  Variables
  ----------------------------------------------------------------------------*/
-@@ -704,7 +714,7 @@ void DoRightButton(const PixelPos &mapPixelPos)
+@@ -704,7 +715,7 @@ void DoRightButton(const PixelPos &mapPixelPos)
  
  		DoRightButton_ForSelectedUnit(unit, dest, pos, acknowledged);
  	}
@@ -28,7 +29,7 @@ index f4338a07f..c6c018e0e 100644
  }
  
  /**
-@@ -1533,7 +1543,7 @@ static void SendCommand(const Vec2i &tilePos)
+@@ -1533,7 +1544,7 @@ static void SendCommand(const Vec2i &tilePos)
  				break;
  			}
  		}
