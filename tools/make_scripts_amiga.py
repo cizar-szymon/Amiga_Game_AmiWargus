@@ -4,7 +4,8 @@ Only the changed and the new files are written; tools/make_data_zip.py lays them
 - translate/pl_PL.po, translate/stratagus-pl.po: the Polish translation (port/wargus/pl_strings.py),
   and "Polski" in translate/translate.lua;
 - menus/options.lua: no Video menu (the Amiga version has one screen mode, 640x480); the game
-  speed slider ends at 30; stratagus.lua: default game speed 25.
+  speed slider ends at 30, no fog type and no split view; stratagus.lua: default game speed 25;
+- guichan.lua: no Multi Player Game in the main menu (no network yet).
 Usage: python tools/make_scripts_amiga.py
 """
 import io
@@ -124,3 +125,14 @@ s = io.open(os.path.join(DST, "menus", "options.lua"), encoding="utf-8", newline
 s = cut("menus/options.lua", s, "local viewportModeList = ", "viewportMode:setSize(120, 16)")
 s = cut("menus/options.lua", s, 'local fogOfWarTypes    = {"tiled", "enhanced", "fast"}', "SetFogOfWarBilinear(fowBilinear:isMarked())", 1)
 write("menus/options.lua", s)
+
+# The main menu has no Multi Player Game: the network is not ported and the menu crashed the Amiga
+# (jump through an empty pointer, 27.11.2026). The buttons below it move up.
+import re  # noqa: E402
+
+s = io.open(os.path.join(SRC, "guichan.lua"), encoding="utf-8", newline="").read()
+a = s.index('  menu:addFullButton(_("~!Multi Player Game")')
+b = s.index('  menu:addFullButton(_("~!Replay Game")', a)
+c = s.index('function() menu:stop() end)', b)
+s = s[:a] + re.sub(r"36\*(\d)", lambda m: "36*%d" % (int(m.group(1)) - 1), s[b:c]) + s[c:]
+write("guichan.lua", s)

@@ -1166,6 +1166,19 @@ i nie ma ich w pomocy ani w poradach (`menus/help.lua`). Menu debugowania (tylko
 zmian. Sprawdzone zrzutem na Amidze 2. Do poprawy: „Hardware cursor” w preferencjach jest ucięty i nieprzetłumaczony
 (nie ma go w plikach `.po` upstreamu).
 
+### Z menu nie dało się zacząć gry (zgłoszenie użytkownika, 27.11.2026)
+
+- **Puste listy map i kampanii:** silnik listuje katalogi przez `std::filesystem` (`ReadDataDirectory`), co na Amidze
+  dawało puste listy – „Gra standardowa” bez pozycji, „Kampania” tylko z przyciskiem powrotu. Wcześniejsze testy
+  startowały mapę z linii poleceń, więc tego nie pokazały. Teraz listuje `dos.library`
+  (`port/amiga/src/amiga_dir.c`, `Lock`/`Examine`/`ExNext`; łatka 0011). Sprawdzone zrzutami na Amidze 2: lista gier
+  standardowych (5 pozycji) i menu kampanii (Tides of Darkness, Beyond the Dark Portal).
+- **„Gra wieloosobowa” zawieszała Amigę** (Software Failure 80000004, skok pod adres 0x2E – pusty wskaźnik; sieć nie
+  jest przeniesiona). Przycisk usunięty z menu głównego (`guichan.lua` w `tools/make_scripts_amiga.py`).
+- Zostają do sprawdzenia: `CclListFilesystem` i lista map w `netconnect.cpp` dalej używają `std::filesystem`
+  (edytor map, sieć); „Wczytaj mod”, „Edytor map”, „Powtórka gry” nie były uruchamiane; pierwszy przycisk w menu
+  kampanii ma ucięty napis; start misji kampanii i potyczki z menu nie był jeszcze przechodzony do końca.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

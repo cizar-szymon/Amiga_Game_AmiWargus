@@ -1,0 +1,35 @@
+diff --git a/src/stratagus/iolib.cpp b/src/stratagus/iolib.cpp
+index 972c59b0b..6daeaea27 100644
+--- a/src/stratagus/iolib.cpp
++++ b/src/stratagus/iolib.cpp
+@@ -662,8 +662,30 @@ bool CanAccessFile(const char *filename)
+ **
+ **  @return list of files/directories.
+ */
++#ifdef AMIWARGUS
++// AmiWargus: std::filesystem gave empty directory lists on the Amiga (no map, no campaign in the
++// menus); dos.library lists them, port/amiga/src/amiga_dir.c
++extern "C" int AMIW_ListDir(const char *dir, void (*entry)(void *ctx, const char *name, int isDir), void *ctx);
++
++static void AmiwDirEntry(void *ctx, const char *name, int isDir)
++{
++	auto &files = *static_cast<std::vector<FileList> *>(ctx);
++	files.emplace_back();
++	files.back().name = name;
++	files.back().type = isDir ? 0 : 1;
++}
++#endif
++
+ std::vector<FileList> ReadDataDirectory(const fs::path& directory)
+ {
++#ifdef AMIWARGUS
++	{
++		std::vector<FileList> files;
++		AMIW_ListDir(directory.string().c_str(), AmiwDirEntry, &files);
++		ranges::sort(files);
++		return files;
++	}
++#endif
+ 	if (!fs::exists(directory) || !fs::is_directory(directory)) {
+ 		return {};
+ 	}
