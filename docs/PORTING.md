@@ -769,6 +769,41 @@ panel 2,3 → 1,1 ms na cykl.
 **Nie zmierzone:** prawdziwa gra na tej wersji (mysz, zaznaczanie, budowanie); „klatki menu” z drugiej gry (1152)
 niewyjaśnione.
 
+### Trzecia profilowana gra i przewijanie nad zabudowanym terenem (27.11.2026, Amiga 2)
+
+**Gra użytkownika na buildzie 59d128e** (`docs/play-amiga2-*-3-2026-11-27.txt`): 8181 klatek; odstępy ponad 33 ms 1123
+(13,7%), ponad 50 ms 271 (3,3%; było 459), ponad 100 ms 9 (było 27). Klatek rysowanych w całości 45 (było 1152 – w
+drugiej grze użytkownik miał otwarte menu), pól rysowanych 15 na klatkę (było 39). Lista odstępów ponad 30 ms: prawie
+same klatki z przewinięciem (16) i panelem w prostokącie (4).
+
+**Przyczyna:** liczby wywołań rysujących zawierały pozycję na ekranie, więc przy przewijaniu każde pole z obiektem miało
+inną liczbę i było rysowane od nowa; do tego prostokąt widoku na minimapie przesuwa się przy przewijaniu, a blit minimapy
+był nieprzycinany – cała minimapa rysowana i wysyłana.
+
+**Zmiany:** liczby blitów (sprite'y, znaki, `DrawSubCustomMod`) nie zawierają pozycji; `ObjCall` dokłada pozycję
+względem pola (dla panelu `PanelCall` dokłada pozycję ekranową). Stojący budynek ma więc tę samą liczbę pola po
+przewinięciu. Prymitywy zostają przy pozycji ekranowej i położeniu siatki (ostrożnie). Blit minimapy jest przycinany do
+prostokątów panelu.
+
+**Scena pomiarowa była wadliwa:** przy `-ff` przewijanie działało już w trakcie przewijania czasu i pomiar zaczynał się
+w rogu mapy na czarnym tle (stąd bardzo dobre „przewijanie” w krokach 4–8 dla scen z `-ff`). Teraz przewijanie zaczyna
+się z rysowaną częścią przebiegu, a `AMIW_BENCH_SCROLL` z dodanym 16 zawraca co 40 cykli (24 = w prawo i z powrotem).
+
+**Sprawdzenie:** tryb porównania na PC, przewijanie tam i z powrotem nad bazą (2 sceny × 2 kierunki, ok. 3000
+przewiniętych klatek) i wcześniejsze sceny: **0 różnic**.
+
+**Amiga 2, przewijanie tam i z powrotem nad bazą (nowa scena, brak pomiaru „przed”):**
+
+| Scena | ms na klatkę | odstępy ponad 33 ms | pól rysowanych na klatkę |
+|---|---|---|---|
+| człowiek, walka, mgła (42 jedn.) | 16,6 | 16 z 630 | 27 |
+| 8 AI, mapa odkryta (98 jedn.) | 24,2 | 84 z 630 | 29 |
+| człowiek, widok stoi (dla porównania) | 7,2 | 1 z 630 | 6 |
+
+W scenie 8 AI: tło z przejściem na sucho 6,4, obiekty i reszta mapy 3,1, panel 2,1, wysyłanie 6,7 ms na klatkę.
+Dalej do zrobienia: przy przewinięciu o kilka pikseli rysowane i wysyłane są całe pola 32 px przy krawędzi – wystarczy
+sam odsłonięty pasek.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

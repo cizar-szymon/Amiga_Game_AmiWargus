@@ -57,7 +57,7 @@ index b4c4a141d..e99255a58 100644
  			ErrorPrint("That isn't a number '%s'.\n", s.data());
  		} else if (ec == std::errc::result_out_of_range) {
 diff --git a/src/video/graphic.cpp b/src/video/graphic.cpp
-index b69851420..2517cb8dc 100644
+index b69851420..585db3ed6 100644
 --- a/src/video/graphic.cpp
 +++ b/src/video/graphic.cpp
 @@ -46,6 +46,10 @@
@@ -76,7 +76,7 @@ index b69851420..2517cb8dc 100644
  	Assert(surface);
  	Assert(surface->format->BitsPerPixel == 32);
 +	if (surface == TheScreen) {
-+		if (amiwincr::PanelCall(x, y, w, h, amiwincr::Hash(3, static_cast<const void *>(mSurface), gx, gy, w, h, x, y, param))) {
++		if (amiwincr::PanelCall(x, y, w, h, amiwincr::Hash(3, static_cast<const void *>(mSurface), gx, gy, w, h, param), false, true)) {
 +			return;
 +		}
 +		amiwincr::Touch(x, y, w, h);

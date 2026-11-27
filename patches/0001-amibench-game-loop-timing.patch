@@ -668,7 +668,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..c2096d7b3 100644
+index 1bcd3803b..667dd3c9c 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -1303,11 +1303,11 @@ index 1bcd3803b..c2096d7b3 100644
 +					amiwincr::PanelCommit(false, [](int x, int y, int w, int h) { AmiwPresentPanelRect(x, y, w, h); });
 +				}
 +			}
- 		}
++		}
 +#else
 +		if (!BigMapMode) {
 +			amiwDrawPanel();
-+		}
+ 		}
 +#endif
  
 +		amiwincr::EndPanel(); // AmiWargus: the timer is drawn in every frame, as an object over the map
@@ -1401,7 +1401,7 @@ index 1bcd3803b..c2096d7b3 100644
  					PlayersEachSecond(player);
  				}
  			}
-@@ -320,12 +950,40 @@ static void GameLogicLoop()
+@@ -320,12 +950,48 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -1426,7 +1426,15 @@ index 1bcd3803b..c2096d7b3 100644
 +		// The pointer may rest at an edge of the screen: it does not scroll the map in a benchmark.
 +		// AMIW_BENCH_SCROLL=<directions> (1 up, 2 down, 4 left, 8 right) scrolls all the time instead.
 +		static const char *const benchScroll = getenv("AMIW_BENCH_SCROLL");
-+		MouseScrollState = benchScroll ? atoi(benchScroll) : ScrollNone;
++		// Scrolling starts with the drawn part of the run (not while the game is fast forwarded).
++		// With 16 added the direction turns round every 40 cycles: the view stays over the same
++		// part of the map (17 up and down, 20 left and right, ...).
++		int amiwBenchDir = benchScroll && FastForwardCycle <= GameCycle ? atoi(benchScroll) : 0;
++		if ((amiwBenchDir & 16) && ((GameCycle / 40) & 1)) {
++			const int d = amiwBenchDir & 15;
++			amiwBenchDir = ((d & 1) ? 2 : 0) | ((d & 2) ? 1 : 0) | ((d & 4) ? 8 : 0) | ((d & 8) ? 4 : 0);
++		}
++		MouseScrollState = amiwBenchDir & 15;
 +		}
 +		if (GameCycle == 1 && getenv("AMIW_BENCH_FF")) {
 +			// Skip drawing and frame waits up to this cycle (as in a replay fast forward).
@@ -1444,7 +1452,7 @@ index 1bcd3803b..c2096d7b3 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -346,8 +1004,10 @@ static void DisplayLoop()
+@@ -346,8 +1012,10 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -1455,7 +1463,7 @@ index 1bcd3803b..c2096d7b3 100644
  	}
  
  	//
-@@ -362,10 +1022,11 @@ static void DisplayLoop()
+@@ -362,10 +1030,11 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  

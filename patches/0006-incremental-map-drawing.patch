@@ -1,9 +1,9 @@
 diff --git a/src/include/amiw_incr.h b/src/include/amiw_incr.h
 new file mode 100644
-index 000000000..a06fc3e16
+index 000000000..563bd40a1
 --- /dev/null
 +++ b/src/include/amiw_incr.h
-@@ -0,0 +1,1058 @@
+@@ -0,0 +1,1069 @@
 +//  AmiWargus: incremental drawing of the map view.
 +//
 +//  The engine redraws every tile of the view in every frame and the whole frame goes to the card.
@@ -132,7 +132,7 @@ index 000000000..a06fc3e16
 +}
 +
 +/// A drawing call of an object covers x, y, w, h. Returns true when the call must not draw.
-+inline bool ObjCall(int x, int y, int w, int h, unsigned hash)
++inline bool ObjCall(int x, int y, int w, int h, unsigned hash, bool rel = false)
 +{
 +	int x0 = x, y0 = y, x1 = x + w - 1, y1 = y + h - 1;
 +	if (x0 < S.clipX0) x0 = S.clipX0;
@@ -143,14 +143,22 @@ index 000000000..a06fc3e16
 +	if (O.dry) {
 +		if (!empty) {
 +			const int cx1 = (x1 - S.originX) / S.tileW, cy1 = (y1 - S.originY) / S.tileH;
-+			// The numbers of the calls hold screen positions. What a cell shows depends on the position
-+			// inside the cell, so the place of the cell grid on the screen goes in too: a message that
-+			// stands still on the screen while the map scrolls under it is another picture for the cell.
-+			hash ^= static_cast<unsigned>(S.originX) * 73856093u ^ static_cast<unsigned>(S.originY) * 19349663u;
++			// What a cell shows depends on where the drawing lies inside the cell. A number made without
++			// the position (rel: blits) gets the position inside each cell, so it stays the same when
++			// the map scrolls. A number that holds the screen position (primitives) gets the place of
++			// the cell grid on the screen: after a scroll it is another picture for the cell.
++			if (!rel) {
++				hash ^= static_cast<unsigned>(S.originX) * 73856093u ^ static_cast<unsigned>(S.originY) * 19349663u;
++			}
 +			for (int cy = (y0 - S.originY) / S.tileH; cy <= cy1; ++cy) {
 +				unsigned *row = O.cur + cy * MaxCols;
++				const unsigned relY = static_cast<unsigned>(y - (S.originY + cy * S.tileH)) * 19349663u;
 +				for (int cx = (x0 - S.originX) / S.tileW; cx <= cx1; ++cx) {
-+					row[cx] = (row[cx] * 16777619u) ^ hash;
++					unsigned h2 = hash;
++					if (rel) {
++						h2 ^= static_cast<unsigned>(x - (S.originX + cx * S.tileW)) * 73856093u ^ relY;
++					}
++					row[cx] = (row[cx] * 16777619u) ^ h2;
 +				}
 +			}
 +			if (!O.overflow && !O.overlay && O.numObjs > 0) {
@@ -527,13 +535,16 @@ index 000000000..a06fc3e16
 +}
 +
 +/// A drawing call to the screen covers x, y, w, h. Returns true when the call must not draw.
-+inline bool PanelCall(int x, int y, int w, int h, unsigned hash, bool clippable = false)
++inline bool PanelCall(int x, int y, int w, int h, unsigned hash, bool clippable = false, bool rel = false)
 +{
 +	if (O.active) {
-+		return ObjCall(x, y, w, h, hash);
++		return ObjCall(x, y, w, h, hash, rel);
 +	}
 +	if (!P.recording) {
 +		return false;
++	}
++	if (rel) {
++		hash = HashAdd(HashAdd(hash, x), y); // the panel does not move: the screen position
 +	}
 +	int x0 = x, y0 = y, x1 = x + w - 1, y1 = y + h - 1;
 +	if (x0 < 0) x0 = 0;
@@ -1028,7 +1039,7 @@ index 000000000..a06fc3e16
 +					}
 +				}
 +			}
-+			if (amiwincr::PanelCall(x, y, w, h, amiwincr::Hash(1, static_cast<const void *>(src), sx, sy, w, h, x, y, pal, alpha), true)) {
++			if (amiwincr::PanelCall(x, y, w, h, amiwincr::Hash(1, static_cast<const void *>(src), sx, sy, w, h, pal, alpha), true, true)) {
 +				return 0;
 +			}
 +		}
@@ -1283,7 +1294,7 @@ index 3a6171e89..6ed8f021b 100644
                  DrawFogTile(visIndex, mapIndex, mapIndexBase, dx, dy, TheScreen);
              } else {
 diff --git a/src/map/minimap.cpp b/src/map/minimap.cpp
-index be50b5c68..43c4c23c4 100644
+index be50b5c68..3f7ff3ffc 100644
 --- a/src/map/minimap.cpp
 +++ b/src/map/minimap.cpp
 @@ -46,6 +46,9 @@
@@ -1355,15 +1366,24 @@ index be50b5c68..43c4c23c4 100644
  		MinimapEvents[i].Size -= 1;
  		if (MinimapEvents[i].Size < 2) {
  			MinimapEvents[i] = MinimapEvents[--NumMinimapEvents];
-@@ -442,8 +481,12 @@ static void DrawEvents()
+@@ -442,8 +481,19 @@ static void DrawEvents()
  */
  void CMinimap::Draw() const
  {
+-	SDL_Rect drect = {Sint16(X), Sint16(Y), 0, 0};
+-	SDL_BlitSurface(MinimapSurface, nullptr, TheScreen, &drect);
 +	// AmiWargus: for the panel passes (amiw_incr.h) the picture of the minimap is known by a counter
 +	// of its rebuilds
-+	if (!amiwincr::PanelCall(X, Y, MinimapSurface->w, MinimapSurface->h, amiwincr::Hash(5, X, Y, AmiwMinimapSerial))) { // not clipped: drawn whole or not at all
- 	SDL_Rect drect = {Sint16(X), Sint16(Y), 0, 0};
- 	SDL_BlitSurface(MinimapSurface, nullptr, TheScreen, &drect);
++	if (!amiwincr::PanelCall(X, Y, MinimapSurface->w, MinimapSurface->h, amiwincr::Hash(5, X, Y, AmiwMinimapSerial), true)) {
++		SDL_Rect drect = {Sint16(X), Sint16(Y), 0, 0};
++		if (amiwincr::P.recording) {
++			// its number is given; the wrapper draws the parts inside the panel rectangles (when the
++			// view rectangle moved on the minimap, only the blocks it left and entered)
++			amiwincr::P.suppress = true;
++			AmiwBlitSurface(MinimapSurface, nullptr, TheScreen, &drect);
++		} else {
++			SDL_BlitSurface(MinimapSurface, nullptr, TheScreen, &drect);
++		}
 +	}
  
  	DrawEvents();
@@ -1426,7 +1446,7 @@ index e25044acd..5f6b78bb0 100644
  
  	//  Cursor may not exist if we are loading a game or something.
 diff --git a/src/video/font.cpp b/src/video/font.cpp
-index 87bd68804..f399c239b 100644
+index 87bd68804..9d045baee 100644
 --- a/src/video/font.cpp
 +++ b/src/video/font.cpp
 @@ -43,6 +43,10 @@
@@ -1447,7 +1467,7 @@ index 87bd68804..f399c239b 100644
 +	// AmiWargus: the number of a character for the panel passes (amiw_incr.h) is made of the colour
 +	// set, not of the palette of the font, which changes with every colour switch
 +	if (amiwincr::P.recording || amiwincr::O.active) {
-+		if (amiwincr::PanelCall(x, y, w, h, amiwincr::Hash(2, static_cast<const void *>(g.getSurface()), gx, gy, w, h, x, y, static_cast<const void *>(&fc)), true)) {
++		if (amiwincr::PanelCall(x, y, w, h, amiwincr::Hash(2, static_cast<const void *>(g.getSurface()), gx, gy, w, h, static_cast<const void *>(&fc)), true, true)) {
 +			return;
 +		}
 +		amiwincr::P.suppress = true;
