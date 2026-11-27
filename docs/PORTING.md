@@ -945,6 +945,21 @@ Scena jest za lekka, żeby pokazać dużą różnicę (58–70 jednostek na pocz
 zbliża się do 38, a brakujące 0,4 to porzucone zaległości po długich przycięciach logiki (160–210 ms).
 Do oceny przez użytkownika w prawdziwej grze.
 
+### Szósta profilowana gra: pomijanie klatek w prawdziwej grze; zatrzymanie przy autozapisie (27.11.2026, Amiga 2)
+
+`docs/play-amiga2-*-6-2026-11-27.txt`, build 906c8e0, 251 s, mapa 128×128, 2 AI, do 53 jednostek.
+
+- **Tempo:** 37,1 cyklu gry na sekundę (cel 38, 98%; gra 5 bez pomijania: 34,4 = 90%), 34,8 klatki na sekundę,
+  576 klatek nienarysowanych z 9320 (6%).
+- **Odstępy między narysowanymi klatkami:** ponad 33 ms 1114 (13%), ponad 50 ms 241, ponad 100 ms 8.
+- **Zgłoszenie użytkownika: „gra się zatrzymała, myślałem, że to zawieszenie”.** Najdłuższy odstęp: **4,47 s w cyklu
+  9001** – to autozapis (`Preference.AutosaveMinutes`, co `CYCLES_PER_SECOND * 60 * 5` = 9000 cykli, przy 38 cyklach/s
+  co ok. 4 minuty); w `RAM:amiwuser/wc2/save` powstał `autosave.sav.gz` (48 KB). W czasie zapisu ekran stoi bez żadnego
+  napisu. Do decyzji użytkownika: wyłączyć autozapis domyślnie albo zostawić z napisem na ekranie.
+- **Wyjście z gry:** po wyjściu przez menu proces z otwartym ekranem był jeszcze widoczny ponad 25 s i zakończył się
+  sam (Ctrl-C z AmiAgenta trafił już w pustkę). Zamykanie programu trwa więc kilkadziesiąt sekund z ekranem gry na
+  wierzchu – wygląda jak zawieszenie. Do zmierzenia i naprawy w kroku „przebieg gry”.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
