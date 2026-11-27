@@ -1,0 +1,25 @@
+; AmiWargus: naval battle for measurements. 8 computer players with the sea attack AI on
+; "High seas combat", map revealed; fast forward to cycle <ff>, then normal play to cycle <end>.
+; Usage: Execute run-sea <program dir> <data dir> [ff] [end] [frameskip 1|0]
+; Output: RAM:amiw-out.txt, RAM:amibench.txt (one line every 500 cycles).
+.KEY prog/A,data/A,ff,end,skip
+.BRA {
+.KET }
+FailAt 21
+Unset AMIW_HEADLESS
+Unset AMIW_BENCH_SCROLL
+Unset AMIW_BENCH_PLAY
+Unset AMIW_PROFILE
+Unset SDL_AUDIODRIVER
+Set AMIW_FRAMESKIP {skip$1}
+Set AMIW_BENCH {end$22000}
+Set AMIW_BENCH_STEP 500
+Set AMIW_BENCH_FF {ff$18000}
+Set AMIW_BENCH_OUT RAM:amibench.txt
+Set AMIW_BENCH_FOLLOW sea
+Delete RAM:amiw-out.txt RAM:amibench.txt QUIET
+{prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W 640x480 -c scripts/singleplayer.lua -G "map=maps/skirmish/(8)high-seas-combat.smp.gz,type=1,aiplayers=8,aiscripts=wc2-sea-attack:wc2-sea-attack:wc2-sea-attack:wc2-sea-attack:wc2-sea-attack:wc2-sea-attack:wc2-sea-attack:wc2-sea-attack"
+Unset AMIW_BENCH
+Unset AMIW_BENCH_FF
+Unset AMIW_BENCH_FOLLOW
+Unset AMIW_FRAMESKIP
