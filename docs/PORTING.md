@@ -1253,6 +1253,32 @@ ma odtwarzania wideo – do zrobienia osobno, z przerywaniem klawiszem Esc.
   (ok. 12 kroków/s; cel 52 ms nie jest trzymany, bo samo rysowanie trwa 50 ms). Użytkownik: „jest ok”.
   Do ewentualnej poprawy: 50 ms rysowania pola 480×275 (tło 32-bit + etykiety).
 
+### Przycięcia przy szukaniu surowców (27.11.2026)
+
+**Przyczyna:** `UnitFindResource` zalewa mapę od robotnika (`TerrainTraversal`) i bierze kopalnię o najniższym koszcie
+(czekający robotnicy, odległość od składu, przypisani robotnicy). Kończyło wcześniej tylko przy koszcie zero, więc
+prawie zawsze odwiedzało wszystko w zasięgu – dla AI (zasięg 1000) całą mapę.
+
+**Poprawka** (`unit_find.cpp`, łatka 0014): koszt kopalni nie zależy od przeszukiwania, więc najniższy koszt wśród
+wszystkich używalnych kopalń jest znany z góry (jedno przejście po liście jednostek). Zalewanie kończy się na pierwszej
+kopalni o tym koszcie – żadna znaleziona później nie mogłaby jej zastąpić (wygrywa tylko niższy koszt). Wynik ten sam.
+Przełączniki: `AMIW_RESFIND=0` stare szukanie, `AMIW_RESFIND_VERIFY=1` oba naraz z licznikiem różnic.
+
+**Test, Amiga 2** (`tools/amiga/run-res`: 8 AI, Garden of war, 16 000 cykli bez rysowania):
+
+| | stare | nowe |
+|---|---|---|
+| wyszukań | 410 | 410 |
+| średni czas wyszukania | 21,9 ms | 0,74 ms |
+| najdłuższe | 72,0 ms | 2,6 ms |
+| dłuższych niż 20 ms | 134 | 0 |
+| różnic względem pełnego szukania | – | 0 |
+| skrót stanu gry co 2000 cykli | wzorzec | identyczny |
+
+Nie zmienione: `FindTerrainType` (szukanie lasu) kończy na pierwszym znalezionym polu, ale gdy lasu w zasięgu nie ma,
+też zalewa cały zasięg. W tym teście AI rośnie z ok. 1 do 6–7 ms na cykl po cyklu 14 000 z innego powodu (nie
+szukanie surowców) – do sprofilowania.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

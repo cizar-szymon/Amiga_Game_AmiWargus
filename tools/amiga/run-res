@@ -1,0 +1,33 @@
+; AmiWargus: resource search check. 8 computer players on Garden of war, fast forward only (no
+; drawing) to cycle <end>. mode: OLD = full search (AMIW_RESFIND=0), CHECK = new search compared
+; with the full one in every call, anything else = new search.
+; Usage: Execute run-res <program dir> <data dir> <end> <mode>
+.KEY prog/A,data/A,end/A,mode/A
+.BRA {
+.KET }
+FailAt 21
+Unset AMIW_HEADLESS
+Unset AMIW_BENCH_SCROLL
+Unset AMIW_BENCH_PLAY
+Unset AMIW_BENCH_FOLLOW
+Unset AMIW_PROFILE
+Unset AMIW_RESFIND
+Unset AMIW_RESFIND_VERIFY
+IF "{mode}" EQ "OLD"
+  Set AMIW_RESFIND 0
+ENDIF
+IF "{mode}" EQ "CHECK"
+  Set AMIW_RESFIND_VERIFY 1
+ENDIF
+Set AMIW_NOSOUND 1
+Set AMIW_BENCH {end}
+Set AMIW_BENCH_STEP 2000
+Set AMIW_BENCH_FF {end}
+Set AMIW_BENCH_OUT RAM:amibench.txt
+Delete RAM:amiw-out.txt RAM:amibench.txt QUIET
+{prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W 640x480 -c scripts/singleplayer.lua -G "map=maps/skirmish/(8)garden-of-war.smp.gz,type=1,aiplayers=8"
+Unset AMIW_BENCH
+Unset AMIW_BENCH_FF
+Unset AMIW_NOSOUND
+Unset AMIW_RESFIND
+Unset AMIW_RESFIND_VERIFY

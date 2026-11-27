@@ -1,0 +1,101 @@
+diff --git a/src/unit/unit_find.cpp b/src/unit/unit_find.cpp
+index 14902c3ae..54028be34 100644
+--- a/src/unit/unit_find.cpp
++++ b/src/unit/unit_find.cpp
+@@ -305,6 +305,23 @@ class CResourceFinder
+ 	const bool mine_on_top;
+ };
+ 
++#ifdef AMIWARGUS
++static unsigned long AmiwResFindCalls, AmiwResFindWrong;
++static unsigned long AmiwResFindUs, AmiwResFindUsMax, AmiwResFindOver20;
++/// AmiWargus: for the statistics at the end of a game (mainloop.cpp)
++void AmiwResFindStats(unsigned long &calls, unsigned long &wrong)
++{
++	calls = AmiwResFindCalls;
++	wrong = AmiwResFindWrong;
++}
++void AmiwResFindTimes(unsigned long &us, unsigned long &usMax, unsigned long &over20)
++{
++	us = AmiwResFindUs;
++	usMax = AmiwResFindUsMax;
++	over20 = AmiwResFindOver20;
++}
++#endif
++
+ class ResourceUnitFinder
+ {
+ public:
+@@ -325,8 +342,53 @@ class ResourceUnitFinder
+ 		terrainTraversal.PushUnitPosAndNeighboor(worker);
+ 
+ 		ResourceUnitFinder resourceUnitFinder(unit, deposit, resource, maxRange, check_usage);
++#ifdef AMIWARGUS
++		// AmiWargus: the search floods the map from the worker and takes the mine with the lowest
++		// cost; it ended early only for a cost of zero, so it nearly always visited everything in
++		// range - the whole map for the AI (range 1000): 75 to 200 ms on a 68060, a visible hitch.
++		// The cost of a mine does not depend on the search (distance to the depot, workers
++		// assigned and waiting), so the lowest cost of all usable mines is known beforehand, and
++		// the flood can end at the first mine that has it: nothing found later could replace it
++		// (a later mine wins only with a lower cost). Same result, checked with
++		// AMIW_RESFIND_VERIFY=1 (both searches run, differences are counted in the output).
++		static const bool amiwVerify = getenv("AMIW_RESFIND_VERIFY") != nullptr;
++		static const bool amiwOff = getenv("AMIW_RESFIND") != nullptr && atoi(getenv("AMIW_RESFIND")) == 0;
++		const Uint64 amiwT0 = SDL_GetPerformanceCounter();
++		if (!amiwOff) {
++			for (CUnit *candidate : UnitManager->GetUnits()) {
++				if (resourceUnitFinder.res_finder(candidate) && resourceUnitFinder.MineIsUsable(*candidate)) {
++					ResourceUnitFinder_Cost cost;
++					cost.SetFrom(*candidate, deposit, check_usage);
++					if (!resourceUnitFinder.haveLowest || cost < resourceUnitFinder.lowestCost) {
++						resourceUnitFinder.lowestCost = cost;
++						resourceUnitFinder.haveLowest = true;
++					}
++				}
++			}
++		}
++#endif
+ 
+ 		terrainTraversal.Run(resourceUnitFinder);
++#ifdef AMIWARGUS
++		++AmiwResFindCalls;
++		{
++			const unsigned long us = static_cast<unsigned long>((SDL_GetPerformanceCounter() - amiwT0) * 1000000 / SDL_GetPerformanceFrequency());
++			AmiwResFindUs += us;
++			AmiwResFindUsMax = std::max(AmiwResFindUsMax, us);
++			AmiwResFindOver20 += us > 20000;
++		}
++		if (amiwVerify && !amiwOff) {
++			TerrainTraversal full;
++			full.SetSize(Map.Info.MapWidth, Map.Info.MapHeight);
++			full.Init();
++			full.PushUnitPosAndNeighboor(worker);
++			ResourceUnitFinder fullFinder(unit, deposit, resource, maxRange, check_usage);
++			full.Run(fullFinder);
++			if (fullFinder.resultMine != resourceUnitFinder.resultMine) {
++				++AmiwResFindWrong;
++			}
++		}
++#endif
+ 		return resourceUnitFinder.resultMine;
+ 	}
+ 
+@@ -373,6 +435,8 @@ class ResourceUnitFinder
+ 	CResourceFinder res_finder;
+ 	ResourceUnitFinder_Cost bestCost;
+ 	CUnit *resultMine = nullptr;
++	ResourceUnitFinder_Cost lowestCost; /// AmiWargus: the lowest cost of all usable mines (see find())
++	bool haveLowest = false;
+ };
+ 
+ bool ResourceUnitFinder::MineIsUsable(const CUnit &mine) const
+@@ -416,6 +480,9 @@ VisitResult ResourceUnitFinder::Visit(TerrainTraversal &terrainTraversal, const
+ 				return VisitResult::Finished;
+ 			}
+ 			bestCost = cost;
++			if (haveLowest && !(lowestCost < cost)) {
++				return VisitResult::Finished; // AmiWargus: no mine has a lower cost than this one
++			}
+ 		}
+ 	}
+ 	if (CanMoveToMask(pos, movemask)) { // reachable

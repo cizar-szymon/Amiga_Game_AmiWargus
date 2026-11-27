@@ -745,7 +745,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..da716459a 100644
+index 1bcd3803b..2fbd6899b 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -769,7 +769,7 @@ index 1bcd3803b..da716459a 100644
  
  	if (state == ScrollNone) {
  		return;
-@@ -182,15 +189,517 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
+@@ -182,15 +189,530 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
  **  This functions updates everything on screen. The map, the gui, the
  **  cursors.
  */
@@ -823,8 +823,21 @@ index 1bcd3803b..da716459a 100644
 +static bool AmiwMenuSendPart = false; /// this menu frame differs from the last one only in the scrolling text
 +static unsigned long AmiwMenuFramesLeftOut; /// menu frames that were not drawn (UpdateDisplay)
 +
++extern void AmiwResFindStats(unsigned long &calls, unsigned long &wrong); // unit_find.cpp
++extern void AmiwResFindTimes(unsigned long &us, unsigned long &usMax, unsigned long &over20);
++
 +static void AmiwPrintStats()
 +{
++	{
++		unsigned long amiwCalls = 0, amiwWrong = 0;
++		AmiwResFindStats(amiwCalls, amiwWrong);
++		unsigned long amiwUs = 0, amiwUsMax = 0, amiwOver20 = 0;
++		AmiwResFindTimes(amiwUs, amiwUsMax, amiwOver20);
++		fprintf(stdout, "AmiWargus resource search time: %lu us on average, longest %lu us, over 20 ms %lu\n",
++		        amiwCalls ? amiwUs / amiwCalls : 0, amiwUsMax, amiwOver20);
++		fprintf(stdout, "AmiWargus resource searches: %lu, different from the full search %lu%s\n", amiwCalls, amiwWrong,
++		        getenv("AMIW_RESFIND_VERIFY") ? "" : " (not checked, AMIW_RESFIND_VERIFY is not set)");
++	}
 +	fprintf(stdout, "AmiWargus game frames %lu: panel looked at: state or time %lu, input %lu, menu %lu, map-cell %lu; "
 +	        "cells drawn %lu (and %lu as a strip) skipped %lu late %lu, full frames %lu of %lu (menu or first %lu, colour cycle %lu, view moved %lu), scrolled on the card %lu; panel passes: dry %lu, drawn %lu (inside %lu rectangles in %lu passes, all sent %lu), blocks sent %lu; object passes: dry %lu, rectangles %lu, objects drawn %lu skipped %lu, cells deferred %lu, frames without map drawing %lu, menu frames left out %lu, partial panel passes redone whole %lu\n",
 +	        AmiwPanelWhy[0], AmiwPanelWhy[1], AmiwPanelWhy[2], AmiwPanelWhy[3], AmiwPanelWhy[4],
@@ -1290,7 +1303,7 @@ index 1bcd3803b..da716459a 100644
  
  		if (CursorState == CursorStates::Rectangle) {
  			DrawCursor();
-@@ -200,7 +709,122 @@ void UpdateDisplay()
+@@ -200,7 +722,122 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
@@ -1414,7 +1427,7 @@ index 1bcd3803b..da716459a 100644
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
  			}
-@@ -218,22 +842,175 @@ void UpdateDisplay()
+@@ -218,22 +855,175 @@ void UpdateDisplay()
  			UI.StatusLine.Draw();
  			UI.StatusLine.DrawCosts();
  			UI.ButtonPanel.Draw();
@@ -1591,7 +1604,7 @@ index 1bcd3803b..da716459a 100644
  	Invalidate();
  }
  
-@@ -263,10 +1040,10 @@ static void GameLogicLoop()
+@@ -263,10 +1053,10 @@ static void GameLogicLoop()
  		++GameCycle;
  		MultiPlayerReplayEachCycle();
  		NetworkCommands(); // Get network commands
@@ -1606,7 +1619,7 @@ index 1bcd3803b..da716459a 100644
  		UpdateTimer();      // update game timer
  
  
-@@ -284,6 +1061,7 @@ static void GameLogicLoop()
+@@ -284,6 +1074,7 @@ static void GameLogicLoop()
  			case 0: // At cycle 0, start all ai players...
  				if (GameCycle == 0) {
  					for (int player = 0; player < NumPlayers; ++player) {
@@ -1614,7 +1627,7 @@ index 1bcd3803b..da716459a 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -292,27 +1070,42 @@ static void GameLogicLoop()
+@@ -292,27 +1083,42 @@ static void GameLogicLoop()
  				break;
  			case 2:
  				break;
@@ -1661,7 +1674,7 @@ index 1bcd3803b..da716459a 100644
  		if (Preference.AutosaveMinutes != 0 && !IsNetworkGame() && !IsReplayGame() && GameCycle > 0 && (GameCycle % (CYCLES_PER_SECOND * 60 * Preference.AutosaveMinutes)) == 0) { // autosave every X minutes (default is 5), if the option is enabled
  		//Wyrmgus end
  			UI.StatusLine.Set(_("Autosave"));
-@@ -320,12 +1113,77 @@ static void GameLogicLoop()
+@@ -320,12 +1126,77 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -1741,7 +1754,7 @@ index 1bcd3803b..da716459a 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -336,6 +1194,11 @@ static void GameLogicLoop()
+@@ -336,6 +1207,11 @@ static void GameLogicLoop()
  #endif
  }
  
@@ -1753,7 +1766,7 @@ index 1bcd3803b..da716459a 100644
  static void DisplayLoop()
  {
  	/* update only if viewmode changed */
-@@ -346,8 +1209,10 @@ static void DisplayLoop()
+@@ -346,8 +1222,10 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -1764,7 +1777,7 @@ index 1bcd3803b..da716459a 100644
  	}
  
  	//
-@@ -362,10 +1227,21 @@ static void DisplayLoop()
+@@ -362,10 +1240,21 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  
@@ -1789,7 +1802,7 @@ index 1bcd3803b..da716459a 100644
  	}
  }
  
-@@ -396,6 +1272,7 @@ void GameMainLoop(bool clean)
+@@ -396,6 +1285,7 @@ void GameMainLoop(bool clean)
  	old_callbacks = GetCallbacks();
  	SetCallbacks(&GameCallbacks);
  
