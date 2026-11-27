@@ -52,3 +52,20 @@ index d3818a3d5..e0d041c11 100644
  
  	SetCallbacks(old_callbacks);
  }
+diff --git a/src/ui/ui.cpp b/src/ui/ui.cpp
+index dc4e82f01..aa3cce0f8 100644
+--- a/src/ui/ui.cpp
++++ b/src/ui/ui.cpp
+@@ -77,6 +77,12 @@ CUserInterface UI;
+ */
+ void ShowLoadProgress(const char *fmt, ...)
+ {
++#ifdef AMIWARGUS
++	// AmiWargus: no file and directory names at the bottom of the screen while loading
++	// (user's decision 27.11.2026)
++	(void)fmt;
++	return;
++#endif
+ 	va_list va;
+ 	char temp[4096];
+ 	static unsigned int lastProgressUpdate = SDL_GetTicks();
