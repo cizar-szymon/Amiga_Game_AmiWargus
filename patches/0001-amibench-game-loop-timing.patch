@@ -679,7 +679,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..4de0ecc1c 100644
+index 1bcd3803b..004ce3956 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -1456,7 +1456,7 @@ index 1bcd3803b..4de0ecc1c 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -292,22 +978,31 @@ static void GameLogicLoop()
+@@ -292,27 +978,42 @@ static void GameLogicLoop()
  				break;
  			case 2:
  				break;
@@ -1492,7 +1492,18 @@ index 1bcd3803b..4de0ecc1c 100644
  					PlayersEachSecond(player);
  				}
  			}
-@@ -320,12 +1015,48 @@ static void GameLogicLoop()
+ 		}
+ 
++#ifdef AMIWARGUS
++		// AmiWargus: no autosave by default (decision of the user, 27.11.2026: the save stops the game
++		// for 3 to 4.5 s without a word on the screen). Variable AMIW_AUTOSAVE=<minutes> turns it on.
++		static const char *const amiwAutosaveText = getenv("AMIW_AUTOSAVE");
++		Preference.AutosaveMinutes = amiwAutosaveText ? atoi(amiwAutosaveText) : 0;
++#endif
+ 		if (Preference.AutosaveMinutes != 0 && !IsNetworkGame() && !IsReplayGame() && GameCycle > 0 && (GameCycle % (CYCLES_PER_SECOND * 60 * Preference.AutosaveMinutes)) == 0) { // autosave every X minutes (default is 5), if the option is enabled
+ 		//Wyrmgus end
+ 			UI.StatusLine.Set(_("Autosave"));
+@@ -320,12 +1021,48 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -1543,7 +1554,7 @@ index 1bcd3803b..4de0ecc1c 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -336,6 +1067,11 @@ static void GameLogicLoop()
+@@ -336,6 +1073,11 @@ static void GameLogicLoop()
  #endif
  }
  
@@ -1555,7 +1566,7 @@ index 1bcd3803b..4de0ecc1c 100644
  static void DisplayLoop()
  {
  	/* update only if viewmode changed */
-@@ -346,8 +1082,10 @@ static void DisplayLoop()
+@@ -346,8 +1088,10 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -1566,7 +1577,7 @@ index 1bcd3803b..4de0ecc1c 100644
  	}
  
  	//
-@@ -362,10 +1100,21 @@ static void DisplayLoop()
+@@ -362,10 +1106,21 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  
@@ -1591,3 +1602,11 @@ index 1bcd3803b..4de0ecc1c 100644
  	}
  }
  
+@@ -396,6 +1151,7 @@ void GameMainLoop(bool clean)
+ 	old_callbacks = GetCallbacks();
+ 	SetCallbacks(&GameCallbacks);
+ 
++	fprintf(stdout, "AmiWargus game loop starts %lu ms after the program start\n", static_cast<unsigned long>(SDL_GetTicks()));
+ 	SetVideoSync();
+ 	GameCursor = UI.Point.Cursor;
+ 	if (clean) {

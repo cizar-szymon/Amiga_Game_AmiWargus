@@ -1,8 +1,8 @@
 ; AmiWargus: an unattended game at the normal pace (frame waits on, no -b), 8 AI players on the
 ; revealed map, the view scrolling back and forth over a base, for <cycles> game cycles.
-; Shows what the frame skipping does: Execute run-pace <program dir> <data dir> <cycles> <skip 1|0>
+; Shows what the frame skipping does: Execute run-pace <program dir> <data dir> <cycles> <skip 1|0> [NOSOUND]
 ; Output: RAM:amiw-out.txt (lines "AmiWargus measured pace", "frame to frame").
-.KEY prog/A,data/A,cycles/A,skip/A
+.KEY prog/A,data/A,cycles/A,skip/A,nosound
 .BRA {
 .KET }
 FailAt 21
@@ -10,7 +10,11 @@ Unset AMIW_HEADLESS
 Unset AMIW_BENCH_FF
 Unset AMIW_BENCH_PLAY
 Unset AMIW_PROFILE
-Set SDL_AUDIODRIVER dummy
+Unset SDL_AUDIODRIVER
+Unset AMIW_NOSOUND
+IF "{nosound}" EQ "NOSOUND"
+  Set AMIW_NOSOUND 1
+ENDIF
 Set AMIW_BENCH {cycles}
 Set AMIW_BENCH_STEP 500
 Set AMIW_BENCH_SCROLL 24
@@ -21,3 +25,4 @@ Delete RAM:amiw-out.txt RAM:amibench.txt QUIET
 Unset AMIW_BENCH
 Unset AMIW_BENCH_SCROLL
 Unset AMIW_FRAMESKIP
+Unset AMIW_NOSOUND

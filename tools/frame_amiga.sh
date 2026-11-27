@@ -7,6 +7,7 @@
 #          <cycles> cycles with every frame drawn
 #   -type 0: normal game with the fog of war (default 1: machine against machine, map revealed)
 #   -ais N: AI players; -scroll D: the map scrolls all the time (1 up, 2 down, 4 left, 8 right)
+#   -sound: with sound through Paula (the run is silent without it)
 #   defaults: Amiga 1 (C:/amiga-dev/amiagent.cfg, lock amiga1), 100 cycles, 120 s
 # Result file: build/amiga/amibench.txt
 cd "$(dirname "$0")/.."
@@ -19,6 +20,7 @@ FF=0
 GTYPE=1
 AIS=8
 SCROLL=0
+SOUND=OFF
 while [ $# -gt 0 ]; do
   case "$1" in
     -tips) KEEP_TIPS=1; shift ;;
@@ -26,6 +28,7 @@ while [ $# -gt 0 ]; do
     -type) GTYPE=$2; [ "$2" = 0 ] && AIS=7; shift 2 ;;
     -ais) AIS=$2; shift 2 ;;
     -scroll) SCROLL=$2; shift 2 ;;
+    -sound) SOUND=ON; shift ;;
     -cfg) CFG=$2; shift 2 ;;
     -lock) LOCK=$2; shift 2 ;;
     -shot) SHOT=$2; shift 2 ;;
@@ -41,7 +44,7 @@ trap 'python C:/amiga-dev/locks/lock.py release $LOCK amiwargus >/dev/null' EXIT
 if timeout 20 $R run Status 2>/dev/null | grep -q stratagus; then echo "stratagus already runs there"; exit 1; fi
 timeout 300 $R put build/amiga/stratagus $D/stratagus | tail -1
 timeout 60 $R put tools/amiga/run-bench $D/run-bench >/dev/null
-timeout 30 $R start "Execute $D/run-bench $D/ $D/data $((FF + CYCLES)) 50 $FF scripts/singleplayer.lua ON $GTYPE $AIS $SCROLL" >/dev/null
+timeout 30 $R start "Execute $D/run-bench $D/ $D/data $((FF + CYCLES)) 50 $FF scripts/singleplayer.lua ON $GTYPE $AIS $SCROLL $SOUND" >/dev/null
 T0=$(date +%s)
 SHOT_DONE=0
 ESC_DONE=0
@@ -53,6 +56,10 @@ while :; do
   # so it is closed with Esc to measure the normal game picture (-tips keeps it)
   if [ $KEEP_TIPS = 0 ] && [ $ESC_DONE = 0 ] && [ $(( $(date +%s) - T0 )) -gt 25 ]; then
     timeout 20 $R key esc --window "" >/dev/null 2>&1; ESC_DONE=1
+  fi
+  # with sound the game loads longer (all effects are read at the start): Esc every 10 s up to 150 s
+  if [ $KEEP_TIPS = 0 ] && [ $ESC_DONE -ge 1 ] && [ $(( $(date +%s) - T0 )) -gt $(( 25 + ESC_DONE * 10 )) ] && [ $ESC_DONE -lt 13 ]; then
+    timeout 20 $R key esc --window "" >/dev/null 2>&1; ESC_DONE=$(( ESC_DONE + 1 ))
   fi
   if [ -n "$SHOT" ] && [ $SHOT_DONE = 0 ] && [ $(( $(date +%s) - T0 )) -gt 40 ]; then
     timeout 90 $R shot "$SHOT" >/dev/null 2>&1; SHOT_DONE=1

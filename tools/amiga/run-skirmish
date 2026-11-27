@@ -9,7 +9,7 @@ FailAt 21
 Unset AMIW_HEADLESS
 Unset AMIW_BENCH
 Unset AMIW_PROFILE
-Set SDL_AUDIODRIVER dummy
+Unset SDL_AUDIODRIVER
 Set AMIW_FRAMESKIP {skip$1}
 Delete RAM:amiw-out.txt QUIET
 {prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W 640x480 -c scripts/singleplayer.lua -G "map={map$maps/skirmish/(8)garden-of-war.smp.gz},type=0,aiplayers={ais$2}"

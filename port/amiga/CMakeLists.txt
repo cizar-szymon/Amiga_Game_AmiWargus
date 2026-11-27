@@ -18,9 +18,9 @@ file(GLOB SDL_PUBLIC "${TP}/SDL/include/*.h")
 file(COPY ${SDL_PUBLIC} DESTINATION "${SDLINC}")
 file(COPY "${PORT}/sdl/SDL_config.h" DESTINATION "${SDLINC}")
 
-# ---- SDL2 core (its surface / blit / event / RWops code, dummy drivers for now)
+# ---- SDL2 core (its surface / blit / event / RWops code, own drivers for video, audio and the timer in port/amiga/sdl)
 file(GLOB SDL_SRC
-  "${TP}/SDL/src/*.c" "${TP}/SDL/src/atomic/*.c" "${TP}/SDL/src/audio/*.c" "${TP}/SDL/src/audio/dummy/*.c"
+  "${TP}/SDL/src/*.c" "${TP}/SDL/src/atomic/*.c" "${TP}/SDL/src/audio/*.c"
   "${TP}/SDL/src/cpuinfo/*.c" "${TP}/SDL/src/events/*.c" "${TP}/SDL/src/file/*.c"
   "${TP}/SDL/src/render/*.c" "${TP}/SDL/src/render/software/*.c" "${TP}/SDL/src/stdlib/*.c"
   "${TP}/SDL/src/thread/*.c" "${TP}/SDL/src/thread/generic/*.c"
@@ -33,7 +33,8 @@ file(GLOB SDL_SRC
   "${TP}/SDL/src/sensor/*.c" "${TP}/SDL/src/sensor/dummy/*.c")
 # SDL/src/timer is not built at all (it needs threads): port/amiga/sdl/amiga_timer.c has the whole timer
 # SDL/src/video/dummy is not built either: port/amiga/sdl/amiga_video.c defines DUMMY_bootstrap (Picasso96 driver)
-add_library(sdl2 STATIC ${SDL_SRC} "${PORT}/sdl/amiga_timer.c" "${PORT}/sdl/amiga_video.c")
+add_library(sdl2 STATIC ${SDL_SRC} "${PORT}/sdl/amiga_timer.c" "${PORT}/sdl/amiga_video.c"
+  "${PORT}/sdl/amiga_audio.c") # amiga_audio.c defines DUMMYAUDIO_bootstrap (Paula driver)
 target_include_directories(sdl2 PUBLIC "${SDLINC}" PRIVATE "${TP}/SDL/src" "${TP}/SDL/src/video/khronos")
 # SDL_dynapi.h refuses SDL_DYNAMIC_API on the command line; SDL_THREAD_SAFETY_ANALYSIS is one of its
 # own switches that turn the dynamic API off (and it changes nothing else with gcc).

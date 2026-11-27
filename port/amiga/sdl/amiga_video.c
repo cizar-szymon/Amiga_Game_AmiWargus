@@ -678,10 +678,14 @@ static void AMI_SendText(UWORD code, UWORD qualifier)
     }
 }
 
+extern void AMIW_AudioPump(void); /* amiga_audio.c: the sound is fed from here, once a frame */
+
 static void AMI_PumpEvents(_THIS)
 {
     struct IntuiMessage *m;
     (void)_this;
+
+    AMIW_AudioPump();
 
     if (SetSignal(0, 0) & SIGBREAKF_CTRL_C) {
         SetSignal(0, SIGBREAKF_CTRL_C);

@@ -1,0 +1,20 @@
+diff --git a/src/sound/sound_server.cpp b/src/sound/sound_server.cpp
+index 8c871e19c..c123de990 100644
+--- a/src/sound/sound_server.cpp
++++ b/src/sound/sound_server.cpp
+@@ -718,7 +718,15 @@ static bool InitSdlSound()
+ #endif
+ 	// just activate everything we can by setting all bits
+ 	Mix_Init(std::numeric_limits<unsigned int>::max());
++#ifdef AMIWARGUS
++	// AmiWargus: the format Paula plays (port/amiga/sdl/amiga_audio.c): 8 bits signed, one channel,
++	// at 11025 Hz - the rate of the game's own sounds (291 of 297 files are 11025 Hz, 8 bits, mono).
++	// SDL_mixer converts every sound to the device format when it is loaded; at 22050 Hz that was
++	// SDL's resampler for 4.4 MB of samples: 94 s of loading on a 68060. Blocks of 512 samples (46 ms).
++	if (Mix_OpenAudio(11025, AUDIO_S8, 1, 512)) {
++#else
+ 	if (Mix_OpenAudio(MIX_DEFAULT_FREQUENCY, MIX_DEFAULT_FORMAT, MIX_DEFAULT_CHANNELS, 1024)) {
++#endif
+ 		ErrorPrint("Couldn't open audio: %s\n", SDL_GetError());
+ 		return false;
+ 	} else {

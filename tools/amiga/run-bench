@@ -6,7 +6,7 @@
 ; Example: Execute AMIW:run-bench AMIW: AMIWDATA: 900 300 900 scripts/singleplayer.lua
 ; Variables are set with "Set" (local): getenv() of libnix does not see "SetEnv" (global) ones.
 ; Results: RAM:amibench.txt (timing), RAM:amiw-prof.txt (sampling profiler, tools/prof.sh), RAM:amiw-out.txt (program output), RAM:amiw-trace.txt (traced builds).
-.KEY prog/A,data/A,last/A,step/A,ff/A,script/A,show,gtype,ais,scroll
+.KEY prog/A,data/A,last/A,step/A,ff/A,script/A,show,gtype,ais,scroll,sound
 .BRA {
 .KET }
 FailAt 21
@@ -14,7 +14,12 @@ Set AMIW_HEADLESS 1
 IF "{show}" EQ "ON"
   Unset AMIW_HEADLESS
 ENDIF
-Set SDL_AUDIODRIVER dummy
+; eleventh argument ON: with sound (Paula); else the run is silent
+Unset SDL_AUDIODRIVER
+Set AMIW_NOSOUND 1
+IF "{sound}" EQ "ON"
+  Unset AMIW_NOSOUND
+ENDIF
 Set AMIW_BENCH {last}
 Set AMIW_BENCH_STEP {step}
 Set AMIW_BENCH_FF {ff}

@@ -990,6 +990,47 @@ odcinku cykl trwa 33 ms (logika jednostek 8,2 i AI 7,3 ms). Autozapis w cyklu 18
   prędkość myszy Wargusa; ok. 29 pikseli na klatkę). Tryb porównania na Amidze 2 z tym krokiem przewijania nad bazą:
   300 klatek, 261 przewiniętych, **0 różnic**.
 
+### Dźwięk: efekty przez Paulę (27.11.2026); autozapis wyłączony
+
+**Decyzje użytkownika:** autozapis wyłączyć; efekty teraz, muzyka z MIDI przeliczona na PC na gotowe próbki jako drugi
+krok.
+
+**Autozapis:** na Amidze `Preference.AutosaveMinutes = 0` (pętla główna); `AMIW_AUTOSAVE=<minuty>` włącza.
+
+**Sterownik `port/amiga/sdl/amiga_audio.c`** (zajmuje miejsce sterownika „dummy” SDL: definiuje
+`DUMMYAUDIO_bootstrap`, nazwa `paula`):
+- `audio.device`, jeden kanał lewy i jeden prawy (mapa przydziału 3, 5, 10, 12), 8 bitów ze znakiem, mono – ten sam
+  blok na obu kanałach; bufory w Chip RAM;
+- SDL jest zbudowane bez wątków, więc sterownik „ma własny wątek” w rozumieniu SDL, a jest nim pętla gry:
+  `AMIW_AudioPump()` wołane raz na klatkę z pompy zdarzeń sterownika obrazu miksuje (wywołanie zwrotne SDL_mixer)
+  i dosyła bloki; w kolejce `audio.device` stoją 3 bloki (3 × 512 próbek przy 11 025 Hz = 139 ms), żeby dźwięk
+  przetrwał wolną klatkę. Gdy gra nie pompuje dłużej (ładowanie, długie przycięcie), Paula dogrywa kolejkę i milknie;
+- `BeginIO` wołane wprost przez wektor urządzenia (−30): `amiga.lib` nie wolno łączyć z libnix, a `SendIO` zeruje
+  `io_Flags` (ginie `ADIOF_PERVOL`);
+- sprzątanie także przez `atexit` (przerwane zapisy są odbierane, kanały oddane);
+- `AMIW_NOSOUND=1`: urządzenie się nie otwiera, gra idzie bez dźwięku (sterownik musi istnieć, inaczej `SDL_Init` pada
+  i program kończy się zaraz po starcie – tak było przy `SDL_AUDIODRIVER=dummy` po usunięciu sterownika „dummy”).
+
+**Format (łatka 0008, `sound_server.cpp`):** `Mix_OpenAudio(11025, AUDIO_S8, 1, 512)`. Dźwięki gry to 297 plików WAV,
+4,4 MB: 291 × 11 025 Hz 8 bitów mono, 4 × 22 050 Hz, 2 × 16 bitów. Przy 22 050 Hz SDL_mixer przeliczał wszystko na
+starcie wolnym resamplerem SDL: **ładowanie 124 s zamiast 30 s**. Przy 11 025 Hz zostaje sama zamiana formatu.
+
+**Pomiary, Amiga 2, scena 8 AI po 4 minutach gry (98 jednostek), przebieg `-b`:**
+
+| | bez dźwięku | dźwięk 22 050 Hz | dźwięk 11 025 Hz |
+|---|---|---|---|
+| czas do startu pętli gry | 29,6 s | 123,6 s | **46,0 s** |
+| ms na cykl | 12,3 | 13,1 | **12,7** |
+| pompa zdarzeń z miksowaniem (ms na cykl) | 0,15 | 0,90 | 0,47 |
+
+Miksowanie przy 11 025 Hz: ok. 0,3 ms na cykl przebiegu `-b`, czyli ok. 2,5% czasu procesora.
+**Sprzątanie:** `Avail` (po `Avail FLUSH`) przed i po grze z dźwiękiem, zakończonej normalnie i przez Ctrl-C:
+Chip RAM bez zmian (2 024 376 wolne), Fast RAM bez ubytku.
+
+**Do zrobienia:** 16 s dłuższe ładowanie (odczyt i zamiana 297 plików – wczytywać przy pierwszym użyciu albo własna
+zamiana U8→S8); ocena użytkownika, jak to brzmi (nie mam jak tego usłyszeć); przerwy w dźwięku przy przycięciach ponad
+139 ms; muzyka; głośność i przełącznik w ustawieniach; narzędzia `frame_amiga.sh -sound`, `run-pace … NOSOUND`.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
