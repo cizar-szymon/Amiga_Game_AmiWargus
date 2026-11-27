@@ -1354,6 +1354,27 @@ czasy co do 0,1 ms.
 znalazło drogi; najdłuższe 89 ms, 36 dłuższych niż 5 ms. Pojedyncze przycięcia do 89 ms zostają (wyszukania, które
 dochodzą do limitu kroków) – skrócenie limitu zmieniłoby zachowanie gry, więc bez decyzji użytkownika nie ruszane.
 
+### Pierwsza misja kampanii przeszła z menu do końca (użytkownik, Amiga 1, 27.11.2026)
+
+Użytkownik: menu → kampania → misja 1 → wygrana → następna misja się wczytała → wyjście z gry; „było ok”.
+Start `tools/amiga/run-play` (jak z ikony, z licznikami i profilerem). Pliki: `docs/play-amiga1-mission1-*-2026-11-27.txt`.
+
+- **Tempo:** prędkość 23 (cel 31,25 ms na cykl). 13 z 15 okresów po 900 cykli: 31,2–32,9 ms; dwa: 35,4 i 37,2 ms.
+- **Podział czasu** (12–19 jednostek): logika 0,5–1,0 ms, mgła 0,3–0,4, rysowanie 9–17 ms (tło mapy 5,5 ms),
+  wysyłanie 2,3–6,9 ms, czekanie 10–18 ms. 1025 klatek pominiętych z 13 672.
+- **Na co idzie rysowanie:** średnio 19,6 pola mapy na klatkę przez całą misję i ani jednej klatki bez rysowania mapy
+  (`frames without map drawing 0`); profil: blity 8→32 bity 24% i zamiana na 16 bitów 23% próbek. Najbardziej
+  prawdopodobna przyczyna: pola wody z cyklem kolorów (co trzeci krok cyklu) – do potwierdzenia przełącznikiem.
+- **Odstępy między klatkami:** 12 405, średnio 33,5 ms; ponad 50 ms 699 (5,6%), ponad 100 ms 64; najdłuższe 335 ms
+  (cykl 90: pierwsze rysowanie mgły), 210, 205, 179, 173 ms. Lista z profilem obejmuje tylko pierwsze 24 odstępy
+  (do cyklu 904): 18 to samo rysowanie i wysyłanie, 4 pierwsze użycie grafiki, 1 mgła, 1 skrypt. Przyczyn późniejszych
+  długich odstępów nie znam – licznik trzeba zmienić tak, żeby trzymał najdłuższe, nie pierwsze.
+- **Wczytanie misji:** 5,3 s (pierwsza), 3,9 s (druga). Przewijany tekst odprawy: 52 ms od kroku do kroku.
+- **Dźwięk:** 33 przerwy na 10 289 bloków; najdłuższa przerwa w dosyłaniu 3,7 s (wczytywanie).
+- **Pamięć:** `Avail FLUSH` przed 213 788 152, po 213 661 432 wolnego Fast – 126 KB mniej; do sprawdzenia, czy rośnie
+  przy kolejnych uruchomieniach.
+- **Błąd licznika:** „measured pace” liczy tylko ostatnią pętlę gry (tu 12 cykli drugiej misji).
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

@@ -1,0 +1,24 @@
+; AmiWargus: the game from its main menu, as from the icon (player's files in <program dir>user),
+; with the timers and the sampling profiler watching whatever is played.
+; Usage: Execute run-play <program dir> <data dir>
+; Output: RAM:amiw-out.txt, RAM:amibench.txt (one line every 900 cycles), RAM:amiw-prof.txt.
+.KEY prog/A,data/A
+.BRA {
+.KET }
+FailAt 21
+Unset AMIW_HEADLESS
+Unset AMIW_BENCH_SCROLL
+Unset AMIW_BENCH_FF
+Unset AMIW_BENCH_FOLLOW
+Unset AMIW_NOSOUND
+Unset SDL_AUDIODRIVER
+Set AMIW_PROFILE 1
+Set AMIW_BENCH 100000000
+Set AMIW_BENCH_STEP 900
+Set AMIW_BENCH_PLAY 1
+Set AMIW_BENCH_OUT RAM:amibench.txt
+Delete RAM:amiw-out.txt RAM:amibench.txt RAM:amiw-prof.txt QUIET
+{prog}stratagus >RAM:amiw-out.txt -d {data} -u {prog}user -W 640x480
+Unset AMIW_BENCH
+Unset AMIW_BENCH_PLAY
+Unset AMIW_PROFILE
