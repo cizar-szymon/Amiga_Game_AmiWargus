@@ -1,0 +1,39 @@
+diff --git a/src/ui/mouse.cpp b/src/ui/mouse.cpp
+index f4338a07f..c6c018e0e 100644
+--- a/src/ui/mouse.cpp
++++ b/src/ui/mouse.cpp
+@@ -66,6 +66,16 @@
+ #include <guisan/actionevent.hpp>
+ #include <stdexcept>
+ 
++// AmiWargus: the order lines of the selected units stay for half a second after an order
++// (user's decision 27.11.2026: with a whole group selected they slow the game down while they
++// are drawn). Upstream: 30 cycles, 0.8 to 0.9 s here. The game runs 2 * CyclesPerSecond cycles
++// in a second (see GetRefreshRate() in sdl.cpp), so CyclesPerSecond cycles are half a second.
++#ifdef AMIWARGUS
++#define AMIW_ORDER_CYCLES CyclesPerSecond
++#else
++#define AMIW_ORDER_CYCLES CYCLES_PER_SECOND
++#endif
++
+ /*----------------------------------------------------------------------------
+ --  Variables
+ ----------------------------------------------------------------------------*/
+@@ -704,7 +714,7 @@ void DoRightButton(const PixelPos &mapPixelPos)
+ 
+ 		DoRightButton_ForSelectedUnit(unit, dest, pos, acknowledged);
+ 	}
+-	ShowOrdersCount = GameCycle + Preference.ShowOrders * CYCLES_PER_SECOND;
++	ShowOrdersCount = GameCycle + Preference.ShowOrders * AMIW_ORDER_CYCLES;
+ }
+ 
+ /**
+@@ -1533,7 +1543,7 @@ static void SendCommand(const Vec2i &tilePos)
+ 				break;
+ 			}
+ 		}
+-		ShowOrdersCount = GameCycle + Preference.ShowOrders * CYCLES_PER_SECOND;
++		ShowOrdersCount = GameCycle + Preference.ShowOrders * AMIW_ORDER_CYCLES;
+ 	}
+ }
+ 
