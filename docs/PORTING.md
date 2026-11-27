@@ -1074,6 +1074,23 @@ zmian (46 s).
 **Do zrobienia:** głośność i wyłączniki w ustawieniach; odczyt z dysku w pętli gry może dać przycięcie przy wolnej
 karcie SD (nie zaobserwowane); ewentualnie 22 kHz dla samej muzyki.
 
+### Muzyka rwała się w menu z wieloma przyciskami (zgłoszenie użytkownika, 27.11.2026)
+
+**Przyczyna:** menu i okna dialogowe rysują i wysyłają cały ekran w każdej klatce (180 ms i więcej, w oknie preferencji
+dłużej niż 279 ms kolejki dźwięku), a dźwięk był dosyłany raz na klatkę.
+
+**Zmiany:**
+- **Menu bez zmian nie jest rysowane w każdej klatce** (`UpdateDisplay`): gdy nic nie wpisano, nie kliknięto i nie
+  ruszono myszą, a otwarte jest to samo menu, rysowanie najwyżej co 400 ms; po każdym zdarzeniu wejścia od razu.
+  Wskaźnik jest sprzętowy i na to nie czeka. `AMIW_MENU_ALWAYS=1` – jak dawniej. Skutek uboczny: rzeczy animowane
+  w menu bez udziału gracza (np. przewijane napisy końcowe) odświeżają się 2,5 raza na sekundę – do sprawdzenia.
+- **Dźwięk jest dosyłany także w środku długiej klatki:** przed i po rysowaniu okien (`UpdateDisplay`) i co 64 wiersze
+  przy wysyłaniu szerokiego obszaru na kartę (`AMI_Send`).
+
+**Test, Amiga 2,** okno porady otwarte przez cały przebieg: 1361 klatek menu pominiętych, **2 przerwy w dźwięku**
+na 1232 bloki (pierwsza wersja: jedna przerwa na klatkę), blok wraca po 146 ms (kolejka normalnej długości), najdłuższy
+odstęp między dosłaniami 233 ms.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

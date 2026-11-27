@@ -430,6 +430,8 @@ static void AMI_Convert16(const ULONG *src, UWORD *dst, int n)
    The source is always given as a pointer to the first pixel with SrcX = SrcY = 0 (a call with
    SrcX/SrcY other than 0 was in the build that stopped answering on the Warp 1260, cause not
    proven). */
+extern void AMIW_AudioPump(void);
+
 static void AMI_Send(const UBYTE *pixels, int pitch, int x, int y, int w, int h)
 {
     struct RenderInfo ri;
@@ -442,6 +444,9 @@ static void AMI_Send(const UBYTE *pixels, int pitch, int x, int y, int w, int h)
             AMI_Convert16((const ULONG *)src, (UWORD *)dst, w);
             src += pitch;
             dst += amiHeldRi.BytesPerRow;
+            if ((r & 63) == 63 && w > 320) {
+                AMIW_AudioPump(); /* a whole screen takes 55 ms: the sound is fed on the way */
+            }
         }
         return;
     }

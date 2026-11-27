@@ -679,7 +679,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..004ce3956 100644
+index 1bcd3803b..959f8d1bb 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -703,7 +703,7 @@ index 1bcd3803b..004ce3956 100644
  
  	if (state == ScrollNone) {
  		return;
-@@ -182,15 +189,476 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
+@@ -182,15 +189,505 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
  **  This functions updates everything on screen. The map, the gui, the
  **  cursors.
  */
@@ -748,15 +748,17 @@ index 1bcd3803b..004ce3956 100644
 +
 +static unsigned long AmiwFramesSkippedForStats();
 +
++static unsigned long AmiwMenuFramesLeftOut; /// menu frames that were not drawn (UpdateDisplay)
++
 +static void AmiwPrintStats()
 +{
 +	fprintf(stdout, "AmiWargus game frames %lu: panel looked at: state or time %lu, input %lu, menu %lu, map-cell %lu; "
-+	        "cells drawn %lu (and %lu as a strip) skipped %lu late %lu, full frames %lu of %lu (menu or first %lu, colour cycle %lu, view moved %lu), scrolled on the card %lu; panel passes: dry %lu, drawn %lu (inside %lu rectangles in %lu passes, all sent %lu), blocks sent %lu; object passes: dry %lu, rectangles %lu, objects drawn %lu skipped %lu, cells deferred %lu, frames without map drawing %lu\n",
++	        "cells drawn %lu (and %lu as a strip) skipped %lu late %lu, full frames %lu of %lu (menu or first %lu, colour cycle %lu, view moved %lu), scrolled on the card %lu; panel passes: dry %lu, drawn %lu (inside %lu rectangles in %lu passes, all sent %lu), blocks sent %lu; object passes: dry %lu, rectangles %lu, objects drawn %lu skipped %lu, cells deferred %lu, frames without map drawing %lu, menu frames left out %lu\n",
 +	        AmiwPanelWhy[0], AmiwPanelWhy[1], AmiwPanelWhy[2], AmiwPanelWhy[3], AmiwPanelWhy[4],
 +	        amiwincr::S.statDrawn, amiwincr::S.statStrip, amiwincr::S.statSkipped, amiwincr::S.statLate, amiwincr::S.statFull,
 +	        amiwincr::S.statFrames, amiwincr::S.statWhy[0], amiwincr::S.statWhy[1], amiwincr::S.statWhy[3], amiwincr::S.statScroll,
 +	        amiwincr::P.statDry, amiwincr::P.statDrawn, amiwincr::P.statClipRects, amiwincr::P.statPartial, amiwincr::P.statAll, amiwincr::P.statBlocks,
-+	        amiwincr::O.statDry, amiwincr::O.statRects, amiwincr::O.statObjDrawn, amiwincr::O.statObjSkipped, amiwincr::S.statDeferred, amiwincr::S.statSame);
++	        amiwincr::O.statDry, amiwincr::O.statRects, amiwincr::O.statObjDrawn, amiwincr::O.statObjSkipped, amiwincr::S.statDeferred, amiwincr::S.statSame, AmiwMenuFramesLeftOut);
 +	fprintf(stdout, "AmiWargus frame to frame: %lu gaps, average %lu us, longest %lu us, over 33 ms %lu, over 50 ms %lu, over 100 ms %lu; the longest (us at cycle):",
 +	        AmiwGapCount, AmiwGapCount ? AmiwGapSumUs / AmiwGapCount : 0, AmiwGapMaxUs, AmiwGapOver33, AmiwGapOver50, AmiwGapOver100);
 +	for (int i = 0; i < 5; ++i) {
@@ -1093,6 +1095,9 @@ index 1bcd3803b..004ce3956 100644
 +}
 +#endif
 +
++#ifdef AMIWARGUS
++extern "C" void AMIW_AudioPump(void);
++#endif
 +extern unsigned AmiwInputSerialAll;
 +extern unsigned AmiwMessagesState();
 +extern unsigned AmiwCycleCount();
@@ -1116,6 +1121,30 @@ index 1bcd3803b..004ce3956 100644
 +	if (amiwFullNow || amiwFullBefore) {
 +		amiwincr::InvalidateAll();
 +	}
++#ifdef AMIWARGUS
++	// AmiWargus: a menu or a dialog draws and sends the whole screen (180 ms and more on a 68060,
++	// with many buttons). When nothing was typed, clicked or moved and the same menu is open, it is
++	// drawn at most every 400 ms; at once after any input. The pointer is a hardware sprite and does
++	// not wait for this. Variable AMIW_MENU_ALWAYS=1: every frame, as before.
++	if (amiwFullNow && !AmiwVerifying && !BigMapMode && Editor.Running == EditorNotRunning) {
++		static unsigned amiwMenuInput = ~0u;
++		static Uint32 amiwMenuDrawn = 0;
++		static const void *amiwMenuTop = nullptr;
++		static bool amiwMenuRunning = false;
++		static const bool amiwMenuAlways = getenv("AMIW_MENU_ALWAYS") != nullptr;
++		const Uint32 amiwNow = SDL_GetTicks();
++		const void *amiwTop = Gui ? static_cast<const void *>(Gui->getTop()) : nullptr;
++		if (!amiwMenuAlways && AmiwInputSerialAll == amiwMenuInput && amiwTop == amiwMenuTop
++			&& GameRunning == amiwMenuRunning && amiwNow - amiwMenuDrawn < 400) {
++			++AmiwMenuFramesLeftOut;
++			return;
++		}
++		amiwMenuInput = AmiwInputSerialAll;
++		amiwMenuDrawn = amiwNow;
++		amiwMenuTop = amiwTop;
++		amiwMenuRunning = GameRunning;
++	}
++#endif
 +	if (!AmiwVerifying) {
 +		amiwFullBefore = amiwFullNow;
 +	}
@@ -1183,7 +1212,7 @@ index 1bcd3803b..004ce3956 100644
  
  		if (CursorState == CursorStates::Rectangle) {
  			DrawCursor();
-@@ -200,7 +668,122 @@ void UpdateDisplay()
+@@ -200,7 +697,122 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
@@ -1307,7 +1336,7 @@ index 1bcd3803b..004ce3956 100644
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
  			}
-@@ -218,22 +801,124 @@ void UpdateDisplay()
+@@ -218,22 +830,130 @@ void UpdateDisplay()
  			UI.StatusLine.Draw();
  			UI.StatusLine.DrawCosts();
  			UI.ButtonPanel.Draw();
@@ -1378,21 +1407,27 @@ index 1bcd3803b..004ce3956 100644
 +					amiwincr::PanelCommit(false, [](int x, int y, int w, int h) { AmiwPresentPanelRect(x, y, w, h); });
 +				}
 +			}
- 		}
++		}
 +#else
 +		if (!BigMapMode) {
 +			amiwDrawPanel();
-+		}
+ 		}
 +#endif
  
 +		amiwincr::EndPanel(); // AmiWargus: the timer is drawn in every frame, as an object over the map
  		DrawTimer();
  	}
  
++#ifdef AMIWARGUS
++	AMIW_AudioPump(); // the sound is fed between the parts of a long frame as well
++#endif
 +	amibench::Scope benchGui(amibench::DrawGui);
  	DrawPieMenu(); // draw pie menu only if needed
  
  	DrawGuichanWidgets();
++#ifdef AMIWARGUS
++	AMIW_AudioPump();
++#endif
  
 -	if (CursorState != CursorStates::Rectangle) {
 +	// AmiWargus: no cursor drawn into the frame buffer while the map view scrolls inside the card
@@ -1433,7 +1468,7 @@ index 1bcd3803b..004ce3956 100644
  	Invalidate();
  }
  
-@@ -263,10 +948,10 @@ static void GameLogicLoop()
+@@ -263,10 +983,10 @@ static void GameLogicLoop()
  		++GameCycle;
  		MultiPlayerReplayEachCycle();
  		NetworkCommands(); // Get network commands
@@ -1448,7 +1483,7 @@ index 1bcd3803b..004ce3956 100644
  		UpdateTimer();      // update game timer
  
  
-@@ -284,6 +969,7 @@ static void GameLogicLoop()
+@@ -284,6 +1004,7 @@ static void GameLogicLoop()
  			case 0: // At cycle 0, start all ai players...
  				if (GameCycle == 0) {
  					for (int player = 0; player < NumPlayers; ++player) {
@@ -1456,7 +1491,7 @@ index 1bcd3803b..004ce3956 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -292,27 +978,42 @@ static void GameLogicLoop()
+@@ -292,27 +1013,42 @@ static void GameLogicLoop()
  				break;
  			case 2:
  				break;
@@ -1503,7 +1538,7 @@ index 1bcd3803b..004ce3956 100644
  		if (Preference.AutosaveMinutes != 0 && !IsNetworkGame() && !IsReplayGame() && GameCycle > 0 && (GameCycle % (CYCLES_PER_SECOND * 60 * Preference.AutosaveMinutes)) == 0) { // autosave every X minutes (default is 5), if the option is enabled
  		//Wyrmgus end
  			UI.StatusLine.Set(_("Autosave"));
-@@ -320,12 +1021,48 @@ static void GameLogicLoop()
+@@ -320,12 +1056,48 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -1554,7 +1589,7 @@ index 1bcd3803b..004ce3956 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -336,6 +1073,11 @@ static void GameLogicLoop()
+@@ -336,6 +1108,11 @@ static void GameLogicLoop()
  #endif
  }
  
@@ -1566,7 +1601,7 @@ index 1bcd3803b..004ce3956 100644
  static void DisplayLoop()
  {
  	/* update only if viewmode changed */
-@@ -346,8 +1088,10 @@ static void DisplayLoop()
+@@ -346,8 +1123,10 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -1577,7 +1612,7 @@ index 1bcd3803b..004ce3956 100644
  	}
  
  	//
-@@ -362,10 +1106,21 @@ static void DisplayLoop()
+@@ -362,10 +1141,21 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  
@@ -1602,7 +1637,7 @@ index 1bcd3803b..004ce3956 100644
  	}
  }
  
-@@ -396,6 +1151,7 @@ void GameMainLoop(bool clean)
+@@ -396,6 +1186,7 @@ void GameMainLoop(bool clean)
  	old_callbacks = GetCallbacks();
  	SetCallbacks(&GameCallbacks);
  
