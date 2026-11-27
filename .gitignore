@@ -5,3 +5,4 @@ build/
 private/
 # screenshots show game graphics: kept locally, not in git
 docs/*.png
+__pycache__/
