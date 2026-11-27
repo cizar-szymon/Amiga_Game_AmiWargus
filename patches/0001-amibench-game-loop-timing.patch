@@ -40,7 +40,7 @@ index bec3eadd2..6e62e5353 100644
  	}
  }
 diff --git a/src/game/game.cpp b/src/game/game.cpp
-index ff4c86a47..9b85c8deb 100644
+index ff4c86a47..b76c46cfd 100644
 --- a/src/game/game.cpp
 +++ b/src/game/game.cpp
 @@ -118,6 +118,9 @@ void SaveGameSettings(CFile &file)
@@ -72,6 +72,72 @@ index ff4c86a47..9b85c8deb 100644
  
  	UI.StatusLine.Set(NameLine);
  	SetMessage("%s", _("Do it! Do it now!"));
+@@ -791,8 +799,17 @@ static bool has_any_extension(fs::path filename, std::initializer_list<fs::path>
+ **
+ **  @todo FIXME: use in this function InitModules / LoadModules!!!
+ */
++#ifdef AMIWARGUS
++// AmiWargus: time stamps of the loading into the output (port/amiga/src/amiga_loadwin.c)
++extern "C" void AMIW_Stamp(const char *what);
++#define AMIW_GAME_STAMP(text) AMIW_Stamp(text)
++#else
++#define AMIW_GAME_STAMP(text)
++#endif
++
+ void CreateGame(const fs::path &filename, CMap *map)
+ {
++	AMIW_GAME_STAMP("game loading starts");
+ 	if (SaveGameLoading) {
+ 		SaveGameLoading = false;
+ 		// Load game, already created game with Init/LoadModules
+@@ -955,24 +972,31 @@ void CreateGame(const fs::path &filename, CMap *map)
+ 	//
+ 	// Graphic part
+ 	//
++	AMIW_GAME_STAMP("map loaded");
+ 	SetPlayersPalette();
+ 	LoadIcons();
+ 
+ 	LoadCursors(PlayerRaces.Name[ThisPlayer->Race]);
+ 	UnitUnderCursor = nullptr;
+ 
++	AMIW_GAME_STAMP("icons and cursors loaded");
+ 	InitMissileTypes();
+ #ifndef DYNAMIC_LOAD
+ 	LoadMissileSprites();
+ #endif
++	AMIW_GAME_STAMP("missiles loaded");
+ 	InitConstructions();
+ 	LoadConstructions();
++	AMIW_GAME_STAMP("constructions loaded");
+ 	LoadUnitTypes();
++	AMIW_GAME_STAMP("unit graphics loaded");
+ 	LoadDecorations();
+ 
++	AMIW_GAME_STAMP("decorations loaded");
+ 	InitUserInterface();
+ 	UI.Load();
+ 
++	AMIW_GAME_STAMP("user interface loaded");
+ 	Map.Init();
+ 	UI.Minimap.Create();
+ 	PreprocessMap();
+@@ -980,6 +1004,7 @@ void CreateGame(const fs::path &filename, CMap *map)
+ 	//
+ 	// Sound part
+ 	//
++	AMIW_GAME_STAMP("map prepared");
+ 	LoadUnitSounds();
+ 	MapUnitSounds();
+ 	if (SoundEnabled()) {
+@@ -989,6 +1014,7 @@ void CreateGame(const fs::path &filename, CMap *map)
+ 	//
+ 	// Spells
+ 	//
++	AMIW_GAME_STAMP("sounds loaded");
+ 	InitSpells();
+ 
+ 	//
 diff --git a/src/include/amibench.h b/src/include/amibench.h
 new file mode 100644
 index 000000000..9ff91be4a

@@ -1,12 +1,13 @@
 diff --git a/src/stratagus/main.cpp b/src/stratagus/main.cpp
-index 43b66cea5..19c746d9a 100644
+index 43b66cea5..003542e5b 100644
 --- a/src/stratagus/main.cpp
 +++ b/src/stratagus/main.cpp
-@@ -35,8 +35,15 @@
+@@ -35,8 +35,17 @@
  #include <cstdio>
  #include <cstdlib>
  
 +#ifdef AMIWARGUS
++extern "C" void AMIW_Stamp(const char *what); // port/amiga/src/amiga_loadwin.c
 +extern "C" void AMIW_WorkbenchArgs(int *argc, char ***argv); // port/amiga/src/amiga_start.c
 +#endif
 +
@@ -14,6 +15,7 @@ index 43b66cea5..19c746d9a 100644
  {
 +#ifdef AMIWARGUS
 +	AMIW_WorkbenchArgs(&argc, &argv); // a start from the icon has no arguments
++	AMIW_Stamp("program started"); // opens the start window
 +#endif
  	if (std::getenv("STRATAGUS_UNBUFFERED_STDIO")) {
  		setvbuf(stdout, nullptr, _IONBF, 0);

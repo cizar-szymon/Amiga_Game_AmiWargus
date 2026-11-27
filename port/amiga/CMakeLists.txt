@@ -89,7 +89,9 @@ file(GLOB PORT_SRC "${PORT}/src/*.cpp" "${PORT}/src/*.c")
 add_executable(stratagus ${ENGINE_SRC} "${GEN}/tolua.cpp" ${PORT_SRC})
 target_include_directories(stratagus PRIVATE "${PORT}/compat" "${UP}/src/include" "${GEN}"
   "${TP}/spiritless_po/include")
-target_compile_definitions(stratagus PRIVATE NDEBUG USE_ZLIB USE_GAME_DIR HAVE_STRNLEN HAVE_GETOPT AMIWARGUS=1
+# DYNAMIC_LOAD (an option of upstream): the pictures of units, missiles and constructions and the sound
+# files are read when they are first used, not all of them when a game starts (7.5 s and 15 s on a 68060)
+target_compile_definitions(stratagus PRIVATE NDEBUG USE_ZLIB USE_GAME_DIR HAVE_STRNLEN HAVE_GETOPT AMIWARGUS=1 DYNAMIC_LOAD
   "PIXMAPS=\"PROGDIR:\"" INADDR_LOOPBACK=0x7f000001UL)   # the AmigaOS netinet/in.h has no INADDR_LOOPBACK
 target_compile_options(stratagus PRIVATE -fsigned-char)
 option(AMIW_TRACE "start-up trace to RAM:amiw-trace.txt (port/amiga/src/amiga_trace.c)" OFF)

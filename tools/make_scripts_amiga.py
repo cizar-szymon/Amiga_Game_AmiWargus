@@ -90,6 +90,10 @@ def cut(rel, text, first, last, more=0):
 edit("stratagus.lua", [
     # default game speed: 34 logic cycles a second (setting 30 gives 38, the top on the Amiga)
     ('\tGameSpeed = 30,\n', '\tGameSpeed = 25, -- AmiWargus: 34 cycles a second, 30 is the top\n'),
+    # title screens: no black picture first, the title for 4 s (any key or click ends it); the two
+    # intro films stay in the list for the day the engine can play them
+    ('  {Image = "ui/black_title.png", Timeout = 1},\n', ''),
+    ('wargus.music_extension, Timeout = 20}', 'wargus.music_extension, Timeout = 4}'),
     ('SetNewViewportMode(wc2.preferences.ViewportMode)\n', 'SetNewViewportMode(0) -- AmiWargus: one view only\n'),
     ('SetFogOfWarType(wc2.preferences.FogOfWarType)\nSetFogOfWarBilinear(wc2.preferences.FogOfWarBilinear)\n',
      'SetFogOfWarType("fast") -- AmiWargus: the only fog type the Amiga version draws fast\nSetFogOfWarBilinear(false)\n'),

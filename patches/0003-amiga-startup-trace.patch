@@ -1,8 +1,8 @@
 diff --git a/src/stratagus/stratagus.cpp b/src/stratagus/stratagus.cpp
-index 9fe29133b..8bb68fc71 100644
+index 9fe29133b..c395659e2 100644
 --- a/src/stratagus/stratagus.cpp
 +++ b/src/stratagus/stratagus.cpp
-@@ -697,8 +697,17 @@ static LONG WINAPI CreateDumpFile(EXCEPTION_POINTERS *ExceptionInfo)
+@@ -697,8 +697,21 @@ static LONG WINAPI CreateDumpFile(EXCEPTION_POINTERS *ExceptionInfo)
  **  @param argc  Number of arguments.
  **  @param argv  Vector of arguments.
  */
@@ -10,6 +10,10 @@ index 9fe29133b..8bb68fc71 100644
 +#ifdef AMIW_TRACE
 +extern "C" void amiw_trace(const char *text);
 +#define AMIW_T(text) amiw_trace(text)
++#elif defined(AMIWARGUS)
++// time stamps of the start into the output and the bar of the start window (port/amiga/src/amiga_loadwin.c)
++extern "C" void AMIW_Stamp(const char *what);
++#define AMIW_T(text) AMIW_Stamp(text)
 +#else
 +#define AMIW_T(text)
 +#endif
@@ -20,7 +24,7 @@ index 9fe29133b..8bb68fc71 100644
  	for (int i = 0; i < argc; i++) {
  		OriginalArgv.push_back(std::string(argv[i]));
  	}
-@@ -730,6 +739,7 @@ try {
+@@ -730,6 +743,7 @@ try {
  		Parameters &parameters = Parameters::Instance;
  		parameters.SetDefaultValues();
  		parameters.SetLocalPlayerNameFromEnv();
@@ -28,7 +32,7 @@ index 9fe29133b..8bb68fc71 100644
  
  #ifdef REDIRECT_OUTPUT
  		RedirectOutput();
-@@ -741,14 +751,17 @@ try {
+@@ -741,14 +755,17 @@ try {
  
  	// FIXME: Parse options before or after scripts?
  	ParseCommandLine(argc, argv, parameters);
@@ -46,7 +50,7 @@ index 9fe29133b..8bb68fc71 100644
  
  	// Initialise AI module
  	InitAiModule();
-@@ -762,12 +775,16 @@ try {
+@@ -762,12 +779,16 @@ try {
  	// init globals
  	UnitManager = new CUnitManager();
  	FogOfWar = std::make_unique<CFogOfWar>();

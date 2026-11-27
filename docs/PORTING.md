@@ -1208,6 +1208,40 @@ w tej klatce rysowany jeszcze raz w całości. Licznik „partial panel passes r
 `mouse` z Diablo, zrzuty linii statusu): przed poprawką „BUDUJ:J DREWNO/ZŁOTO (H)”, „ATDUJ:J …”; po poprawce
 każdy tekst czysty, 7 przebiegów przerysowanych w całości na 445.
 
+### Wczytywanie: start programu i start gry (prośba użytkownika, 27.11.2026)
+
+**Pomiar** (`AMIW_Stamp`, `port/amiga/src/amiga_loadwin.c`: czas każdego etapu i każdego pliku skryptu w
+`RAM:amiw-out.txt`, linie „AmiWargus time:”), Amiga 2, potyczka 8 AI startowana z linii poleceń, z dźwiękiem:
+
+| Etap | przed | po |
+|---|---|---|
+| skrypty Lua (ekran otwiera się dopiero po nich) | 28,0 s | 6,6 s |
+| od otwarcia ekranu do początku wczytywania gry | 4,0 s | 3,9 s |
+| mapa | 4,7 s | 4,2 s |
+| grafiki jednostek, pocisków, konstrukcji | 8,9 s | 0,0 s |
+| reszta | 1,6 s | 0,7 s |
+| **razem do pierwszej klatki gry** | **47,3 s** | **15,5 s** |
+
+**Zmiany:**
+- **Dźwięki przy pierwszym użyciu:** `sound.lua` wczytywał 297 plików (15 s), a samo szukanie ich na dysku
+  (`LibraryFileName`, kilka ścieżek na plik) to dalsze 7 s. Teraz zostaje krótka nazwa, plik jest szukany i czytany
+  przy pierwszym odtworzeniu (`sound_server.cpp`).
+- **Grafiki przy pierwszym użyciu:** opcja upstreamu `DYNAMIC_LOAD` włączona w budowie Amigi (jednostki, pociski,
+  konstrukcje). Koszt: krótkie przycięcie przy pierwszym pojawieniu się typu jednostki albo dźwięku – w 600 cyklach
+  testu najdłuższa klatka 74 ms, żadnej powyżej 100 ms. Do sprawdzenia w dużej bitwie.
+- **Okno startowe na Workbenchu** („AmiWargus”, „Loading... NN%”, pasek liczony po plikach skryptów): pojawia się
+  od razu po starcie, znika, gdy otwiera się ekran gry.
+- **Ekran tytułowy:** upstream liczy czas w klatkach i w każdej wysyła cały ekran – 20 „sekund” trwało na 68060
+  ok. 48 s i wyglądało jak wczytywanie. Teraz obraz jest wysyłany raz, czas jest rzeczywisty, a tytuł trwa 4 s
+  (klawisz albo klik kończy od razu); czarna plansza przed nim usunięta (`tools/make_scripts_amiga.py`).
+- Start z ikony, Amiga 2: ekran po ok. 10 s (z oknem postępu od pierwszej sekundy), menu główne przed 33. sekundą
+  (poprzednio ok. 80 s).
+
+**Zostaje:** `guichan.lua` 2,3 s, plik `.sms` mapy 2,3 s, `ui_pandora.lua` 2,1 s, 3,9 s między otwarciem ekranu
+a wczytywaniem gry (czcionki, kursory, UI); postęp wczytywania mapy na ekranie gry (upstream pokazuje tylko napis co
+0,5 s); filmy intro (`videos/logo.ogv`, `gameintro.ogv`) są na liście ekranów tytułowych, ale silnik na Amidze nie
+ma odtwarzania wideo – do zrobienia osobno, z przerywaniem klawiszem Esc.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

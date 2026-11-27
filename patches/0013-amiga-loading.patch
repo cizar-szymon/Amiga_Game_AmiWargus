@@ -1,0 +1,54 @@
+diff --git a/src/stratagus/script.cpp b/src/stratagus/script.cpp
+index b4669cf6a..2f1283f4b 100644
+--- a/src/stratagus/script.cpp
++++ b/src/stratagus/script.cpp
+@@ -241,8 +241,15 @@ static std::optional<std::string> GetFileContent(const fs::path& file)
+ **
+ **  @return      0 for success, -1 if the file was not found, else exit.
+ */
++#ifdef AMIWARGUS
++extern "C" void AMIW_StampQuiet(const char *what); // port/amiga/src/amiga_loadwin.c
++#endif
++
+ int LuaLoadFile(const fs::path &file, const std::string &strArg, bool exitOnError)
+ {
++#ifdef AMIWARGUS
++	AMIW_StampQuiet(file.string().c_str()); // time of every script into the output
++#endif
+ 	DebugPrint("Loading '%s'\n", file.u8string().c_str());
+ 
+ 	const auto content = GetFileContent(file);
+diff --git a/src/stratagus/title.cpp b/src/stratagus/title.cpp
+index d3818a3d5..e0d041c11 100644
+--- a/src/stratagus/title.cpp
++++ b/src/stratagus/title.cpp
+@@ -111,6 +111,21 @@ void TitleScreen::ShowTitleImage()
+ 
+ 	int timeout = this->Timeout ? this->Timeout * CYCLES_PER_SECOND : -1;
+ 
++#ifdef AMIWARGUS
++	// AmiWargus: the picture is drawn and sent once, and the time is real time. Upstream counts frames
++	// (30 for a second) and sends the whole screen in each of them; on a 68060 a frame of this loop
++	// takes about 80 ms, so the title stayed 48 s instead of 20 and looked like slow loading.
++	{
++		g->DrawClip((Video.Width - g->Width) / 2, (Video.Height - g->Height) / 2);
++		this->ShowLabels();
++		Invalidate();
++		RealizeVideoMemory();
++		const Uint32 amiwStart = SDL_GetTicks();
++		while (WaitNoEvent && (timeout < 0 || SDL_GetTicks() - amiwStart < static_cast<Uint32>(this->Timeout) * 1000)) {
++			WaitEventsOneFrame();
++		}
++	}
++#else
+ 	while (timeout-- && WaitNoEvent) {
+ 		g->DrawClip((Video.Width - g->Width) / 2, (Video.Height - g->Height) / 2);
+ 		this->ShowLabels();
+@@ -119,6 +134,7 @@ void TitleScreen::ShowTitleImage()
+ 		RealizeVideoMemory();
+ 		WaitEventsOneFrame();
+ 	}
++#endif
+ 
+ 	SetCallbacks(old_callbacks);
+ }

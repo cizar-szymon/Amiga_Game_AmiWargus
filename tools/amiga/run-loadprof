@@ -1,0 +1,30 @@
+; AmiWargus: an unattended game at the normal pace (frame waits on, no -b), 8 AI players on the
+; revealed map, the view scrolling back and forth over a base, for <cycles> game cycles.
+; Shows what the frame skipping does: Execute run-pace <program dir> <data dir> <cycles> <skip 1|0> [NOSOUND]
+; Output: RAM:amiw-out.txt (lines "AmiWargus measured pace", "frame to frame").
+.KEY prog/A,data/A,cycles/A,skip/A,nosound
+.BRA {
+.KET }
+FailAt 21
+Unset AMIW_HEADLESS
+Unset AMIW_BENCH_FF
+Unset AMIW_BENCH_PLAY
+Set AMIW_PROFILE 1
+Unset SDL_AUDIODRIVER
+Unset AMIW_NOSOUND
+IF "{nosound}" EQ "NOSOUND"
+  Set AMIW_NOSOUND 1
+ENDIF
+Set AMIW_BENCH {cycles}
+Set AMIW_BENCH_STEP 500
+Set AMIW_BENCH_SCROLL 24
+Set AMIW_BENCH_OUT RAM:amibench.txt
+Set AMIW_FRAMESKIP {skip}
+Delete RAM:amiw-prof.txt QUIET
+Delete RAM:amiw-out.txt RAM:amibench.txt QUIET
+{prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W 640x480 -c scripts/singleplayer.lua -G "map=maps/skirmish/(8)garden-of-war.smp.gz,type=1,aiplayers=8"
+Unset AMIW_BENCH
+Unset AMIW_BENCH_SCROLL
+Unset AMIW_FRAMESKIP
+Unset AMIW_NOSOUND
+Unset AMIW_PROFILE

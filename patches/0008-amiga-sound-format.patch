@@ -1,8 +1,61 @@
 diff --git a/src/sound/sound_server.cpp b/src/sound/sound_server.cpp
-index 8c871e19c..c123de990 100644
+index 8c871e19c..b4d12bdca 100644
 --- a/src/sound/sound_server.cpp
 +++ b/src/sound/sound_server.cpp
-@@ -718,7 +718,15 @@ static bool InitSdlSound()
+@@ -423,7 +423,7 @@ static sdl2::ChunkPtr ForceLoadSample(const char *name)
+ 
+ static sdl2::ChunkPtr LoadSample(const char *name)
+ {
+-#ifdef DYNAMIC_LOAD
++#if defined(DYNAMIC_LOAD) || defined(AMIWARGUS) // AmiWargus: a sound file is read when it is first played
+ 	sdl2::ChunkPtr r{(Mix_Chunk *) SDL_calloc(sizeof(Mix_Chunk), 1)};
+ 	r->allocated = NotYetLoadedMagic;
+ 	r->abuf = (Uint8 *)(strdup(name));
+@@ -462,6 +462,17 @@ Mix_Music *LoadMusic(const std::string &name)
+ */
+ sdl2::ChunkPtr LoadSample(const std::string &name)
+ {
++#ifdef AMIWARGUS
++	// AmiWargus: not even the place of the file is looked up now. LibraryFileName() asks the disk about
++	// several candidate paths; for the 297 sounds of sound.lua that took 7 s of the start on a 68060.
++	// The short name is kept and resolved when the sound is first played (PlaySample).
++	{
++		sdl2::ChunkPtr r{(Mix_Chunk *) SDL_calloc(sizeof(Mix_Chunk), 1)};
++		r->allocated = NotYetLoadedMagic;
++		r->abuf = (Uint8 *)(strdup(name.c_str()));
++		return r;
++	}
++#endif
+ 	const fs::path filename = LibraryFileName(name);
+ 	auto sample = LoadSample(filename.string().c_str());
+ 
+@@ -481,7 +492,7 @@ void FreeSample(Mix_Chunk *sample)
+ 	if (sample == nullptr) {
+ 		return;
+ 	}
+-#ifdef DYNAMIC_LOAD
++#if defined(DYNAMIC_LOAD) || defined(AMIWARGUS) // AmiWargus: a sound file is read when it is first played
+ 	if (sample->allocated == NotYetLoadedMagic) {
+ 		free(sample->abuf);
+ 		SDL_free(sample);
+@@ -505,10 +516,15 @@ static int PlaySample(Mix_Chunk *sample, Origin *origin, void (*callback)(int ch
+ 	int channel = -1;
+ 	if (SoundEnabled() && EffectsEnabled && sample) {
+ 		DebugPrint("play sample %d\n", sample->volume);
+-#ifdef DYNAMIC_LOAD
++#if defined(DYNAMIC_LOAD) || defined(AMIWARGUS) // AmiWargus: a sound file is read when it is first played
+ 		if (sample->allocated == NotYetLoadedMagic) {
+ 			char *name = (char*)(sample->abuf);
++#ifdef AMIWARGUS
++			const std::string amiwFile = LibraryFileName(std::string(name)); // the short name, see LoadSample()
++			if (auto loadedSample = ForceLoadSample(amiwFile.c_str())) {
++#else
+ 			if (auto loadedSample = ForceLoadSample(name)) {
++#endif
+ 				std::swap(*sample, *loadedSample);
+ 			} else {
+ 				return -1;
+@@ -718,7 +734,15 @@ static bool InitSdlSound()
  #endif
  	// just activate everything we can by setting all bits
  	Mix_Init(std::numeric_limits<unsigned int>::max());

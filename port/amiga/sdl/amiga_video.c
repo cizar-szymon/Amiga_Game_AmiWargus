@@ -28,6 +28,8 @@
 #include <proto/keymap.h>
 #include <proto/Picasso96.h>
 
+extern void AMIW_LoadWindowClose(void); /* port/amiga/src/amiga_loadwin.c */
+
 #include <stdlib.h>
 #include <stdio.h>
 
@@ -335,6 +337,7 @@ static int AMI_OpenDisplay(SDL_Window *window)
     if (id == INVALID_ID) {
         return SDL_SetError("no RTG screen mode %dx%d with 15 to 32 bits", window->w, window->h);
     }
+    AMIW_LoadWindowClose(); /* the start window on the Workbench (port/amiga/src/amiga_loadwin.c) */
     amiScreen = p96OpenScreenTags(P96SA_DisplayID, id,
                                   P96SA_Width, window->w, P96SA_Height, window->h,
                                   P96SA_Depth, depth,
