@@ -1,0 +1,87 @@
+"""Scripts of the game changed for the Amiga: upstream/wargus/scripts -> build/scripts-amiga/scripts.
+
+Only the changed and the new files are written; tools/make_data_zip.py lays them over the data.
+- translate/pl_PL.po, translate/stratagus-pl.po: the Polish translation (port/wargus/pl_strings.py),
+  and "Polski" in translate/translate.lua;
+- menus/options.lua: no Video menu (the Amiga version has one screen mode, 640x480).
+Usage: python tools/make_scripts_amiga.py
+"""
+import io
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, "upstream", "wargus", "scripts")
+DST = os.path.join(ROOT, "build", "scripts-amiga", "scripts")
+sys.path.insert(0, os.path.join(ROOT, "port", "wargus"))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+
+import pl_strings  # noqa: E402
+import po_ids      # noqa: E402
+
+
+def quote(text):
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+
+def write(rel, text):
+    path = os.path.join(DST, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    io.open(path, "w", encoding="utf-8", newline="\n").write(text)
+    print("written", rel)
+
+
+def make_po(like, table, rel):
+    ids = [e["id"] for e in po_ids.parse(os.path.join(SRC, "translate", like)) if e["id"]]
+    missing = [i for i in ids if i not in table]
+    extra = [i for i in table if i not in ids]
+    if missing or extra:
+        sys.exit("%s: %d texts without a translation %r, %d unknown %r" % (rel, len(missing), missing[:5], len(extra), extra[:5]))
+    for i in ids:
+        for mark in ("%s", "%d", "%lu", "%02d", "~|"):
+            if i.count(mark) != table[i].count(mark):
+                sys.exit("%s: %r differs in %s" % (rel, i, mark))
+        if i.endswith("\n") != table[i].endswith("\n"):
+            sys.exit("%s: %r differs in the line end" % (rel, i))
+    out = ['msgid ""', 'msgstr ""', '"MIME-Version: 1.0\\n"', '"Content-Type: text/plain; charset=UTF-8\\n"',
+           '"Content-Transfer-Encoding: 8bit\\n"', '"Project-Id-Version: Wargus\\n"', '"Language: pl\\n"', ""]
+    for i in ids:
+        out += ["msgid " + quote(i), "msgstr " + quote(table[i]), ""]
+    write(rel, "\n".join(out))
+    return len(ids)
+
+
+def edit(rel, pairs):
+    s = io.open(os.path.join(SRC, rel), encoding="utf-8", newline="").read()
+    crlf = "\r\n" in s
+    for a, b in pairs:
+        if crlf:
+            a, b = a.replace("\n", "\r\n"), b.replace("\n", "\r\n")
+        if s.count(a) != 1:
+            sys.exit("%s: %r found %d times" % (rel, a[:50], s.count(a)))
+        s = s.replace(a, b)
+    write(rel, s)
+
+
+n = make_po("de_DE.po", pl_strings.GAME, "translate/pl_PL.po")
+m = make_po("stratagus-cz.po", pl_strings.ENGINE, "translate/stratagus-pl.po")
+print("Polish: %d texts of the game, %d of the engine" % (n, m))
+
+edit("translate/translate.lua", [
+    ('\t"English", "", "",\n',
+     '\t"English", "", "",\n\t"Polski", "scripts/translate/stratagus-pl.po", "scripts/translate/pl_PL.po",\n'),
+])
+
+edit("menus/options.lua", [
+    # the menu inside a game shows Video only before a game (GameCycle == 0); Language moves up
+    ('      menu:addFullButton(_("Video (~<F9~>)"), "f9", 16, 40 + 36*3,\n'
+     '\t\t\t function() RunVideoOptionsMenu() end)\n'
+     '      menu:addFullButton(_("Language"), "f13", 16, 40 + 36*4,\n',
+     '      -- AmiWargus: no Video menu, the Amiga version has one screen mode (640x480)\n'
+     '      menu:addFullButton(_("Language"), "f13", 16, 40 + 36*3,\n'),
+    ('   menu:addFullButton(_("Video (~<F9~>)"), "f9", offx + 208, offy + 104 + 36*4,\n'
+     '     function() RunVideoOptionsMenu(); menu:stop(1); RunOptionsSubMenu() end)\n'
+     '   menu:addFullButton(_("Language"), "f13", offx + 208, offy + 104 + 36*5,\n',
+     '   -- AmiWargus: no Video menu, the Amiga version has one screen mode (640x480)\n'
+     '   menu:addFullButton(_("Language"), "f13", offx + 208, offy + 104 + 36*4,\n'),
+])

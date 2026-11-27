@@ -1619,7 +1619,7 @@ index e25044acd..5f6b78bb0 100644
  
  	//  Cursor may not exist if we are loading a game or something.
 diff --git a/src/video/font.cpp b/src/video/font.cpp
-index 87bd68804..9d045baee 100644
+index 87bd68804..41b988077 100644
 --- a/src/video/font.cpp
 +++ b/src/video/font.cpp
 @@ -43,6 +43,10 @@
@@ -1648,6 +1648,57 @@ index 87bd68804..9d045baee 100644
  	SDL_SetPaletteColors(g.getSurface()->format->palette, fc.Colors.data(), 0, fc.Colors.size());
  	SDL_BlitSurface(g.getSurface(), &srect, TheScreen, &drect);
  }
+@@ -250,6 +262,8 @@ static const char * codepoint_from_0x400_to_ascii[] = {
+ 
+ // default to codepage 437
+ int FontCodePage = 437;
++/// AmiWargus: a loaded font picture holds the Polish letters at 0xc0..0xd0 (tools/make_font_pl.py)
++static bool AmiwPolishGlyphs = false;
+ 
+ /**
+ ** Convert a Unicode codepoint to a codepage index, based on the
+@@ -267,6 +281,31 @@ static unsigned char codepoint_to_codepage_index(int codepoint, const char **sub
+ {
+ 	Assert(codepoint >= 0x80);
+ 
++	// AmiWargus: Polish letters. The fonts of the game hold code page 437, which has none of them
++	// (only the small o with acute). tools/make_font_pl.py draws them into free places of the font
++	// pictures, 0xc0 to 0xd0; a font picture without them gives the plain letter instead.
++	if (FontCodePage == 437) {
++	switch (codepoint) {
++		case 0x105: if (AmiwPolishGlyphs) { return 0xc0; } *subst = "a"; return 0;
++		case 0x107: if (AmiwPolishGlyphs) { return 0xc1; } *subst = "c"; return 0;
++		case 0x119: if (AmiwPolishGlyphs) { return 0xc2; } *subst = "e"; return 0;
++		case 0x142: if (AmiwPolishGlyphs) { return 0xc3; } *subst = "l"; return 0;
++		case 0x144: if (AmiwPolishGlyphs) { return 0xc4; } *subst = "n"; return 0;
++		case 0x15b: if (AmiwPolishGlyphs) { return 0xc5; } *subst = "s"; return 0;
++		case 0x17a: if (AmiwPolishGlyphs) { return 0xc6; } *subst = "z"; return 0;
++		case 0x17c: if (AmiwPolishGlyphs) { return 0xc7; } *subst = "z"; return 0;
++		case 0x104: if (AmiwPolishGlyphs) { return 0xc8; } *subst = "A"; return 0;
++		case 0x106: if (AmiwPolishGlyphs) { return 0xc9; } *subst = "C"; return 0;
++		case 0x118: if (AmiwPolishGlyphs) { return 0xca; } *subst = "E"; return 0;
++		case 0x141: if (AmiwPolishGlyphs) { return 0xcb; } *subst = "L"; return 0;
++		case 0x143: if (AmiwPolishGlyphs) { return 0xcc; } *subst = "N"; return 0;
++		case 0x15a: if (AmiwPolishGlyphs) { return 0xce; } *subst = "S"; return 0;
++		case 0x179: if (AmiwPolishGlyphs) { return 0xcf; } *subst = "Z"; return 0;
++		case 0x17b: if (AmiwPolishGlyphs) { return 0xd0; } *subst = "Z"; return 0;
++		case 0xd3: if (AmiwPolishGlyphs) { return 0xcd; } break; // O with acute: no such letter in cp437
++		default: break;
++	}
++	}
+ 	switch (codepoint) {
+ 		case 0x192: // index for this letter in cp437 is 0x9f
+ 			return (FontCodePage == 437) ? 0x9f : 'f';
+@@ -856,6 +895,9 @@ void CFont::MeasureWidths()
+ 		}
+ 	}
+ 	SDL_UnlockSurface(G->getSurface());
++	if (CharWidth.size() > 0xd0 - 32 && CharWidth[0xc0 - 32] > 0 && CharWidth[0xd0 - 32] > 0) {
++		AmiwPolishGlyphs = true; // AmiWargus: see codepoint_to_codepage_index()
++	}
+ }
+ 
+ void CFont::Load()
 diff --git a/src/video/linedraw.cpp b/src/video/linedraw.cpp
 index 64e28dfea..876a5edf3 100644
 --- a/src/video/linedraw.cpp

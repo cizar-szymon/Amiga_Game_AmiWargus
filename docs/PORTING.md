@@ -1091,6 +1091,51 @@ dłużej niż 279 ms kolejki dźwięku), a dźwięk był dosyłany raz na klatk�
 na 1232 bloki (pierwsza wersja: jedna przerwa na klatkę), blok wraca po 146 ms (kolejka normalnej długości), najdłuższy
 odstęp między dosłaniami 233 ms.
 
+### Muzyka w menu, druga poprawka (27.11.2026)
+
+Po pierwszej poprawce w oknie preferencji muzyka dalej się rwała (liczniki sesji użytkownika: 350 przerw na
+3056 bloków). Samo narysowanie okna z wieloma elementami trwa dłużej niż kolejka dźwięku, a wysyłanie ekranu menu
+szło gałęzią bez dosyłania. Zmiany: dosyłanie dźwięku przy każdym elemencie okna (`gcn::Graphics::pushClipArea`,
+łatka 0009), w gałęzi wysyłania ekranu menu (`AMI_Send`), kolejka do 8 bloków (372 ms). Następna sesja użytkownika
+z menu: **32 przerwy na 5293 bloki**. Zostaje jedno zatrzymanie 3,7 s bez dosyłania (wczytywanie między ekranami).
+
+### Język polski, menu bez Video, prędkość gry (prośba użytkownika, 27.11.2026)
+
+**Polski.** Tłumaczenie wszystkich tekstów Wargusa (771) i komunikatów silnika (93): `port/wargus/pl_strings.py`.
+`tools/make_scripts_amiga.py` robi z niego `translate/pl_PL.po` i `stratagus-pl.po` (sprawdza, że każdy tekst ma
+tłumaczenie i te same `%s`, `%d`, `~|`), dopisuje „Polski” do `translate.lua` i zapisuje zmienione skrypty do
+`build/scripts-amiga`; `tools/make_data_zip.py` nakłada je na dane.
+- **Litery.** Czcionki gry mają stronę kodową 437, bez polskich liter (jest tylko „ó”). `tools/make_font_pl.py`
+  składa 17 brakujących z tego, co czcionka ma (litera, akcent z „ó”, kropka z „i”, cedilla z „ç” jako ogonek,
+  kreska dla „ł”; wielkie litery z akcentem są ściskane o 2 wiersze, tak jak własne „É” czcionki) i wpisuje je
+  w wolne miejsca 0xC0–0xD0 pięciu czcionek; czcionka 7×6 jest narysowana ręcznie. Wynik (`build/overlay-fonts`)
+  zawiera czcionkę Blizzarda: poza gitem, tylko w danych użytkownika.
+- **Silnik** (`font.cpp`, łatka 0006): polskie litery idą na te miejsca, gdy wczytana czcionka je ma; inaczej
+  zwykła litera bez znaku (dawniej „?”).
+- Sprawdzone na Amidze 2 zrzutami: menu główne, opcje, preferencje. Nie sprawdzone: teksty w grze (przyciski
+  rozkazów, komunikaty), ekrany kampanii, czcionki tytułów aktów. Teksty odpraw kampanii nie są w plikach `.po`
+  i zostają po angielsku.
+- Ustawienia testowej instalacji leżą w `RAM:amiwuser` – wybór języka ginie po restarcie Amigi (do zmiany razem
+  ze startem z ikony).
+
+**Menu Video usunięte** (`menus/options.lua`, oba menu opcji): wersja na Amigę ma jeden tryb 640×480; „Język”
+przesunięty w jego miejsce.
+
+**Game Speed.** Suwak i klawisze +/− zmieniają `CyclesPerSecond`; upstream przy 60 Hz daje wtedy
+2 × `CyclesPerSecond` cykli logiki na sekundę (najwyżej 60). U nas stałe 38 klatek/s obcinało wszystko powyżej
+ustawienia 30 – szybsze ustawienia nic nie robiły. Teraz liczba klatek idzie za ustawieniem (`GetRefreshRate`,
+2 × `CyclesPerSecond`, 10–60; `AMIW_FPS` dalej wymusza stałą). Pomiar, Amiga 2, początek potyczki 8 AI
+(`tools/pace_speed.sh`):
+
+| Ustawienie | Cel (cykle/s) | Zmierzone cykle/s | Narysowane klatki/s |
+|---|---|---|---|
+| 10 | 26 | 26,0 | 26,0 |
+| 30 (domyślne) | 38 | 37,7 | 37,3 |
+| 60 | 56 | 53,1 | 30,1 |
+| 100 | 60 | 55,9 | 25,9 |
+
+Powyżej 30 gra przyspiesza kosztem obrazu (pomijanie klatek); w ciężkiej bitwie procesor nie utrzyma tych temp.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

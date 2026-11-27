@@ -135,11 +135,17 @@ index b69851420..585db3ed6 100644
  	if (bstore) {
  		free(bstore);
 diff --git a/src/video/sdl.cpp b/src/video/sdl.cpp
-index 18af13249..361a8ac6c 100644
+index 18af13249..293cedf3a 100644
 --- a/src/video/sdl.cpp
 +++ b/src/video/sdl.cpp
-@@ -136,6 +136,18 @@ static void CleanUpVideoSdl()
+@@ -134,8 +134,36 @@ static void CleanUpVideoSdl()
+ --  Sync
+ ----------------------------------------------------------------------------*/
  
++#ifdef AMIWARGUS
++static bool AmiwRateFollowsSpeed = false; /// no rate was asked for: it follows the game speed
++#endif
++
  static int GetRefreshRate()
  {
 +#ifdef AMIWARGUS
@@ -151,13 +157,25 @@ index 18af13249..361a8ac6c 100644
 +		// cycles per second with one frame per cycle and 26 ms per frame. Variable AMIW_FPS for another
 +		// rate; the command line option for the refresh rate wins (it sets RefreshRate before).
 +		const char *e = getenv("AMIW_FPS");
-+		RefreshRate = (e && atoi(e) >= 10 && atoi(e) <= 120) ? atoi(e) : 38;
++		if (e && atoi(e) >= 10 && atoi(e) <= 120) {
++			RefreshRate = atoi(e);
++		} else {
++			RefreshRate = 38;
++			AmiwRateFollowsSpeed = true;
++		}
++	}
++	if (AmiwRateFollowsSpeed) {
++		// The game speed setting (menu Speeds, keys + and -) changes CyclesPerSecond. Upstream at 60 Hz
++		// then runs 2 * CyclesPerSecond logic cycles in a second, 60 at most (measured: speed 30 gives
++		// 19 and 38 cycles). With a fixed rate of 38 the faster settings did nothing here: the frame
++		// rate follows the setting, one frame per cycle up to 60 a second.
++		RefreshRate = std::clamp(2 * CyclesPerSecond, 10, 60);
 +	}
 +#endif
  	if (!RefreshRate) {
  		int displayCount = SDL_GetNumVideoDisplays();
  		SDL_DisplayMode mode;
-@@ -173,6 +185,9 @@ void SetVideoSync()
+@@ -173,6 +201,9 @@ void SetVideoSync()
  		}
  	}
  	SkipCycles = (static_cast<double>(fps) / CyclesPerSecond) - 1;
@@ -167,7 +185,7 @@ index 18af13249..361a8ac6c 100644
  
  	DebugPrint("native fps: %d, render frame skip: %d, game cycle skip: %f\n",
  	           nativeFps,
-@@ -321,6 +336,18 @@ static void setDpiAware() {
+@@ -321,6 +352,18 @@ static void setDpiAware() {
  }
  #endif
  
@@ -186,7 +204,7 @@ index 18af13249..361a8ac6c 100644
  /**
  **  Initialize the video part for SDL.
  */
-@@ -455,7 +482,8 @@ void InitVideoSdl()
+@@ -455,7 +498,8 @@ void InitVideoSdl()
  // 	}
  // #endif
  
@@ -196,7 +214,7 @@ index 18af13249..361a8ac6c 100644
  		std::string FullGameNameL = FullGameName;
  		for (size_t i = 0; i < FullGameNameL.size(); ++i) {
  			FullGameNameL[i] = tolower(FullGameNameL[i]);
-@@ -497,6 +525,16 @@ void InitVideoSdl()
+@@ -497,6 +541,16 @@ void InitVideoSdl()
  		if (icon) {
  			SDL_SetWindowIcon(TheWindow, icon);
  		}
@@ -213,7 +231,7 @@ index 18af13249..361a8ac6c 100644
  #endif
  	Video.FullScreen = (SDL_GetWindowFlags(TheWindow) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
  	Video.Depth = TheScreen->format->BitsPerPixel;
-@@ -548,6 +586,40 @@ void InvalidateArea(int x, int y, int w, int h)
+@@ -548,6 +602,40 @@ void InvalidateArea(int x, int y, int w, int h)
  /**
  **  Invalidate whole window
  */
@@ -254,7 +272,7 @@ index 18af13249..361a8ac6c 100644
  void Invalidate()
  {
  	Rects[0].x = 0;
-@@ -567,8 +639,36 @@ static bool isTextInput(int key) {
+@@ -567,8 +655,36 @@ static bool isTextInput(int key) {
  **  @param callbacks  Callback structure for events.
  **  @param event      SDL event structure pointer.
  */
@@ -291,7 +309,7 @@ index 18af13249..361a8ac6c 100644
  	unsigned int keysym = 0;
  
  	switch (event.type) {
-@@ -739,6 +839,26 @@ const EventCallback *GetCallbacks()
+@@ -739,6 +855,26 @@ const EventCallback *GetCallbacks()
  **  All events available are fetched. Sound and network only if available.
  **  Returns if the time for one frame is over.
  */
@@ -318,7 +336,7 @@ index 18af13249..361a8ac6c 100644
  void WaitEventsOneFrame()
  {
  	if (dummyRenderer) {
-@@ -763,6 +883,18 @@ void WaitEventsOneFrame()
+@@ -763,6 +899,18 @@ void WaitEventsOneFrame()
  			SDL_Delay(NextFrameTicks - ticks);
  			ticks = SDL_GetTicks();
  		}
@@ -337,7 +355,7 @@ index 18af13249..361a8ac6c 100644
  		while (ticks >= (unsigned long)(NextFrameTicks)) {
  			++interrupts;
  			NextFrameTicks += FrameTicks;
-@@ -836,9 +968,80 @@ void RealizeVideoMemory()
+@@ -836,9 +984,80 @@ void RealizeVideoMemory()
  	if (dummyRenderer) {
  		return;
  	}

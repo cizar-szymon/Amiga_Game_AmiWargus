@@ -19,6 +19,10 @@ SKIP_NAMES = ("portable-install", "amibench.lua")
 MUSIC = os.path.join(ROOT, "build", "music", "out")  # tools/make_music.sh
 have_music = os.path.isdir(MUSIC) and any(n.endswith(".aiff") for n in os.listdir(MUSIC))
 
+# tools/make_scripts_amiga.py (build/scripts-amiga/scripts/...) and tools/make_font_pl.py (build/fonts-pl/*.png)
+OVERLAYS = (os.path.join(ROOT, "build", "scripts-amiga"), os.path.join(ROOT, "build", "overlay-fonts"))
+laid = set()
+
 count = size = 0
 with zipfile.ZipFile(DST, "w", zipfile.ZIP_STORED) as z:
     for base, _dirs, files in os.walk(SRC):
@@ -30,6 +34,10 @@ with zipfile.ZipFile(DST, "w", zipfile.ZIP_STORED) as z:
             info = zipfile.ZipInfo.from_file(path, arc)
             info.external_attr = 0o644 << 16
             info.create_system = 3
+            for over in OVERLAYS:   # scripts changed for the Amiga, fonts with the Polish letters
+                if os.path.isfile(os.path.join(over, os.path.relpath(path, SRC))):
+                    path = os.path.join(over, os.path.relpath(path, SRC))
+                    laid.add(os.path.normpath(path))
             with open(path, "rb") as f:
                 data = f.read()
             if arc == "data/scripts/wc2-config.lua" and have_music:
@@ -42,6 +50,19 @@ with zipfile.ZipFile(DST, "w", zipfile.ZIP_STORED) as z:
             size += os.path.getsize(path)
             if len(name) > 30:
                 print("name longer than 30 characters (FFS limit):", arc)
+with zipfile.ZipFile(DST, "a", zipfile.ZIP_STORED) as z:
+    for over in OVERLAYS:   # files that only the overlay has (the Polish .po files)
+        for base, _dirs, files in os.walk(over):
+            for name in files:
+                path = os.path.normpath(os.path.join(base, name))
+                if path not in laid:
+                    info = zipfile.ZipInfo.from_file(path, "data/" + os.path.relpath(path, over).replace("\\", "/"))
+                    info.external_attr = 0o644 << 16
+                    info.create_system = 3
+                    with open(path, "rb") as f:
+                        z.writestr(info, f.read())
+                    count += 1
+print("laid over the data: %d files, new: see above" % len(laid))
 if have_music:
     with zipfile.ZipFile(DST, "a", zipfile.ZIP_STORED) as z:
         for name in sorted(os.listdir(MUSIC)):
