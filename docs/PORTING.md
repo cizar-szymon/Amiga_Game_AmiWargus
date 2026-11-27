@@ -1031,6 +1031,24 @@ Chip RAM bez zmian (2 024 376 wolne), Fast RAM bez ubytku.
 zamiana U8→S8); ocena użytkownika, jak to brzmi (nie mam jak tego usłyszeć); przerwy w dźwięku przy przycięciach ponad
 139 ms; muzyka; głośność i przełącznik w ustawieniach; narzędzia `frame_amiga.sh -sound`, `run-pace … NOSOUND`.
 
+### Pierwsza gra użytkownika z dźwiękiem; kolejka dźwięku przy wolnych klatkach (27.11.2026, Amiga 2)
+
+**Gra** (`docs/play-amiga2-*-8-sound-2026-11-27.txt`, build fc6d517, 415 s gry, do 72 jednostek): 37,0 cyklu gry na
+sekundę, 34,9 klatki na sekundę, 858 klatek nienarysowanych (6%); bez zatrzymania na autozapis. Odcinki po 900 cykli
+trzymają 26,3–26,7 ms na cykl przy 5,6–15,4 ms czekania. `SDL_MixAudioFormat` 1,4% próbek profilera.
+
+**Licznik sterownika:** 12 467 bloków, 1268 „restartów po pustej kolejce”. Pomiar czasu bloków (nowe liczniki w
+`amiga_audio.c`): blok wraca średnio 148 ms po wysłaniu (3 × 46 ms w kolejce), czyli Paula gra we właściwym tempie.
+Restarty pochodzą z klatek wolniejszych niż kolejka: ładowanie (pompa zdarzeń co kilkaset ms) i **menu oraz okna
+dialogowe, w których klatka trwa ok. 180 ms** (cały ekran rysowany i wysyłany co klatkę) – tam dźwięk rwał się przy
+każdej klatce.
+
+**Zmiana:** 6 miejsc w kolejce; zwykle stoją 3 bloki (139 ms), a gdy odstęp między pompami przekracza 60 ms, tyle, żeby
+starczyło na dwa takie odstępy (do 6 bloków, 279 ms). Test z oknem porady otwartym przez cały przebieg (klatki
+177 ms): 4741 bloków, **5 restartów** (przedtem jeden na klatkę).
+
+**Do zrobienia przy menu (krok „przebieg gry”):** klatka w menu i w oknach dialogowych trwa ok. 180 ms.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

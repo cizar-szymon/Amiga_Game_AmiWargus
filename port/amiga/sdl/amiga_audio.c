@@ -7,7 +7,7 @@
    The driver "provides its own callback thread" in SDL's terms and that is the main loop of the
    game: AMIW_AudioPump() is called from the event pump of the video driver, once a frame. It keeps
    a few blocks queued at audio.device, so that the sound goes on through a slow frame:
-     AMI_SLOTS blocks of spec.samples samples (3 x 1024 at 22050 Hz = 139 ms).
+     3 blocks of spec.samples samples (3 x 512 at 11025 Hz = 139 ms), up to 6 when the pumps come slowly.
    When the game does not pump for longer (loading, a long stop), Paula plays the queue to its end
    and is silent until the next pump.
 
@@ -27,12 +27,14 @@
 #include <stdio.h>
 
 #include "SDL_audio.h"
+#include "SDL_timer.h"
 #include "audio/SDL_audio_c.h"
 #include "audio/SDL_sysaudio.h"
 
 extern struct GfxBase *GfxBase;
 
-#define AMI_SLOTS 3
+#define AMI_SLOTS 6       /* blocks that can be queued at most */
+#define AMI_QUEUE_MIN 3   /* blocks kept queued when the pumps come at the pace of the game */
 
 static struct MsgPort *amiAudioPort;
 static struct IOAudio *amiAudioBase;          /* the request audio.device was opened with */
@@ -47,6 +49,11 @@ static int amiAudioOpen;
 static int amiAudioAtexit;
 static SDL_AudioDevice *amiAudioDevice;
 static unsigned long amiAudioBlocks, amiAudioRestarts;
+/* check of the timing: when each slot was sent, and how long it took until both its writes came back */
+static Uint64 amiAudioSentAt[AMI_SLOTS];
+static unsigned long amiAudioDoneCount, amiAudioDoneMsSum, amiAudioDoneMsMin = 100000, amiAudioDoneMsMax;
+static unsigned long amiAudioPumps, amiAudioPumpGapMax;
+static Uint64 amiAudioLastPump;
 
 /* BeginIO() lives in amiga.lib, which must not be linked with libnix (its sprintf shadows the one
    of libnix). It is one call of the device vector at -30; SendIO() cannot stand in for it, because
@@ -89,6 +96,10 @@ static void AMI_AudioShutdown(void)
         CloseDevice((struct IORequest *)amiAudioBase);
         amiAudioOpen = 0;
         printf("AmiWargus sound: %lu blocks played, %lu restarts after an empty queue\n", amiAudioBlocks, amiAudioRestarts);
+        printf("AmiWargus sound: a block came back %lu ms after it was sent on average (shortest %lu, longest %lu, %lu blocks); "
+               "%lu pumps, longest time between two %lu ms\n",
+               amiAudioDoneCount ? amiAudioDoneMsSum / amiAudioDoneCount : 0, amiAudioDoneMsMin, amiAudioDoneMsMax, amiAudioDoneCount,
+               amiAudioPumps, amiAudioPumpGapMax);
     }
     for (s = 0; s < AMI_SLOTS; ++s) {
         for (c = 0; c < 2; ++c) {
@@ -199,7 +210,7 @@ static int AMIAUDIO_OpenDevice(SDL_AudioDevice *_this, const char *devname)
     amiAudioNext = 0;
     amiAudioDevice = _this;
     printf("AmiWargus sound: Paula, %d Hz (period %u), 8 bits mono on channels %lu and %lu, %d blocks of %lu samples queued\n",
-           _this->spec.freq, (unsigned)amiAudioPeriod, amiAudioUnit[0], amiAudioUnit[1], AMI_SLOTS, amiAudioLen);
+           _this->spec.freq, (unsigned)amiAudioPeriod, amiAudioUnit[0], amiAudioUnit[1], AMI_QUEUE_MIN, amiAudioLen);
     return 0;
 }
 
@@ -235,16 +246,36 @@ static void AMI_AudioFill(SDL_AudioDevice *dev, Uint8 *buf)
 void AMIW_AudioPump(void)
 {
     struct Message *msg;
-    int s, c, sent = 0, idle = 1;
+    int s, c, sent = 0, idle = 1, queued = 0, target = AMI_QUEUE_MIN;
+    unsigned long gapMs = 0;
 
     if (!amiAudioOpen || !amiAudioDevice) {
         return;
+    }
+    {
+        const Uint64 now = SDL_GetPerformanceCounter();
+        if (amiAudioLastPump) {
+            const unsigned long gap = (unsigned long)((now - amiAudioLastPump) * 1000 / SDL_GetPerformanceFrequency());
+            gapMs = gap;
+            if (gap > amiAudioPumpGapMax) {
+                amiAudioPumpGapMax = gap;
+            }
+        }
+        amiAudioLastPump = now;
+        ++amiAudioPumps;
     }
     while ((msg = GetMsg(amiAudioPort)) != NULL) {
         for (s = 0; s < AMI_SLOTS; ++s) {
             for (c = 0; c < 2; ++c) {
                 if ((struct Message *)amiAudioReq[s][c] == msg && amiAudioBusy[s] > 0) {
                     --amiAudioBusy[s];
+                    if (amiAudioBusy[s] == 0) {
+                        const unsigned long ms = (unsigned long)((SDL_GetPerformanceCounter() - amiAudioSentAt[s]) * 1000 / SDL_GetPerformanceFrequency());
+                        ++amiAudioDoneCount;
+                        amiAudioDoneMsSum += ms;
+                        if (ms < amiAudioDoneMsMin) amiAudioDoneMsMin = ms;
+                        if (ms > amiAudioDoneMsMax) amiAudioDoneMsMax = ms;
+                    }
                 }
             }
         }
@@ -252,9 +283,18 @@ void AMIW_AudioPump(void)
     for (s = 0; s < AMI_SLOTS; ++s) {
         if (amiAudioBusy[s] > 0) {
             idle = 0;
+            ++queued;
         }
     }
-    while (amiAudioBusy[amiAudioNext] == 0 && sent < AMI_SLOTS) {
+    /* When the pumps come slowly (a menu redraws the whole screen: 100 to 180 ms a frame), more is
+       queued: enough for twice the last time between two pumps, up to all slots. */
+    if (gapMs > 60 && amiAudioDevice->spec.freq > 0) {
+        const unsigned long blockMs = amiAudioLen * 1000UL / (unsigned long)amiAudioDevice->spec.freq;
+        target = (int)(2 * gapMs / (blockMs ? blockMs : 1)) + 1;
+        if (target < AMI_QUEUE_MIN) target = AMI_QUEUE_MIN;
+        if (target > AMI_SLOTS) target = AMI_SLOTS;
+    }
+    while (amiAudioBusy[amiAudioNext] == 0 && queued + sent < target) {
         s = amiAudioNext;
         AMI_AudioFill(amiAudioDevice, (Uint8 *)amiAudioBuf[s]);
         for (c = 0; c < 2; ++c) {
@@ -272,6 +312,7 @@ void AMIW_AudioPump(void)
             AmiBeginIO((struct IORequest *)io);
         }
         amiAudioBusy[s] = 2;
+        amiAudioSentAt[s] = SDL_GetPerformanceCounter();
         amiAudioNext = (s + 1) % AMI_SLOTS;
         ++amiAudioBlocks;
         ++sent;
