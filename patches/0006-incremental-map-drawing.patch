@@ -1,9 +1,9 @@
 diff --git a/src/include/amiw_incr.h b/src/include/amiw_incr.h
 new file mode 100644
-index 000000000..54b7eeec5
+index 000000000..413f09b1d
 --- /dev/null
 +++ b/src/include/amiw_incr.h
-@@ -0,0 +1,899 @@
+@@ -0,0 +1,916 @@
 +//  AmiWargus: incremental drawing of the map view.
 +//
 +//  The engine redraws every tile of the view in every frame and the whole frame goes to the card.
@@ -53,6 +53,7 @@ index 000000000..54b7eeec5
 +	int cols = 0, rows = 0;
 +	int mapX = -1, mapY = -1;    // map position of cell (0,0): a change means scrolling
 +	unsigned sig[MaxCells];      // background signature per cell, 0 = unknown
++	unsigned sig2[MaxCells];     // second part: the colour cycle step, for tiles with cycling colours
 +	unsigned char dirty[MaxCells];    // something drew over the cell after its background
 +	unsigned char redrawn[MaxCells];  // background drawn in this frame
 +	unsigned char changed[MaxCells];  // pixels changed in this frame (redrawn or touched)
@@ -107,6 +108,8 @@ index 000000000..54b7eeec5
 +	unsigned cur[MaxCells];
 +	unsigned prev[MaxCells];
 +	unsigned palOverride = 0; // the colour set of the next blit is known by this number, not by its palette
++	unsigned char cycleIdx[4] = {0, 0, 0, 0}; // first colour index of each cycling range (video.cpp)
++	int numCycleIdx = 0;
 +	unsigned long statDry = 0, statRects = 0, statObjDrawn = 0, statObjSkipped = 0;
 +};
 +
@@ -267,6 +270,7 @@ index 000000000..54b7eeec5
 +		if (abs(dx) < viewW / 2 && abs(dy) < viewH / 2) {
 +			static unsigned sigNew[MaxCells];
 +			static unsigned objNew[MaxCells];
++			static unsigned sig2New[MaxCells];
 +			static unsigned char dirtyNew[MaxCells];
 +			const int tdx = S.mapX - mapX, tdy = S.mapY - mapY; // new cell index = old index + this
 +			// the part of the view that holds moved, valid pixels after the copy
@@ -285,10 +289,12 @@ index 000000000..54b7eeec5
 +					if (ox >= 0 && oy >= 0 && ox < S.cols && oy < S.rows && x0 >= vx0 && x1 <= vx1 && y0 >= vy0 && y1 <= vy1) {
 +						sigNew[i] = S.sig[oy * MaxCols + ox];
 +						objNew[i] = O.prev[oy * MaxCols + ox];
++						sig2New[i] = S.sig2[oy * MaxCols + ox];
 +						dirtyNew[i] = S.dirty[oy * MaxCols + ox];
 +					} else {
 +						sigNew[i] = 0; // newly shown, or part of it was outside the view: drawn
 +						objNew[i] = 0;
++						sig2New[i] = 0;
 +						dirtyNew[i] = 1;
 +					}
 +				}
@@ -296,6 +302,7 @@ index 000000000..54b7eeec5
 +			for (int cy = 0; cy < rows; ++cy) {
 +				memcpy(S.sig + cy * MaxCols, sigNew + cy * MaxCols, cols * sizeof(unsigned));
 +				memcpy(O.prev + cy * MaxCols, objNew + cy * MaxCols, cols * sizeof(unsigned));
++				memcpy(S.sig2 + cy * MaxCols, sig2New + cy * MaxCols, cols * sizeof(unsigned));
 +				memcpy(S.dirty + cy * MaxCols, dirtyNew + cy * MaxCols, cols);
 +			}
 +			memset(S.fresh, 0, sizeof(S.fresh));
@@ -344,7 +351,7 @@ index 000000000..54b7eeec5
 +}
 +
 +/// Background pass: has the cell at screen position (dx, dy) to be drawn? sig must not be 0.
-+inline bool CellNeedsDraw(int dx, int dy, unsigned sig)
++inline bool CellNeedsDraw(int dx, int dy, unsigned sig, unsigned sig2 = 0)
 +{
 +	if (!S.usable) {
 +		return true;
@@ -355,11 +362,12 @@ index 000000000..54b7eeec5
 +		return true;
 +	}
 +	const int i = cy * MaxCols + cx;
-+	if (!S.dirty[i] && S.sig[i] == sig && (!O.use || (!O.overflow && O.cur[i] == O.prev[i]))) {
++	if (!S.dirty[i] && S.sig[i] == sig && S.sig2[i] == sig2 && (!O.use || (!O.overflow && O.cur[i] == O.prev[i]))) {
 +		++S.statSkipped;
 +		return false;
 +	}
 +	S.sig[i] = sig;
++	S.sig2[i] = sig2;
 +	O.prev[i] = O.use ? O.cur[i] : 0;
 +	S.dirty[i] = 0;
 +	S.redrawn[i] = 1;
@@ -885,8 +893,17 @@ index 000000000..54b7eeec5
 +			Uint8 alpha = 255;
 +			SDL_GetSurfaceAlphaMod(src, &alpha);
 +			// the palette version changes only with the colours (patches/0005)
-+			const unsigned pal = amiwincr::O.palOverride ? amiwincr::O.palOverride
-+			                     : src->format->palette ? src->format->palette->version : 0;
++			unsigned pal = src->format->palette ? src->format->palette->version : 0;
++			if (amiwincr::O.palOverride) {
++				// player colours by their index; the cycling colours by what the palette holds now
++				pal = amiwincr::O.palOverride;
++				if (src->format->palette) {
++					for (int ci = 0; ci < amiwincr::O.numCycleIdx; ++ci) {
++						const SDL_Color &cc = src->format->palette->colors[amiwincr::O.cycleIdx[ci]];
++						pal = (pal * 16777619u) ^ ((cc.r << 16) | (cc.g << 8) | cc.b);
++					}
++				}
++			}
 +			if (amiwincr::PanelCall(x, y, w, h, amiwincr::Hash(1, static_cast<const void *>(src), sx, sy, w, h, x, y, pal, alpha), true)) {
 +				return 0;
 +			}
@@ -927,7 +944,7 @@ index 120f99542..c9e951be1 100644
  
      uint8_t DeterminePattern(const size_t index, const uint8_t visFlag) const;
 diff --git a/src/map/fow.cpp b/src/map/fow.cpp
-index 3a6171e89..afc3c2eed 100644
+index 3a6171e89..dcec6fdc6 100644
 --- a/src/map/fow.cpp
 +++ b/src/map/fow.cpp
 @@ -45,6 +45,7 @@
@@ -938,7 +955,7 @@ index 3a6171e89..afc3c2eed 100644
  
  /*----------------------------------------------------------------------------
  --  Defines
-@@ -291,8 +292,20 @@ void CFogOfWar::InitBlurrer(const float radius1, const float radius2, const uint
+@@ -291,14 +292,36 @@ void CFogOfWar::InitBlurrer(const float radius1, const float radius2, const uint
  ** fill map-sized table with values of visibility for current player/players
  **
  */
@@ -958,9 +975,28 @@ index 3a6171e89..afc3c2eed 100644
 +		return;
 +	}
      /// FIXME: Maybe to update this with every change of shared vision
-     std::set<uint8_t> playersToRenderView;
+-    std::set<uint8_t> playersToRenderView;
++    // AmiWargus: a small array in place of a std::set (this runs for a few fields in every frame;
++    // the result does not depend on the order: it is the largest value over the players)
++    uint8_t playersToRenderView[PlayerMax];
++    int numPlayersToRenderView = 0;
++    bool playerTaken[PlayerMax] = {};
++    auto takePlayer = [&](const uint8_t p) {
++        if (p < PlayerMax && !playerTaken[p]) {
++            playerTaken[p] = true;
++            playersToRenderView[numPlayersToRenderView++] = p;
++        }
++    };
      for (const uint8_t player : VisionFor) {
-@@ -309,15 +322,15 @@ void CFogOfWar::GenerateFog()
+-        playersToRenderView.insert(player);
++        takePlayer(player);
+         for (const uint8_t playersSharedVision : Players[player].GetSharedVision()) {
+-            playersToRenderView.insert(playersSharedVision);
++            takePlayer(playersSharedVision);
+         }
+     }
+     CurrUpscaleTableExplored = GameSettings.RevealMap != MapRevealModes::cHidden ? UpscaleTableRevealed : UpscaleTableExplored;
+@@ -309,20 +332,21 @@ void CFogOfWar::GenerateFog()
      {
          const uint16_t thisThread   = omp_get_thread_num();
          const uint16_t numOfThreads = omp_get_num_threads();
@@ -979,26 +1015,42 @@ index 3a6171e89..afc3c2eed 100644
  
                  uint8_t &visCell = VisTable[visIndex + col];
                  visCell = 0; /// Clear it before check for players
-@@ -343,6 +356,18 @@ void CFogOfWar::GenerateFog()
+                 const CMapField *mapField = Map.Field(mapIndex + col);
+-                for (const uint8_t player : playersToRenderView) {
++                for (int pi = 0; pi < numPlayersToRenderView; ++pi) {
++                    const uint8_t player = playersToRenderView[pi];
+                     visCell = std::max<uint8_t>(visCell, mapField->playerInfo.Visible[player]);
+                     if (visCell >= visibleThreshold) {
+                         visCell = 2;
+@@ -343,6 +367,27 @@ void CFogOfWar::GenerateFog()
  void CFogOfWar::Update(bool doAtOnce /*= false*/)
  {
      if (Settings.Type == FogOfWarTypes::cTiled || Settings.Type == FogOfWarTypes::cTiledLegacy) {
 +        // AmiWargus: the table is read for the fields of the viewports (drawing) and for the whole
 +        // map by the minimap only. So in every frame it is made for the viewports with a border of
 +        // two fields (the fog tile of a field looks at its neighbours), and for the whole map when
-+        // the caller asks for it: the main loop does before it rebuilds the minimap. The whole map
-+        // in every second frame was 6 ms per frame on a 68060 (128x128 fields).
++        // the caller asks for it. For the minimap (it reads every field once a second) one eighth of
++        // the rows of the map is made per frame, in turn: there the table is a few frames old at
++        // most. The whole map in every second frame was 6 ms per frame on a 68060 (128x128 fields),
++        // the whole map at once before the minimap a 12 ms step once a second.
 +        if (amiwincr::Enabled() && !doAtOnce && this->State != States::cFirstEntry) {
 +            for (std::size_t i = 0; i != UI.NumViewports; ++i) {
 +                const CViewport &vp = UI.Viewports[i];
 +                GenerateFog(vp.MapPos.x - 2, vp.MapPos.y - 2, vp.MapPos.x + vp.MapWidth + 2, vp.MapPos.y + vp.MapHeight + 2);
 +            }
++            static int sliceRow = 0;
++            const int sliceRows = std::max(1, (Map.Info.MapHeight + 7) / 8);
++            if (sliceRow >= Map.Info.MapHeight) {
++                sliceRow = 0;
++            }
++            GenerateFog(0, sliceRow, Map.Info.MapWidth - 1, sliceRow + sliceRows - 1);
++            sliceRow += sliceRows;
 +            return;
 +        }
          if (doAtOnce || this->State == States::cFirstEntry){
              GenerateFog();
              this->State = States::cGenerateFog;
-@@ -900,6 +925,24 @@ void CFogOfWar::DrawTiled(CViewport &viewport)
+@@ -900,6 +945,24 @@ void CFogOfWar::DrawTiled(CViewport &viewport)
  **
  **  @param viewport     viewport to generate fog of war texture for
  */
@@ -1023,7 +1075,7 @@ index 3a6171e89..afc3c2eed 100644
  void CFogOfWar::DrawTiledLegacy(CViewport &viewport)
  {
  	const int ex = viewport.BottomRightPos.x;
-@@ -909,13 +952,22 @@ void CFogOfWar::DrawTiledLegacy(CViewport &viewport)
+@@ -909,13 +972,22 @@ void CFogOfWar::DrawTiledLegacy(CViewport &viewport)
      size_t visIndexBase = viewport.MapPos.y * VisTableWidth + VisTable_Index0;
      int dy = viewport.TopLeftPos.y - viewport.Offset.y;
  
@@ -1049,7 +1101,7 @@ index 3a6171e89..afc3c2eed 100644
                  DrawFogTile(visIndex, mapIndex, mapIndexBase, dx, dy, TheScreen);
              } else {
 diff --git a/src/map/minimap.cpp b/src/map/minimap.cpp
-index be50b5c68..5fe77a1fb 100644
+index be50b5c68..92ca9999d 100644
 --- a/src/map/minimap.cpp
 +++ b/src/map/minimap.cpp
 @@ -46,6 +46,9 @@
@@ -1070,7 +1122,48 @@ index be50b5c68..5fe77a1fb 100644
  	static int red_phase;
  
  	int red_phase_changed = red_phase != (int)((FrameCounter / CYCLES_PER_SECOND) & 1);
-@@ -442,8 +446,12 @@ static void DrawEvents()
+@@ -387,7 +391,39 @@ void CMinimap::Update()
+ 		SDL_BlitSurface(MinimapTerrainSurface, nullptr, MinimapSurface, nullptr);
+ 	}
+ 	const uint32_t fogColorSDL = FogOfWar->GetFogColorSDL();
+-	if (!ReplayRevealMap) {
++	if (!ReplayRevealMap && amiwincr::Enabled()) {
++		// AmiWargus: the same pixels as the code below (fog texture + BlitSurfaceAlphaBlending_32bpp:
++		// result = (fog * alpha + pixel * (255 - alpha)) >> 8 per channel), without the texture: three
++		// tables per channel for the three states of a field, one division per row. The whole thing
++		// was most of a 45 ms frame once a second on a 68060.
++		const uint32_t alphas[3] = {GameSettings.RevealMap != MapRevealModes::cHidden ? Settings.FogRevealedOpacity : Settings.FogUnseenOpacity,
++		                            Settings.FogExploredOpacity, Settings.FogVisibleOpacity};
++		const uint32_t fogR = 0xFF & (fogColorSDL >> RSHIFT), fogG = 0xFF & (fogColorSDL >> GSHIFT), fogB = 0xFF & (fogColorSDL >> BSHIFT);
++		static uint8_t lutR[3][256], lutG[3][256], lutB[3][256];
++		static uint32_t lutKey[4] = {~0u, ~0u, ~0u, ~0u};
++		if (lutKey[0] != alphas[0] || lutKey[1] != alphas[1] || lutKey[2] != alphas[2] || lutKey[3] != fogColorSDL) {
++			for (int s = 0; s < 3; ++s) {
++				for (uint32_t v = 0; v < 256; ++v) {
++					lutR[s][v] = static_cast<uint8_t>(((fogR * alphas[s]) + (v * (0xFF - alphas[s]))) >> 8);
++					lutG[s][v] = static_cast<uint8_t>(((fogG * alphas[s]) + (v * (0xFF - alphas[s]))) >> 8);
++					lutB[s][v] = static_cast<uint8_t>(((fogB * alphas[s]) + (v * (0xFF - alphas[s]))) >> 8);
++				}
++			}
++			lutKey[0] = alphas[0]; lutKey[1] = alphas[1]; lutKey[2] = alphas[2]; lutKey[3] = fogColorSDL;
++		}
++		for (int my = 0; my < H && my < MinimapSurface->h; ++my) {
++			uint32_t *row = reinterpret_cast<uint32_t *>(static_cast<uint8_t *>(MinimapSurface->pixels) + my * MinimapSurface->pitch);
++			const int ty = Minimap2MapY[my] / Map.Info.MapWidth;
++			for (int mx = 0; mx < W && mx < MinimapSurface->w; ++mx) {
++				const uint8_t vis = FogOfWar->GetVisibilityForTile(Vec2i(Minimap2MapX[mx], ty));
++				const int s = vis == 0 ? 0 : vis == 1 ? 1 : 2;
++				const uint32_t p = row[mx];
++				row[mx] = (static_cast<uint32_t>(lutR[s][0xFF & (p >> RSHIFT)]) << RSHIFT)
++				          | (static_cast<uint32_t>(lutG[s][0xFF & (p >> GSHIFT)]) << GSHIFT)
++				          | (static_cast<uint32_t>(lutB[s][0xFF & (p >> BSHIFT)]) << BSHIFT);
++			}
++		}
++	} else if (!ReplayRevealMap) {
+ 		uint32_t *const minimapFog = static_cast<uint32_t *>(MinimapFogSurface->pixels);
+ 		size_t index = 0;
+ 		for (uint16_t my = 0; my < H; ++my) {
+@@ -442,8 +478,12 @@ static void DrawEvents()
  */
  void CMinimap::Draw() const
  {
@@ -1406,18 +1499,19 @@ index 64e28dfea..876a5edf3 100644
  }
  
 diff --git a/src/video/video.cpp b/src/video/video.cpp
-index ca44880ba..60f71a675 100644
+index ca44880ba..ee4e79097 100644
 --- a/src/video/video.cpp
 +++ b/src/video/video.cpp
-@@ -96,6 +96,7 @@
+@@ -96,6 +96,8 @@
  #include <SDL_image.h>
  #include <memory>
  #include <vector>
 +#include "amiw_incr.h"
++#include <unordered_map>
  
  extern std::unique_ptr<gcn::Gui> Gui;
  
-@@ -361,6 +362,13 @@ void VideoCclRegister()
+@@ -361,6 +363,13 @@ void VideoCclRegister()
  void BlitSurfaceAlphaBlending_32bpp(const SDL_Surface *srcSurface, const SDL_Rect *srcRect,
  										  SDL_Surface *dstSurface, const SDL_Rect *dstRect, const bool enableMT/* = true*/)
  {
@@ -1431,11 +1525,160 @@ index ca44880ba..60f71a675 100644
  	/// This implementation of blitting doesn't scale
  	Assert(srcRect->w == dstRect->w);
  	Assert(srcRect->h == dstRect->h);
-@@ -531,6 +539,7 @@ void ColorCycle()
+@@ -427,6 +436,13 @@ void BlitSurfaceAlphaBlending_32bpp(const SDL_Surface *srcSurface, const SDL_Rec
+ #if 1 // color cycling
+ 
+ 
++/// AmiWargus: what is known about a surface for colour cycling (see ColorCycle)
++struct AmiwCycleInfo {
++	signed char uses = -1;   // -1 not looked at yet, 0 no cycling colour in the pixels, 1 yes
++	unsigned cycled = 0;     // how many times its palette was turned (for the restore)
++};
++static std::unordered_map<SDL_Surface *, AmiwCycleInfo> AmiwCycleInfos;
++
+ /**
+ **  Add a surface to the palette list, used for color cycling
+ **
+@@ -453,6 +469,7 @@ void VideoPaletteListAdd(SDL_Surface *surface)
+ void VideoPaletteListRemove(SDL_Surface *surface)
+ {
+ 	ranges::erase(CColorCycling::GetInstance().PaletteList, surface);
++	AmiwCycleInfos.erase(surface);
+ }
+ 
+ void ClearAllColorCyclingRange()
+@@ -520,6 +537,77 @@ static void ColorCycleSurface_Reverse(SDL_Surface &surface, unsigned int count)
+ 	}
+ }
+ 
++// ---- AmiWargus: colour cycling without a redraw of everything -----------------------------------
++// Upstream turns the palette of every 8-bit graphic once a second and (in the incremental drawing)
++// everything had to be drawn again. Most graphics have no pixel with one of the cycling colours:
++// turning their palette changes nothing on the screen. So each surface is looked at once (does a
++// pixel use a cycling colour index?) and only those that do are cycled. Their palette version
++// changes, which changes the numbers of the drawing calls that use them (amiw_incr.h), so what
++// shows them is drawn again and nothing else. Map tiles: AmiwTileCycles() below.
++
++static bool AmiwPixelsUseCycle(const SDL_Surface &surface, int x0, int y0, int w, int h)
++{
++	bool lut[256] = {};
++	for (const ColorIndexRange &range : CColorCycling::GetInstance().ColorIndexRanges) {
++		for (unsigned i = range.begin; i <= range.end && i < 256; ++i) {
++			lut[i] = true;
++		}
++	}
++	for (int y = y0; y < y0 + h; ++y) {
++		const Uint8 *p = static_cast<const Uint8 *>(surface.pixels) + y * surface.pitch + x0;
++		for (int x = 0; x < w; ++x) {
++			if (lut[p[x]]) {
++				return true;
++			}
++		}
++	}
++	return false;
++}
++
++/// Does map tile number 'tile' of the tileset graphic have a pixel with a cycling colour?
++static std::vector<unsigned char> AmiwTileCycleTable;
++
++bool AmiwTileCycles(unsigned tile)
++{
++	std::vector<unsigned char> &flags = AmiwTileCycleTable;
++	static const SDL_Surface *forSurface = nullptr;
++	static size_t forRanges = 0;
++	const SDL_Surface *surface = Map.TileGraphic ? Map.TileGraphic->getSurface() : nullptr;
++	if (!surface || surface->format->BytesPerPixel != 1) {
++		flags.clear();
++		return false;
++	}
++	const std::vector<ColorIndexRange> &ranges = CColorCycling::GetInstance().ColorIndexRanges;
++	if (surface != forSurface || ranges.size() != forRanges || flags.size() != static_cast<size_t>(Map.TileGraphic->NumFrames)) {
++		forSurface = surface;
++		forRanges = ranges.size();
++		const int tw = Map.TileGraphic->Width, th = Map.TileGraphic->Height;
++		const int perRow = surface->w / tw;
++		flags.assign(Map.TileGraphic->NumFrames, 0);
++		for (int f = 0; f < Map.TileGraphic->NumFrames; ++f) {
++			const int x = (f % perRow) * tw, y = (f / perRow) * th;
++			if (y + th <= surface->h) {
++				flags[f] = AmiwPixelsUseCycle(*surface, x, y, tw, th) ? 1 : 0;
++			}
++		}
++	}
++	return tile < flags.size() && flags[tile] != 0;
++}
++
++/// The same for a whole background pass: the table (index = tile number) and its size.
++const unsigned char *AmiwTileCycleFlags(size_t *count)
++{
++	AmiwTileCycles(0); // makes the table when the tileset changed
++	*count = AmiwTileCycleTable.size();
++	return AmiwTileCycleTable.data();
++}
++
++/// Counts the colour cycle steps: part of the signature of a cell with a cycling tile.
++unsigned AmiwCycleCount()
++{
++	return CColorCycling::GetInstance().cycleCount;
++}
++
+ /**
+ **  Color cycle.
+ */
+@@ -531,6 +619,38 @@ void ColorCycle()
  		return;
  	}
  	CColorCycling &colorCycling = CColorCycling::GetInstance();
-+	amiwincr::InvalidateAll(1); // the palettes change: every tile may look different
++	if (amiwincr::Enabled()) {
++		// AmiWargus: only the surfaces that have a pixel with a cycling colour (see above). Looking at
++		// a surface reads all its pixels, so only some megabytes are looked at per step; a surface
++		// not looked at yet is cycled as upstream does.
++		++colorCycling.cycleCount;
++		amiwincr::O.numCycleIdx = 0;
++		for (const ColorIndexRange &range : colorCycling.ColorIndexRanges) {
++			if (amiwincr::O.numCycleIdx < 4) {
++				amiwincr::O.cycleIdx[amiwincr::O.numCycleIdx++] = static_cast<unsigned char>(range.begin);
++			}
++		}
++		long budget = 2 * 1024 * 1024;
++		auto cycleOne = [&](SDL_Surface *surface) {
++			AmiwCycleInfo &info = AmiwCycleInfos[surface];
++			if (info.uses < 0 && budget > 0) {
++				budget -= static_cast<long>(surface->w) * surface->h;
++				info.uses = AmiwPixelsUseCycle(*surface, 0, 0, surface->w, surface->h) ? 1 : 0;
++			}
++			if (info.uses != 0) {
++				ColorCycleSurface(*surface);
++				++info.cycled;
++			}
++		};
++		if (colorCycling.ColorCycleAll) {
++			for (SDL_Surface *surface : colorCycling.PaletteList) {
++				cycleOne(surface);
++			}
++		} else if (Map.TileGraphic->getSurface()->format->BytesPerPixel == 1) {
++			cycleOne(Map.TileGraphic->getSurface());
++		}
++		return;
++	}
  	if (colorCycling.ColorCycleAll) {
  		++colorCycling.cycleCount;
  		for (SDL_Surface *surface : colorCycling.PaletteList) {
+@@ -545,6 +665,17 @@ void ColorCycle()
+ void RestoreColorCyclingSurface()
+ {
+ 	CColorCycling &colorCycling = CColorCycling::GetInstance();
++	if (amiwincr::Enabled()) {
++		// AmiWargus: every surface back by as many steps as it was turned
++		for (auto &entry : AmiwCycleInfos) {
++			if (entry.second.cycled && ranges::contains(colorCycling.PaletteList, entry.first)) {
++				ColorCycleSurface_Reverse(*entry.first, entry.second.cycled);
++			}
++			entry.second.cycled = 0;
++		}
++		colorCycling.cycleCount = 0;
++		return;
++	}
+ 	if (colorCycling.ColorCycleAll) {
+ 		for (SDL_Surface *surface : colorCycling.PaletteList) {
+ 			ColorCycleSurface_Reverse(*surface, colorCycling.cycleCount);

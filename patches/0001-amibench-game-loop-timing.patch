@@ -170,7 +170,7 @@ index 000000000..33d658db2
 +
 +#endif
 diff --git a/src/map/map_draw.cpp b/src/map/map_draw.cpp
-index 5b0eccbea..81aeffdaa 100644
+index 5b0eccbea..97c1f6e14 100644
 --- a/src/map/map_draw.cpp
 +++ b/src/map/map_draw.cpp
 @@ -29,6 +29,7 @@
@@ -181,15 +181,18 @@ index 5b0eccbea..81aeffdaa 100644
  #include "stratagus.h"
  
  #include "viewport.h"
-@@ -48,6 +49,7 @@
+@@ -48,6 +49,10 @@
  #include "editor.h"
  
  #include <cstdlib>
 +#include "amiw_incr.h"
++
++extern const unsigned char *AmiwTileCycleFlags(size_t *count);
++extern unsigned AmiwCycleCount();
  
  bool CViewport::ShowGrid = false;
  bool CViewport::ShowAStarPassability = false;
-@@ -304,6 +306,23 @@ void CViewport::DrawMapBackgroundInViewport(const fieldHighlightChecker highligh
+@@ -304,8 +309,28 @@ void CViewport::DrawMapBackgroundInViewport(const fieldHighlightChecker highligh
  		sy = dv.quot * graphicTileOffset;
  		dy -= dv.rem;
  	}
@@ -212,19 +215,28 @@ index 5b0eccbea..81aeffdaa 100644
 +
  	sy *= mapW;
  
++	size_t amiwCycleCount = 0;
++	const unsigned char *amiwCycleFlags = amiwIncr ? AmiwTileCycleFlags(&amiwCycleCount) : nullptr;
++	const unsigned amiwCycleStep = AmiwCycleCount() + 1;
  	while (dy <= ey && sy < map_max) {
-@@ -315,6 +334,19 @@ void CViewport::DrawMapBackgroundInViewport(const fieldHighlightChecker highligh
+ 		int sx = this->MapPos.x + sy;
+ 		int dx = this->TopLeftPos.x - this->Offset.x;
+@@ -315,6 +340,23 @@ void CViewport::DrawMapBackgroundInViewport(const fieldHighlightChecker highligh
  			dx -= dv.rem;
  		}
  		while (dx <= ex && (sx - sy < mapW)) {
 +			if (amiwIncr) {
 +				unsigned sig = 0x7fffffffu;
++				unsigned sig2 = 0;
 +				if (sx - sy >= 0) {
 +					const CMapField &sigField = Map.Fields[sx];
 +					const unsigned tile = ReplayRevealMap ? sigField.getGraphicTile() : sigField.playerInfo.SeenTile;
 +					sig = FogOfWar->AmiwCellSig(sx % mapW, sx / mapW) | ((tile + 1u) & 0xFFFFu);
++					if (tile < amiwCycleCount && amiwCycleFlags[tile]) {
++						sig2 = amiwCycleStep; // drawn again at every colour cycle step
++					}
 +				}
-+				if (!amiwincr::CellNeedsDraw(dx, dy, sig)) {
++				if (!amiwincr::CellNeedsDraw(dx, dy, sig, sig2)) {
 +					++sx;
 +					dx += graphicTileSize.x;
 +					continue;
@@ -233,7 +245,7 @@ index 5b0eccbea..81aeffdaa 100644
  			if (sx - sy < 0 || (canShortcut && !FogOfWar->GetVisibilityForTile(Vec2i(sx % mapW, sx / mapH)))) {
  				if constexpr(graphicalTileIsLogicalTile) {
  					++sx;
-@@ -426,13 +458,6 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+@@ -426,13 +468,6 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
  	PushClipping();
  	this->SetClipping();
  
@@ -247,7 +259,7 @@ index 5b0eccbea..81aeffdaa 100644
  	Missile *clickMissile = nullptr;
  	CurrentViewport = this;
  	{
-@@ -445,6 +470,9 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+@@ -445,6 +480,9 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
  		const size_t nmissiles = missiletable.size();
  		const size_t nparticles = particletable.size();
  
@@ -257,7 +269,7 @@ index 5b0eccbea..81aeffdaa 100644
  		size_t i = 0;
  		size_t j = 0;
  		size_t k = 0;
-@@ -454,29 +482,29 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+@@ -454,29 +492,29 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
  			   || (j < nmissiles && k < nparticles)) {
  			if (i == nunits) {
  				if (missiletable[j]->Type->DrawLevel < particletable[k]->getDrawLevel()) {
@@ -293,7 +305,7 @@ index 5b0eccbea..81aeffdaa 100644
  					if (clickMissile == nullptr && missiletable[j]->Type->Ident == ClickMissile) {
  						clickMissile = missiletable[j];
  					}
-@@ -485,43 +513,104 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
+@@ -485,43 +523,104 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
  			} else {
  				if (unittable[i]->GetDrawLevel() <= missiletable[j]->Type->DrawLevel) {
  					if (unittable[i]->GetDrawLevel() < particletable[k]->getDrawLevel()) {
@@ -427,7 +439,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..605a60b0f 100644
+index 1bcd3803b..a5a0cc211 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -439,7 +451,7 @@ index 1bcd3803b..605a60b0f 100644
  
  #ifdef HAVE_COZ_PROFILER
  # include <coz.h>
-@@ -182,12 +184,372 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
+@@ -182,12 +184,390 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
  **  This functions updates everything on screen. The map, the gui, the
  **  cursors.
  */
@@ -461,6 +473,14 @@ index 1bcd3803b..605a60b0f 100644
 +
 +/// AmiWargus: why the panel was drawn (frames), printed when the program ends
 +unsigned long AmiwPanelWhy[6];
++/// time from one drawn game frame to the next (in a benchmark: one whole pass of the game loop)
++static unsigned long AmiwGapCount, AmiwGapOver33, AmiwGapOver50, AmiwGapOver100, AmiwGapMaxUs, AmiwGapSumUs;
++static unsigned long AmiwGapWorst[5], AmiwGapWorstCycle[5];
++/// what happened between two frames: 1 minimap rebuilt, 2 panel drawn whole, 4 panel drawn in a rectangle,
++/// 8 every cell of the view drawn, 16 view scrolled; and the gaps over 30 ms after cycle 200: cycle, us, flags
++unsigned AmiwGapFlags;
++static unsigned long AmiwGapList[48][3];
++static int AmiwGapListLen;
 +
 +static void AmiwPrintStats()
 +{
@@ -471,6 +491,16 @@ index 1bcd3803b..605a60b0f 100644
 +	        amiwincr::S.statFrames, amiwincr::S.statWhy[0], amiwincr::S.statWhy[1], amiwincr::S.statWhy[3], amiwincr::S.statScroll,
 +	        amiwincr::P.statDry, amiwincr::P.statDrawn, amiwincr::P.statPartial, amiwincr::P.statAll, amiwincr::P.statBlocks,
 +	        amiwincr::O.statDry, amiwincr::O.statRects, amiwincr::O.statObjDrawn, amiwincr::O.statObjSkipped, amiwincr::S.statDeferred);
++	fprintf(stdout, "AmiWargus frame to frame: %lu gaps, average %lu us, longest %lu us, over 33 ms %lu, over 50 ms %lu, over 100 ms %lu; the longest (us at cycle):",
++	        AmiwGapCount, AmiwGapCount ? AmiwGapSumUs / AmiwGapCount : 0, AmiwGapMaxUs, AmiwGapOver33, AmiwGapOver50, AmiwGapOver100);
++	for (int i = 0; i < 5; ++i) {
++		fprintf(stdout, " %lu at %lu", AmiwGapWorst[i], AmiwGapWorstCycle[i]);
++	}
++	fprintf(stdout, "\nAmiWargus gaps over 30 ms after cycle 200 (cycle:us:flags):");
++	for (int i = 0; i < AmiwGapListLen; ++i) {
++		fprintf(stdout, " %lu:%lu:%lu", AmiwGapList[i][0], AmiwGapList[i][1], AmiwGapList[i][2]);
++	}
++	fprintf(stdout, "\n");
 +	fflush(stdout);
 +}
 +
@@ -814,7 +844,7 @@ index 1bcd3803b..605a60b0f 100644
  		// TODO: for e.g. environmental effects, we want to push to the renderer here with appropriate shaders set,
  		// then do the rest.
  		DrawMessages();
-@@ -200,7 +562,29 @@ void UpdateDisplay()
+@@ -200,7 +580,64 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
@@ -834,6 +864,41 @@ index 1bcd3803b..605a60b0f 100644
 +		if (!AmiwPanelWhy[0]) {
 +			atexit(AmiwPrintStats);
 +		}
++		if (amiwincr::S.usable && amiwincr::S.fullThisFrame) {
++			AmiwGapFlags |= 8;
++		}
++		if (amiwincr::S.usable && amiwincr::S.scrolled) {
++			AmiwGapFlags |= 16;
++		}
++		if (GameRunning && !AmiwVerifying && !amiwFullNowOrBefore && FastForwardCycle <= GameCycle) {
++			static Uint64 last = 0;
++			static unsigned long lastCycle = 0;
++			const Uint64 now = SDL_GetPerformanceCounter();
++			if (last && GameCycle - lastCycle <= 2) {
++				unsigned long us = static_cast<unsigned long>((now - last) * 1000000 / SDL_GetPerformanceFrequency());
++				++AmiwGapCount;
++				AmiwGapSumUs += us;
++				if (us > 33333) ++AmiwGapOver33;
++				if (us > 50000) ++AmiwGapOver50;
++				if (us > 100000) ++AmiwGapOver100;
++				if (us > AmiwGapMaxUs) AmiwGapMaxUs = us;
++				if (us > 30000 && GameCycle > 200 && AmiwGapListLen < 48) {
++					AmiwGapList[AmiwGapListLen][0] = GameCycle;
++					AmiwGapList[AmiwGapListLen][1] = us;
++					AmiwGapList[AmiwGapListLen++][2] = AmiwGapFlags;
++				}
++				unsigned long c = GameCycle;
++				for (int i = 0; i < 5; ++i) {
++					if (us > AmiwGapWorst[i]) {
++						std::swap(us, AmiwGapWorst[i]);
++						std::swap(c, AmiwGapWorstCycle[i]);
++					}
++				}
++			}
++			last = now;
++			lastCycle = GameCycle;
++			AmiwGapFlags = 0;
++		}
 +		++AmiwPanelWhy[0];
 +		if (amiwPanelDue) {
 +			++AmiwPanelWhy[(amiwFrame & 3) == 0 ? 1 : amiwSerial != AmiwInputSerial ? 2
@@ -845,7 +910,7 @@ index 1bcd3803b..605a60b0f 100644
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
  			}
-@@ -218,22 +602,128 @@ void UpdateDisplay()
+@@ -218,22 +655,130 @@ void UpdateDisplay()
  			UI.StatusLine.Draw();
  			UI.StatusLine.DrawCosts();
  			UI.ButtonPanel.Draw();
@@ -890,6 +955,7 @@ index 1bcd3803b..605a60b0f 100644
 +					amiwincr::PanelEnd();
 +					SDL_SetClipRect(TheScreen, &oldClip);
 +					++amiwincr::P.statPartial;
++					AmiwGapFlags |= 4;
 +					if (amiwPanelCheckFile) {
 +						// the check: the same panel drawn whole must give the same pixels everywhere
 +						AmiwPanelCheck(amiwPanelCheckFile, 2, false);
@@ -901,6 +967,7 @@ index 1bcd3803b..605a60b0f 100644
 +						AmiwPanelCheck(amiwPanelCheckFile, 3, memcmp(amiwKeep, amiwincr::P.cur, sizeof(amiwKeep)) == 0);
 +					}
 +				} else {
++					AmiwGapFlags |= 2;
 +					amiwincr::BeginPanel();
 +					amiwincr::PanelBegin(false, Video.Width, Video.Height);
 +					amiwDrawPanel();
@@ -920,11 +987,11 @@ index 1bcd3803b..605a60b0f 100644
 +					amiwincr::PanelCommit(false, [](int x, int y, int w, int h) { AmiwPresentPanelRect(x, y, w, h); });
 +				}
 +			}
- 		}
++		}
 +#else
 +		if (!BigMapMode) {
 +			amiwDrawPanel();
-+		}
+ 		}
 +#endif
  
 +		amiwincr::EndPanel(); // AmiWargus: the timer is drawn in every frame, as an object over the map
@@ -975,7 +1042,7 @@ index 1bcd3803b..605a60b0f 100644
  	Invalidate();
  }
  
-@@ -263,10 +753,10 @@ static void GameLogicLoop()
+@@ -263,10 +808,10 @@ static void GameLogicLoop()
  		++GameCycle;
  		MultiPlayerReplayEachCycle();
  		NetworkCommands(); // Get network commands
@@ -990,7 +1057,7 @@ index 1bcd3803b..605a60b0f 100644
  		UpdateTimer();      // update game timer
  
  
-@@ -284,6 +774,7 @@ static void GameLogicLoop()
+@@ -284,6 +829,7 @@ static void GameLogicLoop()
  			case 0: // At cycle 0, start all ai players...
  				if (GameCycle == 0) {
  					for (int player = 0; player < NumPlayers; ++player) {
@@ -998,7 +1065,7 @@ index 1bcd3803b..605a60b0f 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -298,16 +789,17 @@ static void GameLogicLoop()
+@@ -298,16 +844,17 @@ static void GameLogicLoop()
  			case 4:
  				break;
  			case 5: // forest grow
@@ -1018,7 +1085,7 @@ index 1bcd3803b..605a60b0f 100644
  					PlayersEachSecond(player);
  				}
  			}
-@@ -320,12 +812,36 @@ static void GameLogicLoop()
+@@ -320,12 +867,36 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -1057,18 +1124,18 @@ index 1bcd3803b..605a60b0f 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -346,6 +862,10 @@ static void DisplayLoop()
+@@ -346,8 +917,10 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
 +		amibench::Scope b(amibench::Minimap);
-+		if (amiwincr::Enabled()) {
-+			FogOfWar->Update(true); // AmiWargus: the minimap reads the visibility of the whole map (fow.cpp)
-+		}
  		UI.Minimap.Update();
  		UI.Minimap.UpdateCache = false;
++		AmiwGapFlags |= 1;
  	}
-@@ -362,10 +882,11 @@ static void DisplayLoop()
+ 
+ 	//
+@@ -362,10 +935,11 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  

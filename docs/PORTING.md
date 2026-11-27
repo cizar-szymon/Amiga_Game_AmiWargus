@@ -625,6 +625,39 @@ Liczniki sceny po 4 minutach gry: 355 klatek, 5971 pól narysowanych, 63609 pomi
 **Nie zmierzone:** gra z ruchem myszy, zaznaczaniem i klikaniem; duża bitwa (setki jednostek w widoku – przejście na
 sucho rośnie z liczbą obiektów); Amiga 1.
 
+### Krok 7 – przycięcia obrazu co sekundę (27.11.2026)
+
+**Zgłoszenie użytkownika** po kroku 6 (potyczka na Amidze 2): „widać poprawę, ale jak chodzę postacią czy przewijam mapę,
+są przycięcia obrazu tak około co 1 s”. Średnie z pomiarów tego nie pokazywały, więc doszedł **licznik odstępów między
+klatkami** (wypisywany przy wyjściu: najdłuższe odstępy, liczba ponad 33 / 50 / 100 ms i lista odstępów ponad 30 ms po
+cyklu 200 z przyczyną: 1 minimapa, 2 cały panel, 4 panel w prostokącie, 8 cały widok, 16 przewinięcie).
+
+**Dwie przyczyny, obie co 30 cykli (1 s):**
+1. **Cykl kolorów** (`ColorCycle`, Wargus ustawia `SetColorCycleAll(true)`): przestawiał palety wszystkich grafik
+   8-bitowych i wymuszał narysowanie całego widoku i całego panelu. Teraz każda powierzchnia jest raz sprawdzana, czy
+   ma piksel w cyklicznym kolorze (najwyżej 2 MB pikseli na krok), i tylko takie są przestawiane; zmiana wersji ich
+   palety zmienia liczby wywołań rysujących, więc odświeża się tylko to, co je pokazuje. Kafelki mapy z cyklicznymi
+   kolorami (woda) mają krok cyklu w drugiej części sygnatury pola (`sig2`, `AmiwTileCycleFlags`). Grafiki w kolorach
+   graczy biorą do liczby kolory z początku zakresów cyklu.
+2. **Przebudowa minimapy** (`CMinimap::Update`): 16 tys. dzieleń, tekstura mgły i mieszanie alfa całej minimapy, do tego
+   pełne przeliczenie tablicy mgły – razem 42 ms. Teraz mgła jest nakładana przez trzy tablice na kanał (wynik co do
+   piksela ten sam: sprawdzone porównaniem klatek PC), jedno dzielenie na wiersz; tablica mgły całej mapy jest liczona
+   po 1/8 wierszy na klatkę. Przebudowa: 42 → 11 ms.
+
+**Pomiary, Amiga 2, gra z człowiekiem (700 cykli na stojąco / 500 z przewijaniem):**
+
+| | przed | po |
+|---|---|---|
+| odstępy ponad 30 ms po cyklu 200, widok stoi | 19 (co 30 cykli 47–52 ms) | 3 |
+| odstępy ponad 30 ms po cyklu 200, przewijanie | 14 | 6 (30–36 ms, dwa po ok. 76–80 ms) |
+| średnia klatka, widok stoi / przewijanie | 6,7 / 7,0 ms | 7,3 / 7,6 ms |
+
+Średnia wzrosła o 0,6 ms: tablica mgły w plasterkach kosztuje 1,5 ms na klatkę (do zmniejszenia: 1/16 mapy na klatkę).
+
+**Zostaje:** pojedyncze odstępy 76 ms w cyklach 278 i 367 oraz 170–240 ms w pierwszych 180 cyklach gry (26, 64, 83, 121,
+178), w obu przebiegach w tych samych cyklach i bez żadnej z oznaczonych przyczyn – czyli zdarzenia logiki, najpewniej
+grafiki i dźwięki wczytywane przy pierwszym użyciu. Do zbadania profilem.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
