@@ -482,6 +482,61 @@ kilka jednostek). Czas w ms na klatkę.
 3. Skrypt pomiarowy po nieudanej budowie uruchomił starą wersję z Amigi – teraz bez gotowej budowy niczego nie startuje.
 4. Test w WinUAE musi naprawdę przejść przez sprawdzany kod (pierwsza próba kończyła grę, zanim Esc zamknął okno).
 
+### Krok 4 – gra z człowiekiem: przewijanie w pamięci karty, ekran 16-bitowy (27.11.2026)
+
+**Dlaczego:** użytkownik zagrał potyczkę na Amidze 1 i ocenił obraz na „może 6 kl./s”. Wynik 29 kl./s z kroku 3 był ze
+sceny bez gracza: mapa odkryta, widok stoi, mysz się nie rusza. Gry z człowiekiem nie mierzyłem. Pierwszy pomiar takiej
+gry (`-type 0`) był dodatkowo zakłócony: wskaźnik stał w rogu ekranu i sam przewijał mapę – zmierzyło się przewijanie.
+
+**Co pokazały liczniki** (program wypisuje je przy wyjściu, `RAM:amiw-out.txt`, linia `AmiWargus game frames`):
+- przewijanie rysowało i wysyłało wszystko w każdej klatce (`view moved`), razem z panelem;
+- przycisk „Menu” jest rysowany z arkusza o klatkach 300×144 (przezroczysta reszta leży nad mapą), więc 30 pól mapy
+  liczyło się jako „przykryte panelem” i panel szedł przy każdym przewinięciu;
+- ruch myszy nad mapą wymuszał panel w każdej klatce.
+
+**Zmiany:**
+- **Przewijanie kopią w pamięci karty** (`amiw_incr.h`, `BeginFrame`): gdy widok się przesunął, a geometria jest ta sama,
+  stan pól przesuwa się o tyle kafelków, karta przesuwa obraz widoku (`AMIW_ScrollRect` → `ClipBlit` na własnym ekranie),
+  a rysowane i wysyłane są tylko pola odsłonięte przy krawędzi i pola „brudne”. Bufor klatki w Fast RAM **nie jest
+  przesuwany**: pole, które jest wysyłane, jest zawsze wcześniej rysowane w całości (tło, obiekty, mgła), więc starej
+  zawartości bufora nikt nie czyta. Wyłącznik `AMIW_SCROLL=0`.
+- **Ekran 16-bitowy** (`AMI_FindMode`: najpierw 16 bitów; `AMIW_DEPTH=32` wraca do 32): piksele są zamieniane z 32 na 16
+  bitów przy wysyłaniu i zapisywane długimi słowami wprost do bitmapy ekranu (`p96LockBitMap`, tylko zapis; wzór: Diablo).
+  `AMIW_VRAM=0` – przez mały bufor i `p96WritePixelArray`. Warp 7060: format `RGBFB_R5G6B5`.
+- Przycisk panelu rysowany przycięty do swojego rozmiaru (łatka 0007).
+- Ruch wskaźnika nad widokiem mapy nie wymusza panelu.
+- Mgła kafelkowa obejmuje też ostatnią linię i kolumnę widoku (`DrawTiledLegacy`: `<=` zamiast `<`): gdy rząd kafelków
+  zaczynał się dokładnie na ostatniej linii, zostawała na niej stara zawartość bez mgły (błąd upstreamu, wyszedł w
+  trybie porównania).
+- Klatka zaplanowana do wysłania nie jest pomijana przez `FrameSkip` (po przewinięciu na karcie następna na niej buduje).
+
+**Tryb porównania** prowadzi teraz model pamięci karty: dostaje to samo co ekran (przesunięcie widoku, potem zmienione
+pola) i jest porównywany z pełnym rysowaniem. PC (`AMIW_SCROLL=1 AMIW_BENCH_SCROLL=<kierunki>`): góra, góra-lewo,
+dół-prawo, dół-lewo i widok stojący, razem 3500 klatek, 1474 przewinięte – **0 różnic**. WinUAE (kod 68k), przewijanie
+po skosie, 300 klatek – **0 różnic**.
+
+**Pomiary, Amiga 2 (A4000 + Warp 7060), ms na klatkę** (`tools/frame_amiga.sh -cfg … -type 0 -ais 2 [-scroll D]`):
+
+| Scena | przed (32 bity) | po (16 bitów, blitter) |
+|---|---|---|
+| człowiek, mgła, 2 AI, widok stoi | 38 | 41 |
+| człowiek, mgła, 2 AI, przewijanie w górę (widok prawie nieodkryty) | 96 | **30** |
+| 8 AI, mapa odkryta, przewijanie w dół | nie mierzone | 31 |
+| 8 AI, mapa odkryta, widok stoi | nie mierzone | 38 |
+
+Amiga 1 przed zmianą miała te same liczby co Amiga 2 (38 i 97 ms); po zmianie nie była mierzona (niedostępna).
+
+**Stojący widok jest o 3 ms wolniejszy** (wysyłanie 11,5 → 15,4 ms). Zapis wprost do bitmapy nic nie zmienił względem
+bufora pośredniego, więc koszt to czytanie 32-bitowego bufora klatki z Fast RAM (ok. 210 ns na piksel, 72 tys. pikseli
+na klatkę), a nie zapis na kartę. Z tych pikseli 37% to panel wysyłany co 4. klatkę, który też kosztuje 6,7 ms
+rysowania na klatkę. Następny krok: panel częściami i tylko wtedy, gdy się zmienił.
+
+**Narzędzia dodane:** `AMIW_BENCH_SCROLL=<1 góra, 2 dół, 4 lewo, 8 prawo>` (w pomiarze wskaźnik nie przewija mapy),
+`frame_amiga.sh -scroll D -ais N`, `AMIW_INCR_SHOW=<prefiks>` (zrzut klatek i stanu pól), `AMIW_INCR_TRACE=a-b`,
+`tools/amiga/run-skirmish` (potyczka od razu, bez menu).
+
+**Do sprawdzenia:** menu główne – użytkownik nie mógł z niego uruchomić misji (nie odtworzone, brak opisu objawu).
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

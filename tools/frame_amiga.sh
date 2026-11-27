@@ -6,6 +6,7 @@
 #   -ff N: the first N game cycles run without drawing (a later, busier state of the game), then
 #          <cycles> cycles with every frame drawn
 #   -type 0: normal game with the fog of war (default 1: machine against machine, map revealed)
+#   -ais N: AI players; -scroll D: the map scrolls all the time (1 up, 2 down, 4 left, 8 right)
 #   defaults: Amiga 1 (C:/amiga-dev/amiagent.cfg, lock amiga1), 100 cycles, 120 s
 # Result file: build/amiga/amibench.txt
 cd "$(dirname "$0")/.."
@@ -17,11 +18,14 @@ KEEP_TIPS=0
 FF=0
 GTYPE=1
 AIS=8
+SCROLL=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -tips) KEEP_TIPS=1; shift ;;
     -ff) FF=$2; shift 2 ;;
     -type) GTYPE=$2; [ "$2" = 0 ] && AIS=7; shift 2 ;;
+    -ais) AIS=$2; shift 2 ;;
+    -scroll) SCROLL=$2; shift 2 ;;
     -cfg) CFG=$2; shift 2 ;;
     -lock) LOCK=$2; shift 2 ;;
     -shot) SHOT=$2; shift 2 ;;
@@ -37,7 +41,7 @@ trap 'python C:/amiga-dev/locks/lock.py release $LOCK amiwargus >/dev/null' EXIT
 if timeout 20 $R run Status 2>/dev/null | grep -q stratagus; then echo "stratagus already runs there"; exit 1; fi
 timeout 300 $R put build/amiga/stratagus $D/stratagus | tail -1
 timeout 60 $R put tools/amiga/run-bench $D/run-bench >/dev/null
-timeout 30 $R start "Execute $D/run-bench $D/ $D/data $((FF + CYCLES)) 50 $FF scripts/singleplayer.lua ON $GTYPE $AIS" >/dev/null
+timeout 30 $R start "Execute $D/run-bench $D/ $D/data $((FF + CYCLES)) 50 $FF scripts/singleplayer.lua ON $GTYPE $AIS $SCROLL" >/dev/null
 T0=$(date +%s)
 SHOT_DONE=0
 ESC_DONE=0

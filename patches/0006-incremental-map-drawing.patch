@@ -1,9 +1,9 @@
 diff --git a/src/include/amiw_incr.h b/src/include/amiw_incr.h
 new file mode 100644
-index 000000000..394f0c3cb
+index 000000000..23db56e5b
 --- /dev/null
 +++ b/src/include/amiw_incr.h
-@@ -0,0 +1,343 @@
+@@ -0,0 +1,411 @@
 +//  AmiWargus: incremental drawing of the map view.
 +//
 +//  The engine redraws every tile of the view in every frame and the whole frame goes to the card.
@@ -62,6 +62,14 @@ index 000000000..394f0c3cb
 +	unsigned char fogAct[MaxCells];   // for the comparison mode: what the fog pass did (1 black, 2 fog tile)
 +	unsigned long statDrawn = 0, statSkipped = 0, statFull = 0, statFrames = 0;
 +	unsigned long touches = 0;   // rectangles that marked cells (Touch inside the view)
++	unsigned long statWhy[4] = {0, 0, 0, 0}; // full frames: menu or first frame, colour cycle, comparison, view moved
++	int whyNext = 0;
++	// Scrolling by a copy inside the card memory (the screen keeps the picture, the frame buffer in
++	// Fast RAM is not moved: a cell that is sent is always drawn completely before).
++	bool vramScroll = false;     // the output can move the view (Amiga screen, or the comparison mode)
++	bool scrolled = false;       // this frame: the view moved by scrollDx/scrollDy pixels, the output
++	int scrollDx = 0, scrollDy = 0; // moves its picture first, then takes the changed cells
++	unsigned long statScroll = 0;
 +	unsigned long statLate = 0;  // cells redone because an object moved onto them (ForEachLateCell)
 +};
 +
@@ -81,9 +89,10 @@ index 000000000..394f0c3cb
 +}
 +
 +/// Everything has to be drawn again in the next frame (scrolling, colour cycling, a menu, ...).
-+inline void InvalidateAll()
++inline void InvalidateAll(int why = 0)
 +{
 +	S.allDirty = true;
++	S.whyNext |= 1 << why;
 +}
 +
 +/// Start of the background pass. Returns true when the frame is drawn incrementally.
@@ -105,13 +114,72 @@ index 000000000..394f0c3cb
 +	// AMIW_INCR_FULL=1: every frame is drawn in full (to see what differs between two full drawings
 +	// of the same frame in the comparison mode: things that move with every drawing)
 +	static const bool alwaysFull = getenv("AMIW_INCR_FULL") != nullptr;
++	S.scrolled = false;
++	if (S.vramScroll && !alwaysFull && !S.allDirty && tileW == S.tileW && tileH == S.tileH
++		&& clipX0 == S.clipX0 && clipY0 == S.clipY0 && clipX1 == S.clipX1 && clipY1 == S.clipY1
++		&& (originX != S.originX || originY != S.originY || mapX != S.mapX || mapY != S.mapY)
++		&& memchr(S.panelNow, 1, sizeof(S.panelNow)) == nullptr) {
++		// screen position of map tile (0,0) before and now
++		const int dx = (originX - mapX * tileW) - (S.originX - S.mapX * S.tileW);
++		const int dy = (originY - mapY * tileH) - (S.originY - S.mapY * S.tileH);
++		const int viewW = clipX1 - clipX0 + 1, viewH = clipY1 - clipY0 + 1;
++		if (abs(dx) < viewW / 2 && abs(dy) < viewH / 2) {
++			static unsigned sigNew[MaxCells];
++			static unsigned char dirtyNew[MaxCells];
++			const int tdx = S.mapX - mapX, tdy = S.mapY - mapY; // new cell index = old index + this
++			// the part of the view that holds moved, valid pixels after the copy
++			const int vx0 = clipX0 + (dx > 0 ? dx : 0), vx1 = clipX1 + (dx < 0 ? dx : 0);
++			const int vy0 = clipY0 + (dy > 0 ? dy : 0), vy1 = clipY1 + (dy < 0 ? dy : 0);
++			for (int cy = 0; cy < rows; ++cy) {
++				for (int cx = 0; cx < cols; ++cx) {
++					const int i = cy * MaxCols + cx;
++					const int ox = cx - tdx, oy = cy - tdy;
++					int x0 = originX + cx * tileW, y0 = originY + cy * tileH;
++					int x1 = x0 + tileW - 1, y1 = y0 + tileH - 1;
++					if (x0 < clipX0) x0 = clipX0;
++					if (y0 < clipY0) y0 = clipY0;
++					if (x1 > clipX1) x1 = clipX1;
++					if (y1 > clipY1) y1 = clipY1;
++					if (ox >= 0 && oy >= 0 && ox < S.cols && oy < S.rows && x0 >= vx0 && x1 <= vx1 && y0 >= vy0 && y1 <= vy1) {
++						sigNew[i] = S.sig[oy * MaxCols + ox];
++						dirtyNew[i] = S.dirty[oy * MaxCols + ox];
++					} else {
++						sigNew[i] = 0; // newly shown, or part of it was outside the view: drawn
++						dirtyNew[i] = 1;
++					}
++				}
++			}
++			for (int cy = 0; cy < rows; ++cy) {
++				memcpy(S.sig + cy * MaxCols, sigNew + cy * MaxCols, cols * sizeof(unsigned));
++				memcpy(S.dirty + cy * MaxCols, dirtyNew + cy * MaxCols, cols);
++			}
++			S.scrolled = true;
++			S.scrollDx = dx;
++			S.scrollDy = dy;
++			++S.statScroll;
++			S.originX = originX; S.originY = originY; S.mapX = mapX; S.mapY = mapY;
++			S.cols = cols; S.rows = rows;
++		}
++	}
 +	if (alwaysFull || S.allDirty || cols != S.cols || rows != S.rows || originX != S.originX || originY != S.originY
 +		|| tileW != S.tileW || tileH != S.tileH || mapX != S.mapX || mapY != S.mapY
 +		|| clipX0 != S.clipX0 || clipY0 != S.clipY0 || clipX1 != S.clipX1 || clipY1 != S.clipY1) {
 +		memset(S.sig, 0, sizeof(S.sig));
 +		memset(S.dirty, 1, sizeof(S.dirty));
++		// The panel has to follow a full frame after a menu or a palette change. When only the view
++		// moved, it has to when it reaches into the view (its cells are on other places now).
++		S.fullThisFrame = S.allDirty || alwaysFull || memchr(S.panelNow, 1, sizeof(S.panelNow)) != nullptr;
 +		memset(S.panelNow, 0, sizeof(S.panelNow));
-+		S.fullThisFrame = true;
++		if (S.allDirty) {
++			for (int k = 0; k < 3; ++k) {
++				if (S.whyNext & (1 << k)) {
++					++S.statWhy[k];
++				}
++			}
++		} else {
++			++S.statWhy[3];
++		}
++		S.whyNext = 0;
 +		++S.statFull;
 +	} else {
 +		S.fullThisFrame = false;
@@ -362,7 +430,7 @@ index 120f99542..9f1382c11 100644
      {
          SetOpacityLevels(this->Settings.ExploredOpacity, this->Settings.RevealedOpacity, this->Settings.UnseenOpacity);
 diff --git a/src/map/fow.cpp b/src/map/fow.cpp
-index 3a6171e89..0da59f0c2 100644
+index 3a6171e89..6bdb54693 100644
 --- a/src/map/fow.cpp
 +++ b/src/map/fow.cpp
 @@ -45,6 +45,7 @@
@@ -398,10 +466,19 @@ index 3a6171e89..0da59f0c2 100644
  void CFogOfWar::DrawTiledLegacy(CViewport &viewport)
  {
  	const int ex = viewport.BottomRightPos.x;
-@@ -916,6 +935,15 @@ void CFogOfWar::DrawTiledLegacy(CViewport &viewport)
+@@ -909,13 +928,22 @@ void CFogOfWar::DrawTiledLegacy(CViewport &viewport)
+     size_t visIndexBase = viewport.MapPos.y * VisTableWidth + VisTable_Index0;
+     int dy = viewport.TopLeftPos.y - viewport.Offset.y;
+ 
+-    while (dy < ey) {
++    while (dy <= ey) { // AmiWargus: "<" left the last pixel line of the view without fog when a tile row starts on it
+         size_t mapIndex = viewport.MapPos.x + mapIndexBase;
+         size_t visIndex = viewport.MapPos.x + visIndexBase;
+ 
          int dx = viewport.TopLeftPos.x - viewport.Offset.x;
  
-         while (dx < ex) {
+-        while (dx < ex) {
++        while (dx <= ex) {
 +            if (!amiwincr::CellRedrawn(dx, dy)) {
 +                // AmiWargus: the background of this cell was not drawn in this frame, so the
 +                // fog of the earlier frame is still on it
@@ -629,7 +706,7 @@ index 64e28dfea..0674d0861 100644
  }
  
 diff --git a/src/video/video.cpp b/src/video/video.cpp
-index ca44880ba..f98f4b163 100644
+index ca44880ba..ae501f9af 100644
 --- a/src/video/video.cpp
 +++ b/src/video/video.cpp
 @@ -96,6 +96,7 @@
@@ -654,7 +731,7 @@ index ca44880ba..f98f4b163 100644
  		return;
  	}
  	CColorCycling &colorCycling = CColorCycling::GetInstance();
-+	amiwincr::InvalidateAll(); // the palettes change: every tile may look different
++	amiwincr::InvalidateAll(1); // the palettes change: every tile may look different
  	if (colorCycling.ColorCycleAll) {
  		++colorCycling.cycleCount;
  		for (SDL_Surface *surface : colorCycling.PaletteList) {

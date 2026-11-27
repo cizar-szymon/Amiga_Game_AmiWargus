@@ -29,6 +29,7 @@
 #include <proto/Picasso96.h>
 
 #include <stdlib.h>
+#include <stdio.h>
 
 #include "SDL_video.h"
 #include "SDL_hints.h"
@@ -48,6 +49,11 @@ static SDL_Window *amiSdlWindow;
 static void *amiFrame;                  /* window framebuffer of the SDL software renderer */
 static int amiFrameW, amiFrameH;
 static int amiCleanupSet;
+static ULONG amiFormat;                 /* RGBFB_ format of the screen bitmap */
+static int amiDirect16;                 /* frames are converted to the 16-bit format of the screen here */
+#define AMI_BAND_PIXELS 16384            /* 32 KB of converted pixels at a time: stays in the CPU cache */
+static UWORD amiBand[AMI_BAND_PIXELS];
+static int amiLockWrite;                /* 16-bit pixels go straight into the locked screen bitmap */
 
 /* ---- mouse pointer ------------------------------------------------------------------------
    The cursor of the game becomes the Intuition pointer of our window (a sprite moved by the
@@ -287,9 +293,14 @@ static void AMI_CloseDisplay(void)
 
 static ULONG AMI_FindMode(int w, int h, int *depth)
 {
-    static const int depths[] = { 32, 24, 16, 15 };
+    /* 16 bits first: half the bytes per pixel to send, and the Warp copies inside the card memory
+       in hardware at this depth (scrolling). The variable AMIW_DEPTH=32 asks for 32 bits. */
+    static const int depths16[] = { 16, 15, 32, 24 };
+    static const int depths32[] = { 32, 24, 16, 15 };
+    const char *want = getenv("AMIW_DEPTH");
+    const int *depths = (want && want[0] == '3') ? depths32 : depths16;
     unsigned i;
-    for (i = 0; i < sizeof(depths) / sizeof(depths[0]); ++i) {
+    for (i = 0; i < 4; ++i) {
         ULONG id = p96BestModeIDTags(P96BIDTAG_NominalWidth, w, P96BIDTAG_NominalHeight, h,
                                      P96BIDTAG_Depth, depths[i], TAG_DONE);
         if (id != INVALID_ID
@@ -345,30 +356,166 @@ static int AMI_OpenDisplay(SDL_Window *window)
         amiScreen = NULL;
         return SDL_SetError("cannot open the window on the RTG screen");
     }
+    amiFormat = p96GetBitMapAttr(amiScreen->RastPort.BitMap, P96BMA_RGBFORMAT);
+    amiDirect16 = amiFormat == RGBFB_R5G6B5 || amiFormat == RGBFB_R5G6B5PC
+                  || amiFormat == RGBFB_R5G5B5 || amiFormat == RGBFB_R5G5B5PC;
+    {
+        /* AMIW_VRAM=0: through the band buffer and p96WritePixelArray instead */
+        const char *e = getenv("AMIW_VRAM");
+        amiLockWrite = amiDirect16 && !(e && e[0] == '0');
+    }
+    printf("AmiWargus screen: %dx%d, %d bits, P96 format %lu%s%s\n", window->w, window->h, depth,
+           (unsigned long)amiFormat, amiDirect16 ? ", converted here" : "",
+           amiLockWrite ? ", written into the screen bitmap" : "");
     return 0;
+}
+
+/* n pixels of the frame (32 bits, bytes X R G B) to the 16-bit format of the screen */
+static void AMI_Convert16(const ULONG *src, UWORD *dst, int n)
+{
+    ULONG p;
+    UWORD v;
+    switch (amiFormat) {
+    case RGBFB_R5G6B5:
+        if (((ULONG)dst & 2) && n > 0) { /* up to a long word boundary */
+            p = *src++;
+            *dst++ = (UWORD)(((p >> 8) & 0xF800) | ((p >> 5) & 0x07E0) | ((p >> 3) & 0x001F));
+            --n;
+        }
+        {
+            ULONG *d32 = (ULONG *)dst;
+            ULONG q;
+            int pairs = n >> 1;
+            while (pairs-- > 0) { /* two pixels, one long word written */
+                p = *src++;
+                q = *src++;
+                *d32++ = ((((p >> 8) & 0xF800) | ((p >> 5) & 0x07E0) | ((p >> 3) & 0x001F)) << 16)
+                         | ((q >> 8) & 0xF800) | ((q >> 5) & 0x07E0) | ((q >> 3) & 0x001F);
+            }
+            dst = (UWORD *)d32;
+        }
+        if (n & 1) {
+            p = *src++;
+            *dst++ = (UWORD)(((p >> 8) & 0xF800) | ((p >> 5) & 0x07E0) | ((p >> 3) & 0x001F));
+        }
+        break;
+    case RGBFB_R5G6B5PC:
+        while (n-- > 0) {
+            p = *src++;
+            v = (UWORD)(((p >> 8) & 0xF800) | ((p >> 5) & 0x07E0) | ((p >> 3) & 0x001F));
+            *dst++ = (UWORD)((v << 8) | (v >> 8));
+        }
+        break;
+    case RGBFB_R5G5B5:
+        while (n-- > 0) {
+            p = *src++;
+            *dst++ = (UWORD)(((p >> 9) & 0x7C00) | ((p >> 6) & 0x03E0) | ((p >> 3) & 0x001F));
+        }
+        break;
+    default: /* RGBFB_R5G5B5PC */
+        while (n-- > 0) {
+            p = *src++;
+            v = (UWORD)(((p >> 9) & 0x7C00) | ((p >> 6) & 0x03E0) | ((p >> 3) & 0x001F));
+            *dst++ = (UWORD)((v << 8) | (v >> 8));
+        }
+        break;
+    }
+}
+
+/* One area of the frame to the screen; x, y, w, h are already clipped. On a 16-bit screen the
+   pixels are converted here, a band at a time into a small buffer in Fast RAM, and written in
+   the format of the screen (no conversion in the card driver, nothing is read from the card).
+   The source is always given as a pointer to the first pixel with SrcX = SrcY = 0 (a call with
+   SrcX/SrcY other than 0 was in the build that stopped answering on the Warp 1260, cause not
+   proven). */
+static void AMI_Send(const UBYTE *pixels, int pitch, int x, int y, int w, int h)
+{
+    struct RenderInfo ri;
+    if (amiDirect16 && amiLockWrite) {
+        /* straight into the screen bitmap: one pass, the card memory is only written (the window
+           is a backdrop at 0,0 of our own screen, nothing else draws on it) */
+        struct BitMap *bm = amiScreen->RastPort.BitMap;
+        LONG lock = p96LockBitMap(bm, (UBYTE *)&ri, sizeof(ri));
+        if (lock != 0 && ri.Memory != NULL && ri.RGBFormat == amiFormat) {
+            UBYTE *dst = (UBYTE *)ri.Memory + (LONG)y * ri.BytesPerRow + (LONG)x * 2;
+            const UBYTE *src = pixels + (LONG)y * pitch + (LONG)x * 4;
+            int r;
+            for (r = 0; r < h; ++r) {
+                AMI_Convert16((const ULONG *)src, (UWORD *)dst, w);
+                src += pitch;
+                dst += ri.BytesPerRow;
+            }
+            p96UnlockBitMap(bm, lock);
+            return;
+        }
+        if (lock != 0) {
+            p96UnlockBitMap(bm, lock);
+        }
+        amiLockWrite = 0; /* not this card: the band buffer and p96WritePixelArray from now on */
+    }
+    ri.pad = 0;
+    if (amiDirect16 && w <= AMI_BAND_PIXELS) {
+        const int bandRows = AMI_BAND_PIXELS / w;
+        int done = 0;
+        ri.Memory = (APTR)amiBand;
+        ri.BytesPerRow = (WORD)(w * 2);
+        ri.RGBFormat = amiFormat;
+        while (done < h) {
+            int rows = h - done, r;
+            if (rows > bandRows) {
+                rows = bandRows;
+            }
+            for (r = 0; r < rows; ++r) {
+                AMI_Convert16((const ULONG *)(pixels + (LONG)(y + done + r) * pitch + (LONG)x * 4), amiBand + r * w, w);
+            }
+            p96WritePixelArray(&ri, 0, 0, amiWindow->RPort, (UWORD)x, (UWORD)(y + done), (UWORD)w, (UWORD)rows);
+            done += rows;
+        }
+        return;
+    }
+    ri.Memory = (APTR)(pixels + (LONG)y * pitch + (LONG)x * 4);
+    ri.BytesPerRow = (WORD)pitch;
+    ri.RGBFormat = RGBFB_A8R8G8B8;
+    p96WritePixelArray(&ri, 0, 0, amiWindow->RPort, (UWORD)x, (UWORD)y, (UWORD)w, (UWORD)h);
+}
+
+/* The picture inside the area x, y, w, h moves by dx, dy pixels: a copy inside the card memory
+   (on a 16-bit Warp screen done by the card). What the copy does not reach keeps old pixels;
+   the game sends those parts afterwards. */
+void AMIW_ScrollRect(int x, int y, int w, int h, int dx, int dy)
+{
+    int sx = x, sy = y, tx = x, ty = y, cw, ch;
+    if (!amiWindow) {
+        return;
+    }
+    if (x < 0 || y < 0 || x + w > amiWindow->Width || y + h > amiWindow->Height) {
+        return;
+    }
+    if (dx > 0) { tx += dx; } else { sx -= dx; }
+    if (dy > 0) { ty += dy; } else { sy -= dy; }
+    cw = w - (dx > 0 ? dx : -dx);
+    ch = h - (dy > 0 ? dy : -dy);
+    if (cw <= 0 || ch <= 0 || (dx == 0 && dy == 0)) {
+        return;
+    }
+    ClipBlit(amiWindow->RPort, (LONG)sx, (LONG)sy, amiWindow->RPort, (LONG)tx, (LONG)ty, (LONG)cw, (LONG)ch, 0xC0);
 }
 
 /* The game calls this in place of SDL_UpdateTexture + SDL_RenderCopy + SDL_RenderPresent:
    pixels are 32 bits per pixel, bytes X R G B (SDL_PIXELFORMAT_RGB888 on big endian). */
 void AMIW_PresentARGB(const void *pixels, int pitch, int w, int h)
 {
-    struct RenderInfo ri;
     if (!amiWindow || !pixels) {
         return;
     }
-    ri.Memory = (APTR)pixels;
-    ri.BytesPerRow = (WORD)pitch;
-    ri.pad = 0;
-    ri.RGBFormat = RGBFB_A8R8G8B8;
     if (w > amiWindow->Width) w = amiWindow->Width;
     if (h > amiWindow->Height) h = amiWindow->Height;
-    p96WritePixelArray(&ri, 0, 0, amiWindow->RPort, 0, 0, (UWORD)w, (UWORD)h);
+    AMI_Send((const UBYTE *)pixels, pitch, 0, 0, w, h);
 }
 
 /* One area of the frame: x, y, w, h in pixels of the frame, clipped to the screen. */
 void AMIW_PresentRect(const void *pixels, int pitch, int x, int y, int w, int h)
 {
-    struct RenderInfo ri;
     if (!amiWindow || !pixels) {
         return;
     }
@@ -379,14 +526,7 @@ void AMIW_PresentRect(const void *pixels, int pitch, int x, int y, int w, int h)
     if (w <= 0 || h <= 0) {
         return;
     }
-    /* the source is given as a pointer to the first pixel of the area with SrcX = SrcY = 0, the
-       same shape of call as for the whole frame (a call with SrcX/SrcY other than 0 was in the
-       build that stopped answering on the Warp 1260, cause not proven) */
-    ri.Memory = (APTR)((const UBYTE *)pixels + (LONG)y * pitch + (LONG)x * 4);
-    ri.BytesPerRow = (WORD)pitch;
-    ri.pad = 0;
-    ri.RGBFormat = RGBFB_A8R8G8B8;
-    p96WritePixelArray(&ri, 0, 0, amiWindow->RPort, (UWORD)x, (UWORD)y, (UWORD)w, (UWORD)h);
+    AMI_Send((const UBYTE *)pixels, pitch, x, y, w, h);
 }
 
 /* 1 when a real screen is open (0: headless) */

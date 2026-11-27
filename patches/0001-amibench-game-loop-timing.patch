@@ -321,7 +321,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..99be1904d 100644
+index 1bcd3803b..5c174a4ba 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -333,7 +333,7 @@ index 1bcd3803b..99be1904d 100644
  
  #ifdef HAVE_COZ_PROFILER
  # include <coz.h>
-@@ -182,12 +184,138 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
+@@ -182,12 +184,232 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
  **  This functions updates everything on screen. The map, the gui, the
  **  cursors.
  */
@@ -353,6 +353,19 @@ index 1bcd3803b..99be1904d 100644
 +/// the same frame drawn in full. Differences (cells of the map view) go to the file.
 +static bool AmiwVerifying = false;
 +
++/// AmiWargus: why the panel was drawn (frames), printed when the program ends
++unsigned long AmiwPanelWhy[6];
++
++static void AmiwPrintStats()
++{
++	fprintf(stdout, "AmiWargus game frames %lu: panel drawn every-4th %lu, input %lu, menu %lu, map-cell %lu; "
++	        "cells drawn %lu skipped %lu late %lu, full frames %lu of %lu (menu or first %lu, colour cycle %lu, view moved %lu), scrolled on the card %lu\n",
++	        AmiwPanelWhy[0], AmiwPanelWhy[1], AmiwPanelWhy[2], AmiwPanelWhy[3], AmiwPanelWhy[4],
++	        amiwincr::S.statDrawn, amiwincr::S.statSkipped, amiwincr::S.statLate, amiwincr::S.statFull,
++	        amiwincr::S.statFrames, amiwincr::S.statWhy[0], amiwincr::S.statWhy[1], amiwincr::S.statWhy[3], amiwincr::S.statScroll);
++	fflush(stdout);
++}
++
 +static void AmiwVerifyFrame(const char *fileName)
 +{
 +	static FILE *out = nullptr;
@@ -369,13 +382,58 @@ index 1bcd3803b..99be1904d 100644
 +	if (w <= 0 || h <= 0 || TheScreen->format->BytesPerPixel != 4) {
 +		return;
 +	}
-+	std::vector<Uint32> saved(static_cast<size_t>(w) * h);
-+	for (int y = 0; y < h; ++y) {
-+		memcpy(&saved[static_cast<size_t>(y) * w],
-+		       static_cast<const Uint8 *>(TheScreen->pixels) + (y0 + y) * TheScreen->pitch + x0 * 4, w * 4);
++	// 'saved' is a model of the card memory: the picture the screen holds. It gets what the output
++	// gets: the move of the view when the frame scrolled (amiw_incr.h), then the changed cells.
++	static std::vector<Uint32> saved;
++	static int savedW = 0, savedH = 0;
++	if (savedW != w || savedH != h) {
++		saved.assign(static_cast<size_t>(w) * h, 0xFFFF00FFu);
++		savedW = w;
++		savedH = h;
++	}
++	if (geom.scrolled) {
++		std::vector<Uint32> moved(saved.size(), 0xFFFF00FFu); // what the copy does not reach: marker colour
++		for (int y = 0; y < h; ++y) {
++			const int sy = y - geom.scrollDy;
++			if (sy < 0 || sy >= h) {
++				continue;
++			}
++			for (int x = 0; x < w; ++x) {
++				const int sx = x - geom.scrollDx;
++				if (sx >= 0 && sx < w) {
++					moved[static_cast<size_t>(y) * w + x] = saved[static_cast<size_t>(sy) * w + sx];
++				}
++			}
++		}
++		saved.swap(moved);
++	}
++	amiwincr::ChangedRects([&](int rx, int ry, int rw, int rh) {
++		for (int y = ry; y < ry + rh; ++y) {
++			memcpy(&saved[static_cast<size_t>(y - y0) * w + (rx - x0)],
++			       static_cast<const Uint8 *>(TheScreen->pixels) + y * TheScreen->pitch + rx * 4, rw * 4);
++		}
++	});
++	static const char *const traceText = getenv("AMIW_INCR_TRACE"); // "first-last" frames: geometry of each
++	if (traceText) {
++		unsigned long a = 0, b = 0;
++		sscanf(traceText, "%lu-%lu", &a, &b);
++		if (frames + 1 >= a && frames + 1 <= b) {
++			fprintf(out, "trace frame %lu: origin %d,%d map %d,%d cells %dx%d scrolled %d by %d,%d full %d; last row:",
++			        frames + 1, geom.originX, geom.originY, geom.mapX, geom.mapY, geom.cols, geom.rows,
++			        geom.scrolled, geom.scrollDx, geom.scrollDy, geom.fullThisFrame);
++			for (int cx = 0; cx < geom.cols; ++cx) {
++				const int i = (geom.rows - 1) * amiwincr::MaxCols + cx;
++				fprintf(out, " %c%c%c", geom.redrawn[i] ? 'B' : '.', geom.changed[i] ? 'C' : '.', geom.dirty[i] ? 'D' : '.');
++			}
++			fprintf(out, "\n");
++		}
++	}
++	static unsigned long scrolls = 0;
++	if (geom.scrolled) {
++		++scrolls;
 +	}
 +	AmiwVerifying = true;
-+	amiwincr::InvalidateAll();
++	amiwincr::InvalidateAll(2);
 +	UpdateDisplay(); // the same state, every cell drawn
 +	AmiwVerifying = false;
 +	int cells = 0;
@@ -435,9 +493,45 @@ index 1bcd3803b..99be1904d 100644
 +		fprintf(out, "frame %lu cycle %lu: %d cells differ:%s\n", frames, GameCycle, cells, list);
 +	}
 +	if (frames % 100 == 0 || cells) {
-+		fprintf(out, "summary: %lu frames compared, %lu with differences, %lu cells; drawn %lu skipped %lu full %lu\n",
-+		        frames, badFrames, badCells, amiwincr::S.statDrawn, amiwincr::S.statSkipped, amiwincr::S.statFull);
++		fprintf(out, "summary: %lu frames compared, %lu with differences, %lu cells; drawn %lu skipped %lu full %lu, frames scrolled in the card memory %lu\n",
++		        frames, badFrames, badCells, amiwincr::S.statDrawn, amiwincr::S.statSkipped, amiwincr::S.statFull, scrolls);
 +		fflush(out);
++	}
++}
++
++/// AmiWargus, AMIW_INCR_SHOW=<prefix>: pictures for the documentation. A few frames in a row
++/// (from frame AMIW_INCR_SHOW_AT, default 300) are saved as <prefix>N.bmp, with the state of every
++/// cell of the map view in <prefix>N.txt: 'B' background drawn, 'O' only drawn over, 'P' panel,
++/// '.' left alone. tools/incr_picture.py makes one picture of them.
++static void AmiwShowFrame(const char *prefix)
++{
++	static unsigned long frame = 0;
++	static const char *const atText = getenv("AMIW_INCR_SHOW_AT");
++	static const unsigned long at = atText ? strtoul(atText, nullptr, 10) : 300;
++	++frame;
++	if (frame < at || frame >= at + 4) {
++		return;
++	}
++	const amiwincr::State &g = amiwincr::S;
++	char name[512];
++	snprintf(name, sizeof(name), "%s%lu.bmp", prefix, frame - at);
++	SDL_SaveBMP(TheScreen, name);
++	snprintf(name, sizeof(name), "%s%lu.txt", prefix, frame - at);
++	if (FILE *f = fopen(name, "w")) {
++		fprintf(f, "%d %d %d %d %d %d %d %d %d %d %lu\n", g.cols, g.rows, g.originX, g.originY, g.tileW, g.tileH,
++		        g.clipX0, g.clipY0, g.clipX1, g.clipY1, GameCycle);
++		for (int cy = 0; cy < g.rows; ++cy) {
++			for (int cx = 0; cx < g.cols; ++cx) {
++				const int i = cy * amiwincr::MaxCols + cx;
++				fputc(g.redrawn[i] ? 'B' : g.changed[i] ? (g.panelNow[i] ? 'P' : 'O') : '.', f);
++			}
++			fputc(' ', f);
++			for (int cx = 0; cx < g.cols; ++cx) {
++				fputc(g.panelNow[cy * amiwincr::MaxCols + cx] ? 'p' : '.', f);
++			}
++			fputc('\n', f);
++		}
++		fclose(f);
 +	}
 +}
 +
@@ -474,7 +568,7 @@ index 1bcd3803b..99be1904d 100644
  		// TODO: for e.g. environmental effects, we want to push to the renderer here with appropriate shaders set,
  		// then do the rest.
  		DrawMessages();
-@@ -200,7 +328,29 @@ void UpdateDisplay()
+@@ -200,7 +422,37 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
@@ -490,6 +584,14 @@ index 1bcd3803b..99be1904d 100644
 +		const bool amiwPanelDue = (++amiwFrame & 3) == 0 || amiwSerial != AmiwInputSerial
 +		                          || !GameRunning || (Gui && Gui->getTop() != AmiwGameTop)
 +		                          || amiwincr::PanelNeedsRedraw();
++		if (!AmiwPanelWhy[0]) {
++			atexit(AmiwPrintStats);
++		}
++		++AmiwPanelWhy[0];
++		if (amiwPanelDue) {
++			++AmiwPanelWhy[(amiwFrame & 3) == 0 ? 1 : amiwSerial != AmiwInputSerial ? 2
++			               : (!GameRunning || (Gui && Gui->getTop() != AmiwGameTop)) ? 3 : 4];
++		}
 +		amiwSerial = AmiwInputSerial;
 +		amiwPanelDrawn = amiwPanelDue || BigMapMode;
 +		struct AmiwPanelScope {
@@ -504,7 +606,7 @@ index 1bcd3803b..99be1904d 100644
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
  			}
-@@ -220,9 +370,11 @@ void UpdateDisplay()
+@@ -220,9 +472,11 @@ void UpdateDisplay()
  			UI.ButtonPanel.Draw();
  		}
  
@@ -516,13 +618,20 @@ index 1bcd3803b..99be1904d 100644
  	DrawPieMenu(); // draw pie menu only if needed
  
  	DrawGuichanWidgets();
-@@ -234,6 +386,21 @@ void UpdateDisplay()
+@@ -234,6 +488,28 @@ void UpdateDisplay()
  	//
  	// Update changes to display.
  	//
 +	amiwincr::SetMarking(false);
 +	if (!AmiwVerifying && amiwincr::S.usable) {
++		static const char *const showPrefix = getenv("AMIW_INCR_SHOW");
++		if (showPrefix) {
++			AmiwShowFrame(showPrefix);
++		}
 +		static const char *const verifyFile = getenv("AMIW_INCR_VERIFY");
++#ifndef AMIWARGUS
++		amiwincr::S.vramScroll = verifyFile != nullptr && getenv("AMIW_SCROLL") != nullptr;
++#endif
 +		if (verifyFile) {
 +			AmiwVerifyFrame(verifyFile);
 +			return; // the full frame drawn by the comparison is the one shown
@@ -538,7 +647,7 @@ index 1bcd3803b..99be1904d 100644
  	Invalidate();
  }
  
-@@ -263,10 +430,10 @@ static void GameLogicLoop()
+@@ -263,10 +539,10 @@ static void GameLogicLoop()
  		++GameCycle;
  		MultiPlayerReplayEachCycle();
  		NetworkCommands(); // Get network commands
@@ -553,7 +662,7 @@ index 1bcd3803b..99be1904d 100644
  		UpdateTimer();      // update game timer
  
  
-@@ -284,6 +451,7 @@ static void GameLogicLoop()
+@@ -284,6 +560,7 @@ static void GameLogicLoop()
  			case 0: // At cycle 0, start all ai players...
  				if (GameCycle == 0) {
  					for (int player = 0; player < NumPlayers; ++player) {
@@ -561,7 +670,7 @@ index 1bcd3803b..99be1904d 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -298,16 +466,17 @@ static void GameLogicLoop()
+@@ -298,16 +575,17 @@ static void GameLogicLoop()
  			case 4:
  				break;
  			case 5: // forest grow
@@ -581,7 +690,7 @@ index 1bcd3803b..99be1904d 100644
  					PlayersEachSecond(player);
  				}
  			}
-@@ -320,12 +489,32 @@ static void GameLogicLoop()
+@@ -320,12 +598,36 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -600,6 +709,10 @@ index 1bcd3803b..99be1904d 100644
 +	if (amibench::Enabled() && GameRunning) {
 +		// The benchmark runs unattended: a window without focus must not pause it.
 +		GamePaused = false;
++		// The pointer may rest at an edge of the screen: it does not scroll the map in a benchmark.
++		// AMIW_BENCH_SCROLL=<directions> (1 up, 2 down, 4 left, 8 right) scrolls all the time instead.
++		static const char *const benchScroll = getenv("AMIW_BENCH_SCROLL");
++		MouseScrollState = benchScroll ? atoi(benchScroll) : ScrollNone;
 +		if (GameCycle == 1 && getenv("AMIW_BENCH_FF")) {
 +			// Skip drawing and frame waits up to this cycle (as in a replay fast forward).
 +			FastForwardCycle = atol(getenv("AMIW_BENCH_FF"));
@@ -616,7 +729,7 @@ index 1bcd3803b..99be1904d 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -346,6 +535,7 @@ static void DisplayLoop()
+@@ -346,6 +648,7 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -624,7 +737,7 @@ index 1bcd3803b..99be1904d 100644
  		UI.Minimap.Update();
  		UI.Minimap.UpdateCache = false;
  	}
-@@ -362,10 +552,11 @@ static void DisplayLoop()
+@@ -362,10 +665,11 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  

@@ -1,0 +1,25 @@
+diff --git a/src/ui/uibuttons_proc.cpp b/src/ui/uibuttons_proc.cpp
+index bea31ab79..acc72d7c3 100644
+--- a/src/ui/uibuttons_proc.cpp
++++ b/src/ui/uibuttons_proc.cpp
+@@ -91,7 +91,19 @@ void DrawUIButton(ButtonStyle *style, unsigned flags, int x, int y,
+ 		if (colorGraphic && player != -1) {
+ 			colorGraphic->DrawPlayerColorFrameClip(player, pimage->Frame, x, y);
+ 		} else {
+-			pimage->Sprite->DrawFrame(pimage->Frame, x, y);
++			// AmiWargus: the sprite sheet of the Wargus buttons has frames of 300x144 pixels for every
++			// button; only the button itself is drawn, not the transparent rest (it lies over the map
++			// view for the menu button and would count as "the panel covers these map cells")
++			if (style->Width > 0 && style->Height > 0
++				&& (style->Width < pimage->Sprite->Width || style->Height < pimage->Sprite->Height)) {
++				PushClipping();
++				SetClipping(std::max(x, 0), std::max(y, 0), std::min(x + style->Width, Video.Width) - 1,
++				            std::min(y + style->Height, Video.Height) - 1);
++				pimage->Sprite->DrawFrameClip(pimage->Frame, x, y);
++				PopClipping();
++			} else {
++				pimage->Sprite->DrawFrame(pimage->Frame, x, y);
++			}
+ 		}
+ 	}
+ 

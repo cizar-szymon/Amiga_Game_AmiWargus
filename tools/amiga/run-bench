@@ -6,7 +6,7 @@
 ; Example: Execute AMIW:run-bench AMIW: AMIWDATA: 900 300 900 scripts/singleplayer.lua
 ; Variables are set with "Set" (local): getenv() of libnix does not see "SetEnv" (global) ones.
 ; Results: RAM:amibench.txt (timing), RAM:amiw-prof.txt (sampling profiler, tools/prof.sh), RAM:amiw-out.txt (program output), RAM:amiw-trace.txt (traced builds).
-.KEY prog/A,data/A,last/A,step/A,ff/A,script/A,show,gtype,ais
+.KEY prog/A,data/A,last/A,step/A,ff/A,script/A,show,gtype,ais,scroll
 .BRA {
 .KET }
 FailAt 21
@@ -20,5 +20,10 @@ Set AMIW_BENCH_STEP {step}
 Set AMIW_BENCH_FF {ff}
 Set AMIW_BENCH_OUT RAM:amibench.txt
 Set AMIW_PROFILE 1
+; tenth argument: the map scrolls all the time in these directions (1 up, 2 down, 4 left, 8 right; 0 = stands still)
+Unset AMIW_BENCH_SCROLL
+IF NOT "{scroll$0}" EQ "0"
+  Set AMIW_BENCH_SCROLL {scroll$0}
+ENDIF
 Delete RAM:amiw-trace.txt RAM:amiw-out.txt RAM:amibench.txt QUIET
 {prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W 640x480 -b -c {script} -G "map=maps/skirmish/(8)garden-of-war.smp.gz,type={gtype$1},aiplayers={ais$8}"

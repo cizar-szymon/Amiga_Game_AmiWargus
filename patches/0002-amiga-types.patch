@@ -102,16 +102,17 @@ index b69851420..dd28e411a 100644
  	if (bstore) {
  		free(bstore);
 diff --git a/src/video/sdl.cpp b/src/video/sdl.cpp
-index 18af13249..c93956c68 100644
+index 18af13249..a6066be37 100644
 --- a/src/video/sdl.cpp
 +++ b/src/video/sdl.cpp
-@@ -321,6 +321,14 @@ static void setDpiAware() {
+@@ -321,6 +321,15 @@ static void setDpiAware() {
  }
  #endif
  
 +#ifdef AMIWARGUS
 +extern "C" void AMIW_PresentARGB(const void *pixels, int pitch, int w, int h);
 +extern "C" void AMIW_PresentRect(const void *pixels, int pitch, int x, int y, int w, int h);
++extern "C" void AMIW_ScrollRect(int x, int y, int w, int h, int dx, int dy);
 +unsigned AmiwInputSerial; // counts input events: the panel is redrawn at once after input
 +#include "amiw_incr.h"
 +extern "C" int AMIW_HasDisplay(void);
@@ -120,7 +121,7 @@ index 18af13249..c93956c68 100644
  /**
  **  Initialize the video part for SDL.
  */
-@@ -455,7 +463,8 @@ void InitVideoSdl()
+@@ -455,7 +464,8 @@ void InitVideoSdl()
  // 	}
  // #endif
  
@@ -130,7 +131,7 @@ index 18af13249..c93956c68 100644
  		std::string FullGameNameL = FullGameName;
  		for (size_t i = 0; i < FullGameNameL.size(); ++i) {
  			FullGameNameL[i] = tolower(FullGameNameL[i]);
-@@ -497,6 +506,11 @@ void InitVideoSdl()
+@@ -497,6 +507,16 @@ void InitVideoSdl()
  		if (icon) {
  			SDL_SetWindowIcon(TheWindow, icon);
  		}
@@ -139,10 +140,15 @@ index 18af13249..c93956c68 100644
 +	// AmiWargus: the game cursor is the hardware pointer of the Amiga (it follows the mouse at once,
 +	// whatever the frame rate is); set here, after the scripts loaded the saved preference
 +	Preference.HardwareCursor = AMIW_HasDisplay() != 0;
++	{
++		// scrolling of the map view by a copy inside the card memory; AMIW_SCROLL=0 turns it off
++		const char *e = getenv("AMIW_SCROLL");
++		amiwincr::S.vramScroll = AMIW_HasDisplay() != 0 && !(e && e[0] == '0');
++	}
  #endif
  	Video.FullScreen = (SDL_GetWindowFlags(TheWindow) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
  	Video.Depth = TheScreen->format->BitsPerPixel;
-@@ -548,6 +562,26 @@ void InvalidateArea(int x, int y, int w, int h)
+@@ -548,6 +568,27 @@ void InvalidateArea(int x, int y, int w, int h)
  /**
  **  Invalidate whole window
  */
@@ -157,6 +163,7 @@ index 18af13249..c93956c68 100644
 +	if (AmiwPlanPending) {
 +		AmiwPlanPanel = AmiwPlanPanel || panel;
 +		AmiwPlanCells = false; // the changes of the frame that was not sent are not known any more
++		amiwincr::InvalidateAll(); // and the frame buffer is not complete after a scroll on the card
 +	} else {
 +		AmiwPlanPanel = panel;
 +		AmiwPlanCells = cells;
@@ -169,13 +176,20 @@ index 18af13249..c93956c68 100644
  void Invalidate()
  {
  	Rects[0].x = 0;
-@@ -569,6 +603,16 @@ static bool isTextInput(int key) {
+@@ -569,6 +610,23 @@ static bool isTextInput(int key) {
  */
  static void SdlDoEvent(const EventCallback &callbacks, SDL_Event &event)
  {
 +#ifdef AMIWARGUS
 +	switch (event.type) { // mouse and keyboard only: other events arrive in every frame
-+		case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: case SDL_MOUSEMOTION: case SDL_MOUSEWHEEL:
++		case SDL_MOUSEMOTION:
++			// the pointer moving over the map view changes nothing in the panel
++			if (!(amiwincr::S.usable && event.motion.x >= amiwincr::S.clipX0 && event.motion.x <= amiwincr::S.clipX1
++			      && event.motion.y >= amiwincr::S.clipY0 && event.motion.y <= amiwincr::S.clipY1)) {
++				++AmiwInputSerial;
++			}
++			break;
++		case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: case SDL_MOUSEWHEEL:
 +		case SDL_KEYDOWN: case SDL_KEYUP: case SDL_TEXTINPUT:
 +			++AmiwInputSerial;
 +			break;
@@ -186,10 +200,20 @@ index 18af13249..c93956c68 100644
  	unsigned int keysym = 0;
  
  	switch (event.type) {
-@@ -839,6 +883,40 @@ void RealizeVideoMemory()
+@@ -836,9 +894,54 @@ void RealizeVideoMemory()
+ 	if (dummyRenderer) {
+ 		return;
+ 	}
++#ifdef AMIWARGUS
++	// a planned frame is always sent: after a scroll on the card the next frame builds on it
++	if (Preference.FrameSkip && (FrameCounter & Preference.FrameSkip) && !AmiwPlanPending) {
++		return;
++	}
++#else
  	if (Preference.FrameSkip && (FrameCounter & Preference.FrameSkip)) {
  		return;
  	}
++#endif
 +#ifdef AMIWARGUS
 +	// AmiWargus: the frame goes straight from TheScreen to the RTG screen (port/amiga/sdl/amiga_video.c),
 +	// not through a texture and the window surface of SDL's software renderer (two more copies of 1.2 MB)
@@ -208,6 +232,10 @@ index 18af13249..c93956c68 100644
 +			AMIW_PresentRect(px, pitch, 0, my1 + 1, Video.Width, Video.Height - my1 - 1);
 +			AMIW_PresentRect(px, pitch, 0, my0, mx0, my1 - my0 + 1);
 +			AMIW_PresentRect(px, pitch, mx1 + 1, my0, Video.Width - mx1 - 1, my1 - my0 + 1);
++		}
++		if (AmiwPlanCells && amiwincr::S.scrolled) {
++			// the view moved: the card moves its picture, the changed cells follow
++			AMIW_ScrollRect(mx0, my0, mx1 - mx0 + 1, my1 - my0 + 1, amiwincr::S.scrollDx, amiwincr::S.scrollDy);
 +		}
 +		if (AmiwPlanCells) {
 +			amiwincr::ChangedRects([&](int x, int y, int w, int h) { AMIW_PresentRect(px, pitch, x, y, w, h); });
