@@ -677,7 +677,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..4ac7286af 100644
+index 1bcd3803b..b041d9236 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -689,7 +689,7 @@ index 1bcd3803b..4ac7286af 100644
  
  #ifdef HAVE_COZ_PROFILER
  # include <coz.h>
-@@ -182,15 +184,431 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
+@@ -182,15 +184,466 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
  **  This functions updates everything on screen. The map, the gui, the
  **  cursors.
  */
@@ -732,12 +732,12 @@ index 1bcd3803b..4ac7286af 100644
 +static void AmiwPrintStats()
 +{
 +	fprintf(stdout, "AmiWargus game frames %lu: panel looked at: state or time %lu, input %lu, menu %lu, map-cell %lu; "
-+	        "cells drawn %lu (and %lu as a strip) skipped %lu late %lu, full frames %lu of %lu (menu or first %lu, colour cycle %lu, view moved %lu), scrolled on the card %lu; panel passes: dry %lu, drawn %lu (inside %lu rectangles in %lu passes, all sent %lu), blocks sent %lu; object passes: dry %lu, rectangles %lu, objects drawn %lu skipped %lu, cells deferred %lu\n",
++	        "cells drawn %lu (and %lu as a strip) skipped %lu late %lu, full frames %lu of %lu (menu or first %lu, colour cycle %lu, view moved %lu), scrolled on the card %lu; panel passes: dry %lu, drawn %lu (inside %lu rectangles in %lu passes, all sent %lu), blocks sent %lu; object passes: dry %lu, rectangles %lu, objects drawn %lu skipped %lu, cells deferred %lu, frames without map drawing %lu\n",
 +	        AmiwPanelWhy[0], AmiwPanelWhy[1], AmiwPanelWhy[2], AmiwPanelWhy[3], AmiwPanelWhy[4],
 +	        amiwincr::S.statDrawn, amiwincr::S.statStrip, amiwincr::S.statSkipped, amiwincr::S.statLate, amiwincr::S.statFull,
 +	        amiwincr::S.statFrames, amiwincr::S.statWhy[0], amiwincr::S.statWhy[1], amiwincr::S.statWhy[3], amiwincr::S.statScroll,
 +	        amiwincr::P.statDry, amiwincr::P.statDrawn, amiwincr::P.statClipRects, amiwincr::P.statPartial, amiwincr::P.statAll, amiwincr::P.statBlocks,
-+	        amiwincr::O.statDry, amiwincr::O.statRects, amiwincr::O.statObjDrawn, amiwincr::O.statObjSkipped, amiwincr::S.statDeferred);
++	        amiwincr::O.statDry, amiwincr::O.statRects, amiwincr::O.statObjDrawn, amiwincr::O.statObjSkipped, amiwincr::S.statDeferred, amiwincr::S.statSame);
 +	fprintf(stdout, "AmiWargus frame to frame: %lu gaps, average %lu us, longest %lu us, over 33 ms %lu, over 50 ms %lu, over 100 ms %lu; the longest (us at cycle):",
 +	        AmiwGapCount, AmiwGapCount ? AmiwGapSumUs / AmiwGapCount : 0, AmiwGapMaxUs, AmiwGapOver33, AmiwGapOver50, AmiwGapOver100);
 +	for (int i = 0; i < 5; ++i) {
@@ -1069,6 +1069,9 @@ index 1bcd3803b..4ac7286af 100644
 +}
 +#endif
 +
++extern unsigned AmiwInputSerialAll;
++extern unsigned AmiwMessagesState();
++extern unsigned AmiwCycleCount();
 +extern unsigned AmiwMinimapSerial;
 +extern int NumMinimapEvents;
 +extern bool AmiwCursorOverlayDone;
@@ -1111,7 +1114,39 @@ index 1bcd3803b..4ac7286af 100644
 +			DrawMessages();
 +			AmiwDrawCursorOverlay();
 +		};
-+		{ amibench::Scope b(amibench::DrawMap); DrawMapArea(); }
++		// AmiWargus: the picture is drawn 30 times a second and the game logic steps 19 times, so many
++		// frames have nothing new for the map view. Such a frame leaves the map drawing out (with the
++		// dry pass over all objects). It is one when, since the last drawn frame, there was no logic
++		// cycle, no mouse or keyboard event, no scroll, no colour cycle step, no change of the
++		// messages, no request to draw a cell again, and no particle is alive (they move by time).
++		static unsigned long amiwSameCycle = ~0ul, amiwSameDirty = 0;
++		static unsigned amiwSameInput = 0, amiwSameColour = 0, amiwSameMessages = 0;
++		static int amiwSameX = -1, amiwSameY = -1, amiwSameOX = -1, amiwSameOY = -1;
++		static const bool amiwSameOn = getenv("AMIW_NOSAME") == nullptr;
++		const CViewport *amiwVp = UI.SelectedViewport;
++		const unsigned amiwMessagesNow = AmiwMessagesState();
++		const bool amiwSame = amiwSameOn && GameRunning && !amiwFullNowOrBefore && !AmiwVerifying && amiwincr::S.usable
++		                      && !amiwincr::S.allDirty && amiwincr::O.use && UI.NumViewports == 1 && amiwVp
++		                      && GameCycle == amiwSameCycle && AmiwInputSerialAll == amiwSameInput
++		                      && AmiwCycleCount() == amiwSameColour && amiwMessagesNow == amiwSameMessages
++		                      && amiwincr::S.dirtySerial == amiwSameDirty && !ParticleManager.amiwHasParticles()
++		                      && amiwVp->MapPos.x == amiwSameX && amiwVp->MapPos.y == amiwSameY
++		                      && amiwVp->Offset.x == amiwSameOX && amiwVp->Offset.y == amiwSameOY;
++		if (amiwSame) {
++			amiwincr::SkipFrame();
++			amiwincr::S.overlaysDone = true; // they are on the screen as well
++		} else {
++			amiwSameCycle = GameCycle;
++			amiwSameInput = AmiwInputSerialAll;
++			amiwSameColour = AmiwCycleCount();
++			amiwSameMessages = amiwMessagesNow;
++			amiwSameDirty = amiwincr::S.dirtySerial;
++			if (amiwVp) {
++				amiwSameX = amiwVp->MapPos.x; amiwSameY = amiwVp->MapPos.y;
++				amiwSameOX = amiwVp->Offset.x; amiwSameOY = amiwVp->Offset.y;
++			}
++			{ amibench::Scope b(amibench::DrawMap); DrawMapArea(); }
++		}
 +		amiwincr::S.overlays = nullptr;
  		// TODO: for e.g. environmental effects, we want to push to the renderer here with appropriate shaders set,
  		// then do the rest.
@@ -1124,7 +1159,7 @@ index 1bcd3803b..4ac7286af 100644
  
  		if (CursorState == CursorStates::Rectangle) {
  			DrawCursor();
-@@ -200,7 +618,115 @@ void UpdateDisplay()
+@@ -200,7 +653,115 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
@@ -1241,7 +1276,7 @@ index 1bcd3803b..4ac7286af 100644
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
  			}
-@@ -218,22 +744,124 @@ void UpdateDisplay()
+@@ -218,22 +779,124 @@ void UpdateDisplay()
  			UI.StatusLine.Draw();
  			UI.StatusLine.DrawCosts();
  			UI.ButtonPanel.Draw();
@@ -1367,7 +1402,7 @@ index 1bcd3803b..4ac7286af 100644
  	Invalidate();
  }
  
-@@ -263,10 +891,10 @@ static void GameLogicLoop()
+@@ -263,10 +926,10 @@ static void GameLogicLoop()
  		++GameCycle;
  		MultiPlayerReplayEachCycle();
  		NetworkCommands(); // Get network commands
@@ -1382,7 +1417,7 @@ index 1bcd3803b..4ac7286af 100644
  		UpdateTimer();      // update game timer
  
  
-@@ -284,6 +912,7 @@ static void GameLogicLoop()
+@@ -284,6 +947,7 @@ static void GameLogicLoop()
  			case 0: // At cycle 0, start all ai players...
  				if (GameCycle == 0) {
  					for (int player = 0; player < NumPlayers; ++player) {
@@ -1390,7 +1425,7 @@ index 1bcd3803b..4ac7286af 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -298,16 +927,17 @@ static void GameLogicLoop()
+@@ -298,16 +962,17 @@ static void GameLogicLoop()
  			case 4:
  				break;
  			case 5: // forest grow
@@ -1410,7 +1445,7 @@ index 1bcd3803b..4ac7286af 100644
  					PlayersEachSecond(player);
  				}
  			}
-@@ -320,12 +950,48 @@ static void GameLogicLoop()
+@@ -320,12 +985,48 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -1461,7 +1496,7 @@ index 1bcd3803b..4ac7286af 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -346,8 +1012,10 @@ static void DisplayLoop()
+@@ -346,8 +1047,10 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -1472,7 +1507,7 @@ index 1bcd3803b..4ac7286af 100644
  	}
  
  	//
-@@ -362,10 +1030,11 @@ static void DisplayLoop()
+@@ -362,10 +1065,11 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  

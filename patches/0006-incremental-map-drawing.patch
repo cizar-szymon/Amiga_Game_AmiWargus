@@ -1,9 +1,9 @@
 diff --git a/src/include/amiw_incr.h b/src/include/amiw_incr.h
 new file mode 100644
-index 000000000..7a333e792
+index 000000000..43c080a97
 --- /dev/null
 +++ b/src/include/amiw_incr.h
-@@ -0,0 +1,1141 @@
+@@ -0,0 +1,1164 @@
 +//  AmiWargus: incremental drawing of the map view.
 +//
 +//  The engine redraws every tile of the view in every frame and the whole frame goes to the card.
@@ -65,6 +65,8 @@ index 000000000..7a333e792
 +	struct Part { short x0, y0, x1, y1; };
 +	Part part[MaxCells];
 +	unsigned long statStrip = 0;
++	unsigned long dirtySerial = 0; // counts the times something asked for a cell to be drawn again
++	unsigned long statSame = 0;    // frames in which the map drawing was left out (SkipFrame)
 +	unsigned char changed[MaxCells];  // pixels changed in this frame (redrawn or touched)
 +	unsigned char panelNow[MaxCells];  // the panel (drawn after the map) covers part of the cell
 +	unsigned char panelPrev[MaxCells]; // the same for the panel drawing before the last one
@@ -863,6 +865,7 @@ index 000000000..7a333e792
 +		}
 +		return;
 +	}
++	++S.dirtySerial;
 +	for (int cy = cy0; cy <= cy1; ++cy) {
 +		unsigned char *d = S.dirty + cy * MaxCols;
 +		unsigned char *c = S.changed + cy * MaxCols;
@@ -910,6 +913,7 @@ index 000000000..7a333e792
 +		for (int i = 0; i < MaxCells; ++i) {
 +			if (S.panelPrev[i] && !S.panelNow[i]) {
 +				S.dirty[i] = 1;
++				++S.dirtySerial;
 +			}
 +		}
 +	}
@@ -953,6 +957,24 @@ index 000000000..7a333e792
 +	}
 +}
 +
++/// The map drawing is left out for this frame: nothing of the view can have changed since the
++/// last frame (the caller knows: no logic cycle, no input, no scroll, ...). The screen and the
++/// state of the cells stay as they are; nothing is "drawn in this frame".
++inline void SkipFrame()
++{
++	memset(S.redrawn, 0, sizeof(S.redrawn));
++	memset(S.changed, 0, sizeof(S.changed));
++	memset(S.fogDone, 0, sizeof(S.fogDone));
++	memset(S.partial, 0, sizeof(S.partial));
++	memset(S.deferred, 0, sizeof(S.deferred));
++	memset(S.strip, 0, sizeof(S.strip));
++	memset(S.fogAct, 0, sizeof(S.fogAct));
++	S.scrolled = false;
++	S.fullThisFrame = false;
++	S.marking = false;
++	++S.statSame;
++}
++
 +/// At the end of the drawing of a frame: something drew over a cell after the map pass (a message,
 +/// the selection rectangle, the orders of a unit) and the cell was not drawn in this frame. When the
 +/// frame buffer does not hold its picture (see fresh[]), the cell is not sent now: it is dirty, so
@@ -969,6 +991,7 @@ index 000000000..7a333e792
 +				S.changed[i] = 0;
 +				S.deferred[i] = 1;
 +				S.dirty[i] = 1;
++				++S.dirtySerial;
 +				++S.statDeferred;
 +			}
 +		}
@@ -1168,6 +1191,19 @@ index 120f99542..c9e951be1 100644
      void FogUpscale4x4();
  
      uint8_t DeterminePattern(const size_t index, const uint8_t visFlag) const;
+diff --git a/src/include/particle.h b/src/include/particle.h
+index eaa6144d1..d2b6ce10e 100644
+--- a/src/include/particle.h
++++ b/src/include/particle.h
+@@ -219,6 +219,8 @@ class CParticleManager
+ 	void endDraw();
+ 
+ 	void update();
++	/// AmiWargus: particles move with real time, in every frame
++	bool amiwHasParticles() const { return !particles.empty() || !new_particles.empty(); }
+ 
+ 	void add(CParticle* particle); // For tolua++
+ 
 diff --git a/src/map/fow.cpp b/src/map/fow.cpp
 index 3a6171e89..1332718b1 100644
 --- a/src/map/fow.cpp
@@ -1474,6 +1510,43 @@ index be50b5c68..3f7ff3ffc 100644
  
  	DrawEvents();
  }
+diff --git a/src/ui/mainscr.cpp b/src/ui/mainscr.cpp
+index b3f2587c9..a6a02695b 100644
+--- a/src/ui/mainscr.cpp
++++ b/src/ui/mainscr.cpp
+@@ -666,6 +666,20 @@ class MessagesDisplay
+ 	void DrawMessages();
+ 	void CleanMessages();
+ 	void ToggleShowMessages() { show = !show; }
++	/// AmiWargus: a number of everything DrawMessages() shows (mainloop.cpp: is the map view unchanged?)
++	unsigned AmiwState() const
++	{
++		unsigned h = 2166136261u;
++		h = (h ^ static_cast<unsigned>(MessagesCount)) * 16777619u;
++		h = (h ^ static_cast<unsigned>(MessagesScrollY)) * 16777619u;
++		h = (h ^ static_cast<unsigned>(show)) * 16777619u;
++		for (int z = 0; z < MessagesCount; ++z) {
++			for (const char *p = Messages[z]; *p; ++p) {
++				h = (h ^ static_cast<unsigned char>(*p)) * 16777619u;
++			}
++		}
++		return h;
++	}
+ #ifdef DEBUG
+ 	void ToggleShowBuilListMessages() { showBuilList = !showBuilList; }
+ #endif
+@@ -954,6 +968,11 @@ void UpdateMessages()
+ 	allmessages.UpdateMessages();
+ }
+ 
++unsigned AmiwMessagesState()
++{
++	return allmessages.AmiwState() + static_cast<unsigned>(Preference.ShowMessages);
++}
++
+ /**
+ **  Clean messages
+ */
 diff --git a/src/video/cursor.cpp b/src/video/cursor.cpp
 index e25044acd..5f6b78bb0 100644
 --- a/src/video/cursor.cpp

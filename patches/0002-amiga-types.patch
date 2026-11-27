@@ -135,7 +135,7 @@ index b69851420..585db3ed6 100644
  	if (bstore) {
  		free(bstore);
 diff --git a/src/video/sdl.cpp b/src/video/sdl.cpp
-index 18af13249..73bdae721 100644
+index 18af13249..eaf8bcfab 100644
 --- a/src/video/sdl.cpp
 +++ b/src/video/sdl.cpp
 @@ -321,6 +321,15 @@ static void setDpiAware() {
@@ -222,10 +222,23 @@ index 18af13249..73bdae721 100644
  void Invalidate()
  {
  	Rects[0].x = 0;
-@@ -569,6 +623,23 @@ static bool isTextInput(int key) {
+@@ -567,8 +621,36 @@ static bool isTextInput(int key) {
+ **  @param callbacks  Callback structure for events.
+ **  @param event      SDL event structure pointer.
  */
++/// AmiWargus: counts every mouse and keyboard event (mainloop.cpp: is the map view unchanged?)
++unsigned AmiwInputSerialAll;
++
  static void SdlDoEvent(const EventCallback &callbacks, SDL_Event &event)
  {
++	switch (event.type) {
++		case SDL_MOUSEMOTION: case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: case SDL_MOUSEWHEEL:
++		case SDL_KEYDOWN: case SDL_KEYUP: case SDL_TEXTINPUT:
++			++AmiwInputSerialAll;
++			break;
++		default:
++			break;
++	}
 +#ifdef AMIWARGUS
 +	switch (event.type) { // mouse and keyboard only: other events arrive in every frame
 +		case SDL_MOUSEMOTION:
@@ -246,7 +259,7 @@ index 18af13249..73bdae721 100644
  	unsigned int keysym = 0;
  
  	switch (event.type) {
-@@ -836,9 +907,74 @@ void RealizeVideoMemory()
+@@ -836,9 +918,74 @@ void RealizeVideoMemory()
  	if (dummyRenderer) {
  		return;
  	}

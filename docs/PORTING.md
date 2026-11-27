@@ -828,6 +828,27 @@ karty nie jest kosztem; zostaje `ClipBlit`, `AMIW_BLTBITMAP=1` przełącza.
 W klatce przewijania sceny 8 AI zostaje: tło z przejściem na sucho przez obiekty 5,8, obiekty 2,9, panel 2,1,
 wysyłanie 5,4, logika i reszta ok. 6 ms.
 
+### Klatka bez zmian w widoku mapy nie rysuje mapy (27.11.2026)
+
+Obraz idzie 30 razy na sekundę, logika 19 razy, więc co trzecia klatka nie ma dla widoku mapy nic nowego. Taka klatka
+pomija całe rysowanie mapy razem z przejściem na sucho (`amiwincr::SkipFrame`, `UpdateDisplay`). Warunki: od ostatniej
+rysowanej klatki nie było cyklu logiki, zdarzenia myszy ani klawiatury (`AmiwInputSerialAll`, także ruch nad mapą),
+przewinięcia (pozycja i przesunięcie widoku), kroku cyklu kolorów, zmiany napisów (`AmiwMessagesState` – napisy
+przewijają się według czasu, w każdej klatce), prośby o narysowanie pola (`S.dirtySerial`: nakładki, panel, pola
+odłożone), nie żyje żadna cząsteczka (ruszają się według czasu) i poprzednia klatka była przyrostowa. Wyłącznik
+`AMIW_NOSAME=1`. Tryb porównania działa razem z tym (pominięta klatka jest porównywana z pełnym rysowaniem): pięć scen,
+**0 różnic**; `SyncHash` bez zmian.
+
+**Amiga 2:** pominięte 216–220 z 664 klatek w scenach stojących, 0 przy przewijaniu.
+
+| Scena | przed (ms na cykl) | po |
+|---|---|---|
+| człowiek, walka, mgła, widok stoi | 11,4 | 10,4 |
+| 8 AI, widok stoi (98 jednostek) | 18,1 | 17,3 |
+| 8 AI, przewijanie nad bazą (ms na klatkę) | 22,6 | 22,6 |
+
+Zysk ok. 1 ms na cykl: przejście na sucho jest tańsze, niż szacowałem (rysowanie w scenie 8 AI 7,5 → 6,7 ms na cykl).
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
