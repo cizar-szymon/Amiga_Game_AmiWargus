@@ -745,7 +745,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..28cd140b8 100644
+index 1bcd3803b..78fb9c160 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -769,7 +769,7 @@ index 1bcd3803b..28cd140b8 100644
  
  	if (state == ScrollNone) {
  		return;
-@@ -182,15 +189,506 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
+@@ -182,15 +189,517 @@ void DrawMapArea(const fieldHighlightChecker highlightChecker = nullptr)
  **  This functions updates everything on screen. The map, the gui, the
  **  cursors.
  */
@@ -815,6 +815,12 @@ index 1bcd3803b..28cd140b8 100644
 +static unsigned long AmiwFramesSkippedForStats();
 +
 +static unsigned long AmiwPanelRedrawnWhole; /// partial panel passes drawn whole after all (state changed while drawing)
++extern bool AmiwMenuAnimating;   // widgets.cpp, ScrollingWidget::logic()
++extern int AmiwMenuAnimRect[4];
++extern "C" int AmiwGuiLimit[4];    // port/amiga/src/amiga_start.c; width 0: no limit
++static unsigned long AmiwAnimFrames, AmiwAnimDrawMs, AmiwAnimGaps, AmiwAnimGapMs, AmiwAnimGapMax;
++static Uint32 AmiwAnimStart;
++static bool AmiwMenuSendPart = false; /// this menu frame differs from the last one only in the scrolling text
 +static unsigned long AmiwMenuFramesLeftOut; /// menu frames that were not drawn (UpdateDisplay)
 +
 +static void AmiwPrintStats()
@@ -1200,9 +1206,14 @@ index 1bcd3803b..28cd140b8 100644
 +		static bool amiwMenuRunning = false;
 +		static const bool amiwMenuAlways = getenv("AMIW_MENU_ALWAYS") != nullptr;
 +		const Uint32 amiwNow = SDL_GetTicks();
++		AmiwAnimStart = amiwNow;
 +		const void *amiwTop = Gui ? static_cast<const void *>(Gui->getTop()) : nullptr;
-+		if (!amiwMenuAlways && AmiwInputSerialAll == amiwMenuInput && amiwTop == amiwMenuTop
-+			&& GameRunning == amiwMenuRunning && amiwNow - amiwMenuDrawn < 400) {
++		// a text that scrolls (credits, briefings): every frame is drawn, and only its area is sent
++		const bool amiwAnimating = AmiwMenuAnimating;
++		AmiwMenuAnimating = false;
++		const bool amiwMenuSame = AmiwInputSerialAll == amiwMenuInput && amiwTop == amiwMenuTop && GameRunning == amiwMenuRunning;
++		AmiwMenuSendPart = amiwMenuSame && amiwAnimating && !GameRunning;
++		if (!amiwMenuAlways && amiwMenuSame && !amiwAnimating && amiwNow - amiwMenuDrawn < 400) {
 +			++AmiwMenuFramesLeftOut;
 +			return;
 +		}
@@ -1279,7 +1290,7 @@ index 1bcd3803b..28cd140b8 100644
  
  		if (CursorState == CursorStates::Rectangle) {
  			DrawCursor();
-@@ -200,7 +698,122 @@ void UpdateDisplay()
+@@ -200,7 +709,122 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
@@ -1403,7 +1414,7 @@ index 1bcd3803b..28cd140b8 100644
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
  			}
-@@ -218,22 +831,143 @@ void UpdateDisplay()
+@@ -218,22 +842,175 @@ void UpdateDisplay()
  			UI.StatusLine.Draw();
  			UI.StatusLine.DrawCosts();
  			UI.ButtonPanel.Draw();
@@ -1487,11 +1498,11 @@ index 1bcd3803b..28cd140b8 100644
 +					amiwincr::PanelCommit(false, [](int x, int y, int w, int h) { AmiwPresentPanelRect(x, y, w, h); });
 +				}
 +			}
-+		}
+ 		}
 +#else
 +		if (!BigMapMode) {
 +			amiwDrawPanel();
- 		}
++		}
 +#endif
  
 +		amiwincr::EndPanel(); // AmiWargus: the timer is drawn in every frame, as an object over the map
@@ -1504,8 +1515,18 @@ index 1bcd3803b..28cd140b8 100644
 +	amibench::Scope benchGui(amibench::DrawGui);
  	DrawPieMenu(); // draw pie menu only if needed
  
++#ifdef AMIWARGUS
++	if (AmiwMenuSendPart) {
++		// only the scrolling text differs from the last frame: the widgets draw inside its area only
++		// (third-party/guisan/src/sdl/sdlgraphics.cpp cuts every clip rectangle to it)
++		for (int i = 0; i < 4; ++i) {
++			AmiwGuiLimit[i] = AmiwMenuAnimRect[i];
++		}
++	}
++#endif
  	DrawGuichanWidgets();
 +#ifdef AMIWARGUS
++	AmiwGuiLimit[2] = 0;
 +	AMIW_AudioPump();
 +#endif
  
@@ -1545,10 +1566,32 @@ index 1bcd3803b..28cd140b8 100644
 +		return;
 +	}
 +#endif
++#ifdef AMIWARGUS
++	if (AmiwMenuSendPart) {
++		AmiwMenuSendPart = false;
++		InvalidateArea(AmiwMenuAnimRect[0], AmiwMenuAnimRect[1], AmiwMenuAnimRect[2], AmiwMenuAnimRect[3]);
++		// how long the frames of a scrolling text take, into the output at exit
++		static Uint32 amiwAnimLast = 0;
++		const Uint32 amiwAnimNow = SDL_GetTicks();
++		if (!AmiwAnimFrames) {
++			atexit([]() { fprintf(stdout, "AmiWargus scrolling text: %lu frames, drawing %lu ms each on average, %lu ms from frame to frame (longest %lu)\n",
++			                 AmiwAnimFrames, AmiwAnimDrawMs / AmiwAnimFrames, AmiwAnimGaps ? AmiwAnimGapMs / AmiwAnimGaps : 0, AmiwAnimGapMax); });
++		}
++		++AmiwAnimFrames;
++		AmiwAnimDrawMs += amiwAnimNow - AmiwAnimStart;
++		if (amiwAnimLast && amiwAnimNow - amiwAnimLast < 500) {
++			++AmiwAnimGaps;
++			AmiwAnimGapMs += amiwAnimNow - amiwAnimLast;
++			AmiwAnimGapMax = std::max<unsigned long>(AmiwAnimGapMax, amiwAnimNow - amiwAnimLast);
++		}
++		amiwAnimLast = amiwAnimNow;
++		return;
++	}
++#endif
  	Invalidate();
  }
  
-@@ -263,10 +997,10 @@ static void GameLogicLoop()
+@@ -263,10 +1040,10 @@ static void GameLogicLoop()
  		++GameCycle;
  		MultiPlayerReplayEachCycle();
  		NetworkCommands(); // Get network commands
@@ -1563,7 +1606,7 @@ index 1bcd3803b..28cd140b8 100644
  		UpdateTimer();      // update game timer
  
  
-@@ -284,6 +1018,7 @@ static void GameLogicLoop()
+@@ -284,6 +1061,7 @@ static void GameLogicLoop()
  			case 0: // At cycle 0, start all ai players...
  				if (GameCycle == 0) {
  					for (int player = 0; player < NumPlayers; ++player) {
@@ -1571,7 +1614,7 @@ index 1bcd3803b..28cd140b8 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -292,27 +1027,42 @@ static void GameLogicLoop()
+@@ -292,27 +1070,42 @@ static void GameLogicLoop()
  				break;
  			case 2:
  				break;
@@ -1618,7 +1661,7 @@ index 1bcd3803b..28cd140b8 100644
  		if (Preference.AutosaveMinutes != 0 && !IsNetworkGame() && !IsReplayGame() && GameCycle > 0 && (GameCycle % (CYCLES_PER_SECOND * 60 * Preference.AutosaveMinutes)) == 0) { // autosave every X minutes (default is 5), if the option is enabled
  		//Wyrmgus end
  			UI.StatusLine.Set(_("Autosave"));
-@@ -320,12 +1070,48 @@ static void GameLogicLoop()
+@@ -320,12 +1113,48 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -1669,7 +1712,7 @@ index 1bcd3803b..28cd140b8 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -336,6 +1122,11 @@ static void GameLogicLoop()
+@@ -336,6 +1165,11 @@ static void GameLogicLoop()
  #endif
  }
  
@@ -1681,7 +1724,7 @@ index 1bcd3803b..28cd140b8 100644
  static void DisplayLoop()
  {
  	/* update only if viewmode changed */
-@@ -346,8 +1137,10 @@ static void DisplayLoop()
+@@ -346,8 +1180,10 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -1692,7 +1735,7 @@ index 1bcd3803b..28cd140b8 100644
  	}
  
  	//
-@@ -362,10 +1155,21 @@ static void DisplayLoop()
+@@ -362,10 +1198,21 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  
@@ -1717,7 +1760,7 @@ index 1bcd3803b..28cd140b8 100644
  	}
  }
  
-@@ -396,6 +1200,7 @@ void GameMainLoop(bool clean)
+@@ -396,6 +1243,7 @@ void GameMainLoop(bool clean)
  	old_callbacks = GetCallbacks();
  	SetCallbacks(&GameCallbacks);
  

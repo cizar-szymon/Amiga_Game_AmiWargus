@@ -69,3 +69,44 @@ index dc4e82f01..aa3cce0f8 100644
  	va_list va;
  	char temp[4096];
  	static unsigned int lastProgressUpdate = SDL_GetTicks();
+diff --git a/src/ui/widgets.cpp b/src/ui/widgets.cpp
+index 4646eaa5c..9240cee60 100644
+--- a/src/ui/widgets.cpp
++++ b/src/ui/widgets.cpp
+@@ -1090,8 +1090,36 @@ void ScrollingWidget::add(gcn::Widget *widget, int x, int y)
+ /**
+ **  Scrolling the content when possible.
+ */
++#ifdef AMIWARGUS
++bool AmiwMenuAnimating = false; /// a scrolling text ran its logic since the last menu frame (mainloop.cpp)
++int AmiwMenuAnimRect[4];        /// and this is its place on the screen
++#endif
++
+ void ScrollingWidget::logic() /* override */
+ {
++#ifdef AMIWARGUS
++	// AmiWargus: the text moves one pixel every few frames, at even intervals. Upstream moves it by
++	// speedY (a fraction of a pixel) in each frame of a 60 Hz display; here a menu frame that draws
++	// costs more than a frame of the clock and the text crawled and jerked. Frames in which the text
++	// stands still are not drawn at all; a frame with a step draws and sends only the text area
++	// (AmiwMenuAnimating, UpdateDisplay).
++	static const ScrollingWidget *amiwLast = nullptr;
++	static int amiwCount = 0;
++	if (amiwLast != this) {
++		amiwLast = this;
++		amiwCount = 0;
++	}
++	const int amiwEvery = std::max(1, static_cast<int>(2 * CyclesPerSecond / (this->speedY * 60.f) + 0.5f));
++	if (++amiwCount < amiwEvery) {
++		return;
++	}
++	amiwCount = 0;
++	const float speedY = 1.f;
++	AmiwMenuAnimating = true;
++	getAbsolutePosition(AmiwMenuAnimRect[0], AmiwMenuAnimRect[1]);
++	AmiwMenuAnimRect[2] = getWidth();
++	AmiwMenuAnimRect[3] = getHeight();
++#endif
+ 	if (container.getHeight() + containerY - speedY > 0) {
+ 		// the bottom of the container is lower than the top
+ 		// of the widget. It is thus still visible.

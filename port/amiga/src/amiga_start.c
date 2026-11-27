@@ -109,3 +109,7 @@ void AMIW_WorkbenchArgs(int *argc, char ***argv)
     *argc = 7;
     *argv = amiwWbArgv;
 }
+
+/* A menu frame is drawn inside this area only (x, y, width, height; width 0: no limit).
+   Set in UpdateDisplay (mainloop.cpp), used by guisan's SDL graphics. */
+int AmiwGuiLimit[4];

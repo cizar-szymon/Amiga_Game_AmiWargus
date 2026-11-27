@@ -25,3 +25,55 @@ index a022e93..1e45e0f 100644
          // Ignore area with a negative width or height
          // by simple pushing an empty clip area to the stack.
          if (area.isEmpty())
+diff --git a/third-party/guisan/src/sdl/sdlgraphics.cpp b/third-party/guisan/src/sdl/sdlgraphics.cpp
+index ceefd23..c446031 100644
+--- a/third-party/guisan/src/sdl/sdlgraphics.cpp
++++ b/third-party/guisan/src/sdl/sdlgraphics.cpp
+@@ -72,6 +72,27 @@
+ # define ABS(x) ((x) < 0 ? -(x) : (x))
+ #endif
+ 
++#ifdef __amigaos__
++// AmiWargus: while a menu frame differs from the last one only inside one area (a scrolling text),
++// every clip rectangle is cut to that area, so that backgrounds are not drawn whole again.
++// x, y, width, height; width 0: no limit (set in UpdateDisplay, mainloop.cpp).
++extern "C" int AmiwGuiLimit[4];
++static void AmiwLimitClip(SDL_Rect &r)
++{
++    if (AmiwGuiLimit[2] <= 0) {
++        return;
++    }
++    const int x0 = r.x > AmiwGuiLimit[0] ? r.x : AmiwGuiLimit[0];
++    const int y0 = r.y > AmiwGuiLimit[1] ? r.y : AmiwGuiLimit[1];
++    const int x1 = r.x + r.w < AmiwGuiLimit[0] + AmiwGuiLimit[2] ? r.x + r.w : AmiwGuiLimit[0] + AmiwGuiLimit[2];
++    const int y1 = r.y + r.h < AmiwGuiLimit[1] + AmiwGuiLimit[3] ? r.y + r.h : AmiwGuiLimit[1] + AmiwGuiLimit[3];
++    r.x = x0;
++    r.y = y0;
++    r.w = x1 > x0 ? x1 - x0 : 0;
++    r.h = y1 > y0 ? y1 - y0 : 0;
++}
++#endif
++
+ namespace gcn
+ {
+ 
+@@ -106,6 +127,9 @@ namespace gcn
+         rect.w = carea.width;
+         rect.h = carea.height;
+ 
++#ifdef __amigaos__
++        AmiwLimitClip(rect);
++#endif
+         SDL_SetClipRect(mTarget, &rect);
+ 
+         return result;
+@@ -127,6 +151,9 @@ namespace gcn
+         rect.w = carea.width;
+         rect.h = carea.height;
+ 
++#ifdef __amigaos__
++        AmiwLimitClip(rect);
++#endif
+         SDL_SetClipRect(mTarget, &rect);
+     }
+ 

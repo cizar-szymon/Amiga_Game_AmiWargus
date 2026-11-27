@@ -1242,6 +1242,17 @@ a wczytywaniem gry (czcionki, kursory, UI); postęp wczytywania mapy na ekranie 
 0,5 s); filmy intro (`videos/logo.ogv`, `gameintro.ogv`) są na liście ekranów tytułowych, ale silnik na Amidze nie
 ma odtwarzania wideo – do zrobienia osobno, z przerywaniem klawiszem Esc.
 
+### Napisy przy wczytywaniu i przewijany tekst w menu (zgłoszenia użytkownika, 27.11.2026)
+
+- **`ShowLoadProgress` na Amidze nic nie rysuje** (nazwy plików i katalogów na dole ekranu, decyzja użytkownika).
+- **Przewijany tekst („Autorzy”, odprawy):** po ograniczeniu rysowania bezczynnych menu do 400 ms tekst skakał 2,5 raza
+  na sekundę. Teraz `ScrollingWidget::logic` przesuwa tekst o 1 piksel co stałą liczbę klatek (co 2 przy 38 kl./s),
+  klatki bez kroku nie są rysowane, a klatka z krokiem rysuje widżety tylko w polu tekstu (`AmiwGuiLimit`, każdy
+  prostokąt przycięcia guisan jest do niego obcinany, łatka 0009) i wysyła na kartę tylko to pole.
+  Pomiar, Amiga 2, ekran autorów 25 s: 368 klatek, rysowanie 50 ms na klatkę, 82 ms od klatki do klatki
+  (ok. 12 kroków/s; cel 52 ms nie jest trzymany, bo samo rysowanie trwa 50 ms). Użytkownik: „jest ok”.
+  Do ewentualnej poprawy: 50 ms rysowania pola 480×275 (tło 32-bit + etykiety).
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
