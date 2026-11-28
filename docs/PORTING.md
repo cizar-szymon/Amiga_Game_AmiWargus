@@ -1528,6 +1528,19 @@ Misja 1, 8 bitów, średnio ms na klatkę (`docs/play-amiga2-800-*`; 640×480: g
 
 Wyjście z gry bez zawieszenia; pamięć Fast przed 214 029 368, po 213 886 512.
 
+### 960×540 (16:9) i drugi pomiar 800×600 (Amiga 2, 28.11.2026, prośba użytkownika)
+
+Menu Video: 640×480, 800×600, 960×540. Warp ma tryb 960×540 (ekran 8-bitowy otwiera się). Na zrzucie AmiAgenta dolna
+część ekranu (od ok. 395. linii) była nierysowana – do sprawdzenia, czy to błąd gry (układ interfejsu Wargusa przy
+wysokości 540), czy zrzutu (długość wiersza bitmapy przy szerokości 960). Ciężka scena jak wyżej (`RUNS=… res_compare.sh
+amiga2b`), 8 bitów, ms na klatkę (ten przebieg z łatką 0020; porównywać w obrębie tabeli):
+
+| Scena | 640×480 | 800×600 | 960×540 |
+|---|---|---|---|
+| przewijanie: rysowanie / wysłanie | 7,8 / 0,7 | 9,6 / 1,0 | 9,9 / 1,0 |
+| przewijanie: klatka | 27,9 | 30,1 | 30,7 |
+| pełne klatki: klatka (tło mapy / panel / wysłanie) | ok. 95 (gra wcześniej) | 109,8 (35,1 / 30,2 / 12,3) | 115,9 (40,7 / 29,4 / 13,6) |
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

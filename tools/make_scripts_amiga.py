@@ -85,7 +85,7 @@ VIDEO_MENU = '''function BuildVideoOptionsMenu()
    local menu = WarMenu()
    local offx = (Video.Width - 352) / 2
    local offy = (Video.Height - 352) / 2
-   local videoModes = {{640, 480}, {800, 600}}
+   local videoModes = {{640, 480}, {800, 600}, {960, 540}}
    local vlist = {}
    local current = 0
    for i = 1, table.getn(videoModes) do
@@ -166,7 +166,7 @@ edit("menus/options.lua", [
 ])
 
 s = io.open(os.path.join(DST, "menus", "options.lua"), encoding="utf-8", newline="").read()
-# The Video menu of the Amiga version: 640x480 or 800x600 (user's request 28.11.2026). The Amiga opens one
+# The Video menu of the Amiga version: 640x480, 800x600 or 960x540 (user's requests 28.11.2026). The Amiga opens one
 # RTG screen for the whole run (every new screen loses memory on the Warp), so the choice is saved in the
 # preferences and used at the next start.
 a = s.index("function BuildVideoOptionsMenu()")
