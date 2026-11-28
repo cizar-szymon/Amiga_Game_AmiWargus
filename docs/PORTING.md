@@ -1555,6 +1555,20 @@ kopiowanie minimapy 32 → 8 bitów (`Blit_Nto1_AmiwFast`) i szukanie koloru (`S
 bierze indeks wprost z tablicy 15-bitowej. Panel 28,1 → **23,9 ms** (16 bitów: 23,0), rysowanie 54,6 → 50,4, klatka 84,6
 → 83,9 ms (16 bitów: 96,3). W zwykłej grze minimapa rysuje się rzadko, więc zysk dotyczy głównie pełnych klatek.
 
+**Sprostowanie (28.11.2026): kolumna „klatka” w pomiarach z `-ff`** (`res-*`, tabele „Ciężka scena…” i „960×540…”
+wyżej) była zawyżona: `tools/depth_summary.py` liczył kroki przewijania do przodu, w których gra rysuje pojedyncze klatki,
+a logika liczy wszystkie 50 cykli. Teraz takie kroki są pomijane. Kolumny rysowania i wysyłania były dobre. Przeliczone
+(8 AI, późna gra, ok. 95 jednostek, Amiga 2, 8 bitów, bez czekania na takt):
+
+| Scena | 640×480 | 800×600 | 960×540 |
+|---|---|---|---|
+| przewijanie: klatka z logiką | **14,3 ms** (70 kl./s) | **16,3 ms** | **16,7 ms** |
+| pełne klatki: klatka (po poprawce minimapy, 0022) | **67,7 ms** | 98,1 ms | 104,1 ms |
+
+Logika w tej scenie: **6,5 ms na cykl** (jednostki 2,6, wyzwalacze 2,1, AI 0,6, szukanie drogi 0,05). Przy tempie 25
+(29,4 ms na cykl) zostaje przy przewijaniu ok. 13–15 ms wolnego, także w 800×600 i 960×540. Wcześniejsze zdanie, że
+w ciężkiej scenie „zapasu prawie nie ma, a logika AI to 18–20 ms”, było błędne.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

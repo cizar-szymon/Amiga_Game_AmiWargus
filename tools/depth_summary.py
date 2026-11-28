@@ -1,6 +1,6 @@
 """Average milliseconds per frame of one amibench.txt (tools/frame_amiga.sh), over the steps with the
 game picture only: steps while a menu is open (the "Tips" window at the start, (d-gui) over 2 ms per
-frame) and steps without drawn frames are left out.
+frame) and steps with fewer frames than half the cycles (fast forward) are left out.
 Usage: python tools/depth_summary.py LABEL AMIBENCH.txt"""
 import re
 import sys
@@ -16,7 +16,8 @@ for line in open(path, encoding="latin-1"):
     if not m or int(m.group(1)) == 0:
         continue
     f = int(m.group(3))
-    if f == 0:
+    if f * 2 < 50:
+        # a step of the fast forward (-ff): its few frames carry the logic of all 50 cycles
         continue
     vals = {k: float(v.replace(",", ".")) for k, v in re.findall(r"(\(?[a-z-]+\)?) ([\d,]+)/\d+", line)}
     # the values are microseconds per game cycle over the step of 50 cycles (as in frame_amiga.sh)
