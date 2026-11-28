@@ -72,5 +72,5 @@ LICENCJA
 --------
 
 Stratagus i Wargus sa na licencji GNU GPL 2 (doc/COPYING). Kod portu na
-Amige: github.com/cizar-szymon/Amiga_game_AmiWargus. Warcraft II jest
+Amige: github.com/cizar-szymon/Amiga_Game_AmiWargus. Warcraft II jest
 znakiem towarowym Blizzard Entertainment; port nie jest z nim zwiazany.

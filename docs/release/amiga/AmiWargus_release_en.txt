@@ -3,7 +3,7 @@ AMIWARGUS (Amiga) - release history
 
 Reporting bugs: give the version (in a Shell: Version AmiWargus), the
 screen size, what happened and in which mission.
-Reports: github.com/cizar-szymon/Amiga_game_AmiWargus (Issues).
+Reports: github.com/cizar-szymon/Amiga_Game_AmiWargus (Issues).
 
 
 0.70 (28.11.2026)

@@ -71,5 +71,5 @@ LICENCE
 -------
 
 Stratagus and Wargus are under the GNU GPL 2 (doc/COPYING). The source of
-the Amiga port: github.com/cizar-szymon/Amiga_game_AmiWargus. Warcraft II is
+the Amiga port: github.com/cizar-szymon/Amiga_Game_AmiWargus. Warcraft II is
 a trademark of Blizzard Entertainment; the port is not affiliated with it.

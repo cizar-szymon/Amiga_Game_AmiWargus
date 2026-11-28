@@ -3,7 +3,7 @@ AMIWARGUS (Amiga) - historia wydan
 
 Zglaszanie bledow: podaj numer wersji (w Shellu: Version AmiWargus),
 rozdzielczosc i opisz, co sie stalo i w ktorej misji.
-Zgloszenia: github.com/cizar-szymon/Amiga_game_AmiWargus (Issues).
+Zgloszenia: github.com/cizar-szymon/Amiga_Game_AmiWargus (Issues).
 
 
 0.70 (28.11.2026)
