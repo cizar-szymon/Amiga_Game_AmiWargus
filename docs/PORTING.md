@@ -1478,6 +1478,30 @@ złego indeksu nie jest znana; po zmianie użytkownik: „było teraz OK”. Pod
 „na styk, ale się mieszczą”. Mgła w szachownicę: „bardzo dobrze”; wskaźnik: „ok”. Użytkownik zgłosi jeszcze kilka
 poprawek.
 
+### Ciężka scena 640×480 i 800×600, 8 i 16 bitów (Amiga 2, A4000 + Warp 7060, 28.11.2026)
+
+`tools/res_compare.sh` (`frame_amiga.sh -ff 7200 -res WxH -depth D`): 8 AI na odkrytej mapie, 7200 cykli bez rysowania
+(późna gra), potem 400 cykli rysowanych; pliki `docs/res-amiga2-*-2026-11-28.txt`. Ms na klatkę („klatka” zawiera też
+logikę cykli bez klatek, porównywać w kolumnie):
+
+| Scena | klatka | rysowanie | tło mapy | panel (`d-ui`) | wysłanie |
+|---|---|---|---|---|---|
+| 640×480, 16 bitów, przewijanie | 35,1 | 9,0 | 3,9 | 3,6 | 1,2 |
+| 640×480, 8 bitów, przewijanie | 36,6 | 11,1 | 3,5 | 6,0 | 0,8 |
+| – po poprawce minimapy | **35,2** | 9,8 | 3,5 | 4,9 | 0,8 |
+| 800×600, 16 bitów, przewijanie | 37,3 | 11,1 | 5,2 | 3,6 | 1,6 |
+| 800×600, 8 bitów, przewijanie | 39,4 | 12,9 | 4,7 | 6,1 | 1,0 |
+| 640×480, 16 bitów, pełne klatki | 105,1 | 61,2 | 29,5 | 25,4 | 14,1 |
+| 640×480, 8 bitów, pełne klatki | 104,5 | 67,4 | 21,1 | 40,8 | 7,7 |
+| – po poprawce minimapy | **95,0** | 58,0 | 21,6 | 31,0 | 7,5 |
+| 800×600, 8 bitów, pełne klatki | 131,5 | 89,3 | 36,1 | 44,1 | 12,6 |
+
+- **Panel w 8 bitach wolniejszy niż w 16** (`d-ui`): minimapa (32 bity) szła piksel po pikselu przez szukanie koloru –
+  teraz pamięć ostatniego koloru (`Blit_Nto1_AmiwFast`): 40,8 → 31,0 ms przy pełnej klatce. Reszta różnicy (31 wobec
+  25 ms) do zbadania: prawdopodobnie grafiki panelu z inną paletą (kopie przez tablicę kolorów) – profil.
+- **800×600** przy przewijaniu kosztuje ok. 2–3 ms na klatkę więcej (rysowanie +1,8 ms, wysłanie +0,2), pełna klatka
+  +27 ms. W tej scenie klatkę wyznacza logika 8 AI (~25 ms), nie obraz.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

@@ -515,10 +515,10 @@ index 9f1716c..8d7bfa9 100644
              *dst =((dR>>5)<<(3+2))|((dG>>5)<<(2))|((dB>>6)<<(0));
          } else {
 diff --git a/third-party/SDL/src/video/SDL_blit_N.c b/third-party/SDL/src/video/SDL_blit_N.c
-index 41161d5..377b2a0 100644
+index 41161d5..25a1a22 100644
 --- a/third-party/SDL/src/video/SDL_blit_N.c
 +++ b/third-party/SDL/src/video/SDL_blit_N.c
-@@ -957,6 +957,38 @@ static void Blit_RGB444_RGB888ARMSIMD(SDL_BlitInfo *info)
+@@ -957,6 +957,48 @@ static void Blit_RGB444_RGB888ARMSIMD(SDL_BlitInfo *info)
                        (((src)&0x0000E000) >> 11) | \
                        (((src)&0x000000C0) >> 6));  \
      }
@@ -541,11 +541,21 @@ index 41161d5..377b2a0 100644
 +    Uint32 Pixel;
 +    unsigned sR, sG, sB;
 +    int c;
++    /* the minimap has long runs of one colour: the last colour and its index are kept */
++    Uint32 lastPixel = 0;
++    Uint8 lastIndex = 0;
++    int haveLast = 0;
 +
 +    while (height--) {
 +        for (c = 0; c < width; ++c) {
-+            DISEMBLE_RGB(src, srcbpp, srcfmt, Pixel, sR, sG, sB);
-+            *dst++ = SDL_AmiwFindFast((Uint8)sR, (Uint8)sG, (Uint8)sB);
++            RETRIEVE_RGB_PIXEL(src, srcbpp, Pixel);
++            if (!haveLast || Pixel != lastPixel) {
++                RGB_FROM_PIXEL(Pixel, srcfmt, sR, sG, sB);
++                lastIndex = SDL_AmiwFindFast((Uint8)sR, (Uint8)sG, (Uint8)sB);
++                lastPixel = Pixel;
++                haveLast = 1;
++            }
++            *dst++ = lastIndex;
 +            src += srcbpp;
 +        }
 +        src += srcskip;
@@ -557,7 +567,7 @@ index 41161d5..377b2a0 100644
  static void Blit_RGB888_index8(SDL_BlitInfo *info)
  {
  #ifndef USE_DUFFS_LOOP
-@@ -3363,6 +3395,11 @@ SDL_BlitFunc SDL_CalculateBlitN(SDL_Surface *surface)
+@@ -3363,6 +3405,11 @@ SDL_BlitFunc SDL_CalculateBlitN(SDL_Surface *surface)
      case 0:
          blitfun = NULL;
          if (dstfmt->BitsPerPixel == 8) {
