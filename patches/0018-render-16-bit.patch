@@ -79,3 +79,19 @@ index 293ab3a..28d2782 100644
  	                               SDL_TEXTUREACCESS_STREAMING,
  	                               w, h);
  
+diff --git a/src/map/minimap.cpp b/src/map/minimap.cpp
+index 3f7ff3f..594b063 100644
+--- a/src/map/minimap.cpp
++++ b/src/map/minimap.cpp
+@@ -353,6 +353,11 @@ static void DrawUnitOn(const CUnit &unit, int red_phase)
+ 	SDL_Color c;
+ 	bpp = MinimapSurface->format->BytesPerPixel;
+ 	SDL_GetRGB(color, TheScreen->format, &c.r, &c.g, &c.b);
++#ifdef AMIWARGUS
++	// AmiWargus: color is in the format of the screen; the minimap has its own (32 bits). With a 16- or
++	// 8-bit screen the value went in as it was: own units came out blue instead of green (user, 28.11.2026)
++	color = SDL_MapRGB(MinimapSurface->format, c.r, c.g, c.b);
++#endif
+ 	while (w-- >= 0) {
+ 		int h = h0;
+ 		while (h-- >= 0) {
