@@ -241,20 +241,39 @@ int CclAmiwBugResult(lua_State *l)
 	return 3;
 }
 
+/// The release number of the port (port/amiga/VERSION), shown in the main menu (scripts)
+int CclAmiwVersion(lua_State *l)
+{
+	lua_pushstring(l, AMIW_VERSION_STR);
+	return 1;
+}
+
 void Register()
 {
 	if (Registered) {
 		return;
 	}
 	Registered = true;
+	lua_register(Lua, "AmiwVersion", CclAmiwVersion);
 	lua_register(Lua, "AmiwBugSave", CclAmiwBugSave);
 	lua_register(Lua, "AmiwBugNetwork", CclAmiwBugNetwork);
 	lua_register(Lua, "AmiwBugEmail", CclAmiwBugEmail);
 	lua_register(Lua, "AmiwBugSend", CclAmiwBugSend);
 	lua_register(Lua, "AmiwBugResult", CclAmiwBugResult);
-	atexit(Report_Quit);
+	static bool quitSet = false;
+	if (!quitSet) {
+		quitSet = true;
+		atexit(Report_Quit);
+	}
 }
 } // namespace
+
+/// With the other Lua functions of the engine (game.cpp InitCcl..., patch 0024)
+void AmiwCclRegister()
+{
+	Registered = false; // a new Lua state
+	Register();
+}
 
 /// The Help key in a game (interface.cpp)
 void AmiwBugReportKey()

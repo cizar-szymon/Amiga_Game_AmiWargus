@@ -218,6 +218,14 @@ EXPANSION_FILTER = """  if not wargus.expansion then -- AmiWargus: no buttons fo
 a = s.index('  local campaignList = ListFilesInDirectory(path, true)')
 a = s.index(chr(10), a) + 1
 s = s[:a] + EXPANSION_FILTER + s[a:]
+# The release number of the port in the main menu, above the Wargus copyright (PORTING_PLAN phase 5: the
+# number visible in the game; the program gives it, AmiwVersion(), patch 0024)
+MAIN_LABEL = ('  menu:addLabel(wargus.Name .. _(" V") .. wargus.Version .. ", " .. wargus.Copyright, '
+              'offx + 320, (Video.Height - 90) + 18*4, Fonts["small"])')  # guichan.lua has CRLF line ends
+a = s.index(MAIN_LABEL)
+s = s[:a] + ('  if AmiwVersion then -- AmiWargus: the release of the Amiga port\n'
+             '    menu:addLabel("AmiWargus " .. AmiwVersion() .. " (Amiga)", offx + 320, (Video.Height - 90) + 18*3, Fonts["small"])\n'
+             '  end\n') + s[a:]
 write("guichan.lua", s)
 write("amiw_report.lua", io.open(os.path.join(ROOT, "port", "wargus", "amiw_report.lua"), encoding="utf-8").read())
 

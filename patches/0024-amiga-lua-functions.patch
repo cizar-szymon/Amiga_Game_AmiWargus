@@ -1,0 +1,19 @@
+AmiWargus: Lua functions of the Amiga port registered with the others: AmiwVersion() (the release
+number, shown in the main menu) and the bug report functions (port/amiga/src/amiga_bugreport.cpp)
+
+diff --git a/src/game/game.cpp b/src/game/game.cpp
+index d0fc10f..fff79c1 100644
+--- a/src/game/game.cpp
++++ b/src/game/game.cpp
+@@ -1637,6 +1637,11 @@ void LuaRegisterModules()
+ 	UserInterfaceCclRegister();
+ 	VideoCclRegister();
+ 	OnlineServiceCclRegister();
++#ifdef AMIWARGUS
++	// AmiWargus: AmiwVersion() and the bug report functions (port/amiga/src/amiga_bugreport.cpp)
++	extern void AmiwCclRegister();
++	AmiwCclRegister();
++#endif
+ }
+ 
+ 
