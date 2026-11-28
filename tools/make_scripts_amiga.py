@@ -162,7 +162,17 @@ edit("menus/options.lua", [
      '          wc2.preferences.FogOfWarBilinear = fowBilinear:isMarked()\n', ''),
     ('\t\t\t wc2.preferences.ViewportMode = viewportMode:getSelected()\n', ''),
     # (the game speed slider keeps the upstream range 15..75 again, user's request 28.11.2026; the Video
-    # button stays: it chooses between 640x480 and 800x600, below)
+    # button stays: it chooses the screen size, below)
+    # the screen size also from the options inside a game (upstream shows Video only before a game): the
+    # choice is used at the next start anyway (user's request 28.11.2026); Debug moves one place down
+    ('         function() RunDiplomacyMenu() end)\n'
+     '      if IsDebugEnabled then\n'
+     '         menu:addFullButton(_("~<D~>ebug"), "d", 16, 40 + 36*4,\n',
+     '         function() RunDiplomacyMenu() end)\n'
+     '      menu:addFullButton(_("Video Options"), "", 16, 40 + 36*4,\n'
+     '         function() RunVideoOptionsMenu() end)\n'
+     '      if IsDebugEnabled then\n'
+     '         menu:addFullButton(_("~<D~>ebug"), "d", 16, 40 + 36*5,\n'),
 ])
 
 s = io.open(os.path.join(DST, "menus", "options.lua"), encoding="utf-8", newline="").read()
