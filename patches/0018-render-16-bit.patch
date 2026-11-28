@@ -2,7 +2,7 @@ AmiWargus: the frame is composed in 16 bits R5G6B5 (the format of the Warp RTG s
 
 The 8-bit graphics go to TheScreen through one palette table (SDL Blit1to2) and the rows are only
 copied to the card (port/amiga/sdl/amiga_video.c AMI_Send16). With the 32-bit frame every pixel was
-converted twice: 8 -> 32 in the blits and 32 -> 16 for the card. AMIW_DEPTH=32 keeps the 32-bit frame.
+converted twice: 8 -> 32 in the blits and 32 -> 16 for the card. AMIW_FRAMEBITS=32 keeps the 32-bit frame (on the 16-bit screen, converted for the card as before).
 
 diff --git a/src/map/map_draw.cpp b/src/map/map_draw.cpp
 index 2041d8c..d97faee 100644
@@ -51,8 +51,8 @@ index 293ab3a..28d2782 100644
 +	// AmiWargus: the frame is composed in 16 bits R5G6B5, the format of the RTG screen of the Warp: the
 +	// 8-bit graphics go to it through one palette table and the rows are only copied to the card. With
 +	// 32 bits every pixel was converted twice, 8 -> 32 in the blits and 32 -> 16 for the card (about
-+	// half of the time the game drew, Amiga 1, 28.11.2026). AMIW_DEPTH=32: the 32-bit frame, as before.
-+	static const bool amiw32 = getenv("AMIW_DEPTH") && atoi(getenv("AMIW_DEPTH")) == 32;
++	// half of the time the game drew, Amiga 1, 28.11.2026). AMIW_FRAMEBITS=32: the 32-bit frame, as before.
++	static const bool amiw32 = getenv("AMIW_FRAMEBITS") && atoi(getenv("AMIW_FRAMEBITS")) == 32;
 +	if (!amiw32) {
 +		TheScreen = SDL_CreateRGBSurface(0, w, h, 16, 0xF800, 0x07E0, 0x001F, 0);
 +	} else

@@ -10,7 +10,7 @@
    an RTG screen loses a screen bitmap on the Warp, and a screen left open blocks the machine).
 
    Picture: the game composes the frame in Fast RAM, in 16 bits R5G6B5 (the format of the Warp
-   screen: the rows are only copied) or with AMIW_DEPTH=32 in 32 bits (bytes X R G B, converted
+   screen: the rows are only copied) or with AMIW_FRAMEBITS=32 in 32 bits (bytes X R G B, converted
    here); AMIW_SetSourceBytes() tells which. AMIW_PresentRect() sends the changed areas.
    Input: IDCMP mouse and raw keys -> SDL events. Ctrl-C and the close request -> SDL_QUIT. */
 #include "SDL_internal.h"

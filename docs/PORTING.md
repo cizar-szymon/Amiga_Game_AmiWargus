@@ -1409,24 +1409,26 @@ Profil gry użytkownika: ok. połowa czasu pracy gry to dwie zamiany formatu –
 i zamiana 32 → 16 bitów przed wysłaniem (`AMI_Convert16`, ~4,8 ms). Teraz `TheScreen` ma 16 bitów R5G6B5, format ekranu
 Warpa: grafika 8-bitowa idzie do niego przez tablicę palety (SDL `Blit1to2`), wiersze są tylko kopiowane do VRAM
 długimi słowami (`AMI_Send16`). Linie i piksele silnik już miał w wersji 16-bitowej (`Video.Depth`). Mgła kafelkowa
-(32-bitowe kafelki z alfą) idzie przez blit SDL ARGB → 565. Zmienna `AMIW_DEPTH=32` przywraca klatkę 32-bitową
-(ten sam program do porównań). Narzędzia: `tools/depth_compare.sh`, `tools/depth_summary.py`,
-`frame_amiga.sh -depth 32 -full -dir`, `run-bench` parametry `depth`, `drawall` (FULL = `AMIW_INCR=0`).
+(32-bitowe kafelki z alfą) idzie przez blit SDL ARGB → 565. Zmienna `AMIW_FRAMEBITS=32` przywraca klatkę 32-bitową
+na ekranie 16-bitowym (dawna droga, ten sam program do porównań; `AMIW_DEPTH=32` to osobno 32-bitowy tryb ekranu RTG).
+Narzędzia: `tools/depth_compare.sh`, `tools/depth_summary.py`, `frame_amiga.sh -depth 32 -full -dir`, `run-bench`
+parametry `depth`, `drawall` (FULL = `AMIW_INCR=0`).
 
 **Pomiar, Amiga 1 (A1200 + Warp 1260), człowiek z mgłą i 2 AI, 1200 klatek, ms na klatkę**
 (`docs/depth-render16-*-2026-11-28.txt`; w testowym użytkowniku w `RAM:` wyłączone okno „Tips”):
 
-| Scena | 32 bity | 16 bitów |
-|---|---|---|
-| każda klatka w całości (`AMIW_INCR=0`, jak po skoku widoku): klatka | 95,5 | **72,3** |
-| – rysowanie (tło mapy / panel) | 59,6 (15,4 / 25,2) | 52,4 (13,7 / 23,7) |
-| – wysłanie na kartę | 30,1 | **14,3** |
-| widok stoi (przyrostowo) | 5,9 | 5,8 |
+| Scena | klatka 32 bity, ekran 16 (dotąd) | klatka 16 bitów (łatka 0018) | dla porównania: ekran 32-bitowy |
+|---|---|---|---|
+| każda klatka w całości (`AMIW_INCR=0`, jak po skoku widoku) | 111,4 | **72,3** | 95,5 |
+| – rysowanie (tło mapy / panel) | 59,1 (14,9 / 25,4) | 52,4 (13,7 / 23,7) | 59,6 (15,4 / 25,2) |
+| – wysłanie na kartę | 46,6 | **14,3** | 30,1 |
+| widok stoi (przyrostowo) | 6,0 | 5,8 | 5,9 |
 
-W scenach przyrostowych tego testu prawie nic się nie rysuje (widok w nieodkrytym rogu, przewijanie dochodzi od razu
-do krawędzi mapy), więc różnicę w zwykłej grze trzeba zmierzyć w grze użytkownika. Obraz: zrzut pełnej klatki
-poprawny, użytkownik: „wizualnie bardzo dobrze”. Jeden zrzut z AmiAgenta (koniec przebiegu z przewijaniem) był szumem –
-prawdopodobnie zrobiony przy zamykaniu ekranu; do potwierdzenia zrzutem w trakcie gry.
+Pierwszy pomiar porównawczy (pliki `…-screen32-…`) przez pomyłkę włączał 32-bitowy tryb ekranu (`AMIW_DEPTH` wybierało
+już tryb ekranu w `AMI_FindMode`); stąd osobna zmienna `AMIW_FRAMEBITS`. W scenach przyrostowych tego testu prawie nic
+się nie rysuje (widok w nieodkrytym rogu, przewijanie od razu dochodzi do krawędzi mapy), więc różnicę w zwykłej grze
+trzeba zmierzyć w grze użytkownika. Obraz: zrzut pełnej klatki poprawny, użytkownik: „wizualnie bardzo dobrze”. Jeden
+zrzut z AmiAgenta (koniec przebiegu z przewijaniem) był szumem – prawdopodobnie zrobiony przy zamykaniu ekranu.
 
 ## Decyzje
 
