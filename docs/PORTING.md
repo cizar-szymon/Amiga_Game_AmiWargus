@@ -1550,6 +1550,11 @@ ustawieniach trybów ekranu).
 Ocena użytkownika: ekran aktu kampanii (rozjaśnianie, dźwięk) „super” – poprawka łatki 0021 działa; 960×540 – dół ekranu
 narysowany, „ok”. Nierysowany dół na zrzucie AmiAgenta przy szerokości 960 to więc błąd zrzutu (długość wiersza), nie gry.
 
+**Panel w 8 bitach (28.11.2026, Amiga 2, ciężka scena, pełne klatki):** profil 8 i 16 bitów – w 8 bitach dodatkowo
+kopiowanie minimapy 32 → 8 bitów (`Blit_Nto1_AmiwFast`) i szukanie koloru (`SDL_AmiwFindFast`). Łatka 0022: minimapa
+bierze indeks wprost z tablicy 15-bitowej. Panel 28,1 → **23,9 ms** (16 bitów: 23,0), rysowanie 54,6 → 50,4, klatka 84,6
+→ 83,9 ms (16 bitów: 96,3). W zwykłej grze minimapa rysuje się rzadko, więc zysk dotyczy głównie pełnych klatek.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

@@ -1,0 +1,69 @@
+AmiWargus, 8-bit screen: the minimap (true colour) goes to the screen palette straight through the
+15-bit table, without the search for the exact colour (full frames: the panel took 5 ms more than in
+16 bits, the minimap blit and the colour search were the difference, Amiga 2, 28.11.2026)
+
+diff --git a/third-party/SDL/src/video/SDL_blit_N.c b/third-party/SDL/src/video/SDL_blit_N.c
+index 25a1a22..f951267 100644
+--- a/third-party/SDL/src/video/SDL_blit_N.c
++++ b/third-party/SDL/src/video/SDL_blit_N.c
+@@ -962,6 +962,8 @@ static void Blit_RGB444_RGB888ARMSIMD(SDL_BlitInfo *info)
+    SDL_pixels.c) instead of a 3-3-2 cube, which gave the minimap other colours */
+ extern Uint8 SDL_AmiwFindFast(Uint8 r, Uint8 g, Uint8 b);
+ extern int SDL_AmiwIsFastPalette(const SDL_Palette *pal);
++extern const Uint16 *SDL_AmiwInverseTable(void);
++extern Uint8 SDL_AmiwFillInverse(unsigned q);
+ 
+ static void Blit_Nto1_AmiwFast(SDL_BlitInfo *info)
+ {
+@@ -980,13 +982,19 @@ static void Blit_Nto1_AmiwFast(SDL_BlitInfo *info)
+     Uint32 lastPixel = 0;
+     Uint8 lastIndex = 0;
+     int haveLast = 0;
++    const Uint16 *inv = SDL_AmiwInverseTable();
+ 
+     while (height--) {
+         for (c = 0; c < width; ++c) {
+             RETRIEVE_RGB_PIXEL(src, srcbpp, Pixel);
+             if (!haveLast || Pixel != lastPixel) {
+                 RGB_FROM_PIXEL(Pixel, srcfmt, sR, sG, sB);
+-                lastIndex = SDL_AmiwFindFast((Uint8)sR, (Uint8)sG, (Uint8)sB);
++                if (inv) { /* straight from the 15-bit table: no search for the exact colour */
++                    const unsigned q = ((sR >> 3) << 10) | ((sG >> 3) << 5) | (sB >> 3);
++                    lastIndex = inv[q] ? (Uint8)(inv[q] - 1) : SDL_AmiwFillInverse(q);
++                } else {
++                    lastIndex = SDL_AmiwFindFast((Uint8)sR, (Uint8)sG, (Uint8)sB);
++                }
+                 lastPixel = Pixel;
+                 haveLast = 1;
+             }
+diff --git a/third-party/SDL/src/video/SDL_pixels.c b/third-party/SDL/src/video/SDL_pixels.c
+index 7f208d6..2dda01b 100644
+--- a/third-party/SDL/src/video/SDL_pixels.c
++++ b/third-party/SDL/src/video/SDL_pixels.c
+@@ -883,6 +883,26 @@ Uint8 SDL_AmiwFindFast(Uint8 r, Uint8 g, Uint8 b)
+     return (Uint8)(amiwInverse[q] - 1);
+ }
+ 
++/* the 15-bit table of the screen palette for loops over many pixels (the minimap): entry = index + 1,
++   0 = not filled yet (SDL_AmiwFillInverse). NULL when there is none. */
++const Uint16 *SDL_AmiwInverseTable(void)
++{
++    if (!amiwFastPal) {
++        return NULL;
++    }
++    if (amiwFastPal->version != amiwFastVersion) {
++        AMIW_FastReset();
++    }
++    return amiwInverse;
++}
++
++Uint8 SDL_AmiwFillInverse(unsigned q)
++{
++    const int r = (int)((q >> 10) & 31) << 3, g = (int)((q >> 5) & 31) << 3, b = (int)(q & 31) << 3;
++    amiwInverse[q] = (Uint16)(AMIW_Search(amiwFastPal, r | 4, g | 4, b | 4) + 1);
++    return (Uint8)(amiwInverse[q] - 1);
++}
++
+ int SDL_AmiwIsFastPalette(const SDL_Palette *pal)
+ {
+     return pal != NULL && pal == amiwFastPal;
