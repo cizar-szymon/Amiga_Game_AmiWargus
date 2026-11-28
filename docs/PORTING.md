@@ -1508,6 +1508,26 @@ Użytkownik: „połącz render8 z main”. Gałąź `render8` połączona z `ma
 klatkę w 8 bitach na 8-bitowym ekranie RTG. `AMIW_FRAMEBITS=16` – klatka 16-bitowa (łatka 0018), `=32` – dawna droga
 (32 bity, ekran 16-bitowy). Skrypty pomiaru: `frame_amiga.sh -depth 8|16|32` (domyślnie 8), `run-play … 16|32`.
 
+### 800×600 w grze użytkownika (Amiga 2, 28.11.2026)
+
+Start z ikony i skrypty startowe podawały `-W 640x480`: silnik bierze to za rozmiar okna, a port otwiera ekran RTG
+w rozmiarze okna, więc przy 800×600 z menu Video ekran został 640×480 z obciętym obrazem (bez przycisków; po Ctrl-C
+proces nie skończył się – reset Amigi 2, przyczyna zawieszenia nieznana, logu nie dało się odczytać). Teraz samo `-W`;
+`run-bench` (`-W -v WxH`) tego błędu nie miał, pomiary 800×600 wyżej są ważne.
+
+Misja 1, 8 bitów, średnio ms na klatkę (`docs/play-amiga2-800-*`; 640×480: gra 5 na Amidze 1):
+
+| | 640×480 | 800×600 |
+|---|---|---|
+| rysowanie (mapa / tło / panel) | 9,2 (5,5 / 3,3 / 3,1) | 11,9 (8,8 / 5,0 / 2,4) |
+| wysłanie na kartę | 0,7 | 1,1 |
+| wolny czas w klatce | 19,8 | 16,2 |
+| odstępy > 50 ms / > 100 ms | 265 / 7 | 442 / 14 |
+| klatki pominięte | 409 | 460 |
+| tempo | 30,2 kl./s | 30,1 kl./s |
+
+Wyjście z gry bez zawieszenia; pamięć Fast przed 214 029 368, po 213 886 512.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
