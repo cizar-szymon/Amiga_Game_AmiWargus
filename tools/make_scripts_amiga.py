@@ -33,8 +33,14 @@ def write(rel, text):
     print("written", rel)
 
 
+# Texts that only the Amiga scripts use (not in the upstream translation files)
+AMIGA_IDS = ["The new resolution is used when the game is started again."]
+
+
 def make_po(like, table, rel):
     ids = [e["id"] for e in po_ids.parse(os.path.join(SRC, "translate", like)) if e["id"]]
+    if table is pl_strings.GAME:
+        ids += [i for i in AMIGA_IDS if i not in ids]
     missing = [i for i in ids if i not in table]
     extra = [i for i in table if i not in ids]
     if missing or extra:
@@ -74,6 +80,51 @@ edit("translate/translate.lua", [
      '\t"English", "", "",\n\t"Polski", "scripts/translate/stratagus-pl.po", "scripts/translate/pl_PL.po",\n'),
 ])
 
+VIDEO_MENU = '''function BuildVideoOptionsMenu()
+   -- AmiWargus: two screen sizes; the choice is saved and used when the game is started again
+   local menu = WarMenu()
+   local offx = (Video.Width - 352) / 2
+   local offy = (Video.Height - 352) / 2
+   local videoModes = {{640, 480}, {800, 600}}
+   local vlist = {}
+   local current = 0
+   for i = 1, table.getn(videoModes) do
+      vlist[i] = tostring(videoModes[i][1]) .. " x " .. tostring(videoModes[i][2])
+      if wc2.preferences.VideoWidth == videoModes[i][1] and wc2.preferences.VideoHeight == videoModes[i][2] then
+         current = i - 1
+      end
+   end
+
+   menu:addLabel(wargus.Name .. " V" .. wargus.Version .. ", " .. wargus.Copyright, ((Video.Width - 640) / 2 + 320), (Video.Height - 90) + 18*4, Fonts["small"]) -- Copyright information.
+
+   menu:addLabel(_("Video Options"), offx + 176, offy + 1 + 26*-2)
+   menu:addLabel(_("Video Resolution"), offx + 16, offy + 34 , Fonts["game"], false)
+
+   local videoList = menu:addImageListBox(offx + 16, offy + 50, 200, 3 * 26, vlist)
+   videoList:setSelected(current)
+   videoList:setActionCallback(function(s)
+      local i = videoList:getSelected() + 1
+      wc2.preferences.VideoWidth = videoModes[i][1]
+      wc2.preferences.VideoHeight = videoModes[i][2]
+      SavePreferences()
+   end)
+
+   local mes = MultiLineLabel(_("The new resolution is used when the game is started again."))
+   mes:setFont(Fonts["game"])
+   mes:setAlignment(MultiLineLabel.LEFT)
+   mes:setLineWidth(320)
+   mes:setWidth(320)
+   mes:setHeight(60)
+   menu:add(mes, offx + 16, offy + 50 + 3 * 26 + 20)
+
+   menu:addHalfButton("~!OK", "o", offx + 123, offy + 55 + 26*11 + 14, function() menu:stop() end)
+
+   return menu:run()
+end
+
+'''
+
+
 def cut(rel, text, first, last, more=0):
     """Take out the lines from the first one holding `first` to the next one holding `last`, and `more` after it."""
     a = text.index(first)
@@ -110,22 +161,17 @@ edit("menus/options.lua", [
     ('          wc2.preferences.FogOfWarType = fogOfWarTypes[fogOfWarType:getSelected() + 1]\n'
      '          wc2.preferences.FogOfWarBilinear = fowBilinear:isMarked()\n', ''),
     ('\t\t\t wc2.preferences.ViewportMode = viewportMode:getSelected()\n', ''),
-    # the game speed slider ends at 30: faster settings only drop frames on a 68060
-    ('gamespeed = menu:addImageSlider(15, 75, ', 'gamespeed = menu:addImageSlider(15, 30, '),
-    # the menu inside a game shows Video only before a game (GameCycle == 0); Language moves up
-    ('      menu:addFullButton(_("Video (~<F9~>)"), "f9", 16, 40 + 36*3,\n'
-     '\t\t\t function() RunVideoOptionsMenu() end)\n'
-     '      menu:addFullButton(_("Language"), "f13", 16, 40 + 36*4,\n',
-     '      -- AmiWargus: no Video menu, the Amiga version has one screen mode (640x480)\n'
-     '      menu:addFullButton(_("Language"), "f13", 16, 40 + 36*3,\n'),
-    ('   menu:addFullButton(_("Video (~<F9~>)"), "f9", offx + 208, offy + 104 + 36*4,\n'
-     '     function() RunVideoOptionsMenu(); menu:stop(1); RunOptionsSubMenu() end)\n'
-     '   menu:addFullButton(_("Language"), "f13", offx + 208, offy + 104 + 36*5,\n',
-     '   -- AmiWargus: no Video menu, the Amiga version has one screen mode (640x480)\n'
-     '   menu:addFullButton(_("Language"), "f13", offx + 208, offy + 104 + 36*4,\n'),
+    # (the game speed slider keeps the upstream range 15..75 again, user's request 28.11.2026; the Video
+    # button stays: it chooses between 640x480 and 800x600, below)
 ])
 
 s = io.open(os.path.join(DST, "menus", "options.lua"), encoding="utf-8", newline="").read()
+# The Video menu of the Amiga version: 640x480 or 800x600 (user's request 28.11.2026). The Amiga opens one
+# RTG screen for the whole run (every new screen loses memory on the Warp), so the choice is saved in the
+# preferences and used at the next start.
+a = s.index("function BuildVideoOptionsMenu()")
+b = s.index("function RunConfirmRestart(menu)", a)
+s = s[:a] + VIDEO_MENU + s[b:]
 s = cut("menus/options.lua", s, "local viewportModeList = ", "viewportMode:setSize(120, 16)")
 s = cut("menus/options.lua", s, 'local fogOfWarTypes    = {"tiled", "enhanced", "fast"}', "SetFogOfWarBilinear(fowBilinear:isMarked())", 1)
 write("menus/options.lua", s)

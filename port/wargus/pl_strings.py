@@ -530,6 +530,8 @@ GAME = {
     'Key Scroll Speed': 'Przewijanie klawiszami',
     'Video Options': 'Ustawienia obrazu',
     'Video Resolution': 'Rozdzielczość',
+    'The new resolution is used when the game is started again.':
+        'Nowa rozdzielczość działa od następnego uruchomienia gry.',
     'Full Screen': 'Pełny ekran',
     '~!Yes': 'Tak (~!Y)',
     '~!No': '~!Nie',
