@@ -1,6 +1,6 @@
 ; AmiWargus: the game from its main menu, as from the icon (player's files in <program dir>user),
 ; with the timers and the sampling profiler watching whatever is played.
-; Usage: Execute run-play <program dir> <data dir> [frame bits: 8 or 32; else 16]
+; Usage: Execute run-play <program dir> <data dir> [frame bits: 16 or 32; else 8, the default]
 ; Output: RAM:amiw-out.txt, RAM:amibench.txt (one line every 900 cycles), RAM:amiw-prof.txt.
 .KEY prog/A,data/A,bits
 .BRA {
@@ -9,6 +9,9 @@ FailAt 21
 Unset AMIW_FRAMEBITS
 IF "{bits}" EQ "8"
   Set AMIW_FRAMEBITS 8
+ENDIF
+IF "{bits}" EQ "16"
+  Set AMIW_FRAMEBITS 16
 ENDIF
 IF "{bits}" EQ "32"
   Set AMIW_FRAMEBITS 32

@@ -1502,6 +1502,12 @@ logikę cykli bez klatek, porównywać w kolumnie):
 - **800×600** przy przewijaniu kosztuje ok. 2–3 ms na klatkę więcej (rysowanie +1,8 ms, wysłanie +0,2), pełna klatka
   +27 ms. W tej scenie klatkę wyznacza logika 8 AI (~25 ms), nie obraz.
 
+### Decyzja: klatka i ekran 8-bitowe domyślnie (28.11.2026)
+
+Użytkownik: „połącz render8 z main”. Gałąź `render8` połączona z `main`; bez zmiennej `AMIW_FRAMEBITS` gra składa
+klatkę w 8 bitach na 8-bitowym ekranie RTG. `AMIW_FRAMEBITS=16` – klatka 16-bitowa (łatka 0018), `=32` – dawna droga
+(32 bity, ekran 16-bitowy). Skrypty pomiaru: `frame_amiga.sh -depth 8|16|32` (domyślnie 8), `run-play … 16|32`.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
@@ -1512,6 +1518,7 @@ logikę cykli bez klatek, porównywać w kolumnie):
 | 26.11.2026 | **Warstwa platformy:** natywny backend AmigaOS z własnym podzbiorem SDL2 (wzór: Diablo `port/sdl`) | użytkownik |
 | 26.11.2026 | **Punkt startu: `master`** Stratagusa (f9e030b2c, 3.3.3) i Wargusa (24672aed) | użytkownik |
 | 26.11.2026 | Testy na **Amidze 2** (A4000 + Warp 7060); Amiga 1 niedostępna | użytkownik |
+| 28.11.2026 | **Obraz 8-bitowy z paletą domyślnie** (gałąź `render8` połączona z `main`); 640×480 lub 800×600 do wyboru w menu Video | użytkownik |
 
 ### Propozycje do decyzji użytkownika (❓)
 

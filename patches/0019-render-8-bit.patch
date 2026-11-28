@@ -1,4 +1,5 @@
-AmiWargus (branch render8): the frame and the RTG screen in 8 bits with one palette, AMIW_FRAMEBITS=8
+AmiWargus: the frame and the RTG screen in 8 bits with one palette (the default since 28.11.2026;
+AMIW_FRAMEBITS=16 or 32 for the other ways)
 
 A test of the speed against the 16-bit frame (patch 0018). The screen takes the palette of the map tiles
 in the game and of a large background picture in the menus; other 8-bit graphics go to the nearest
@@ -189,10 +190,10 @@ index d97faee..41c2203 100644
  	/// uninitialized when graphicalTileIsLogicalTile
  	int graphicTileOffset;
 diff --git a/src/video/graphic.cpp b/src/video/graphic.cpp
-index 585db3e..82582f3 100644
+index 585db3e..07349c7 100644
 --- a/src/video/graphic.cpp
 +++ b/src/video/graphic.cpp
-@@ -721,6 +721,47 @@ void CGraphic::Load(bool grayscale)
+@@ -721,6 +721,48 @@ void CGraphic::Load(bool grayscale)
  	OriginWidth = mSurface->w;
  	OriginHeight = mSurface->h;
  
@@ -200,7 +201,8 @@ index 585db3e..82582f3 100644
 +	// AmiWargus, 8-bit screen (AMIW_FRAMEBITS=8): colours 17 to 19 of the screen belong to the mouse
 +	// pointer (Intuition takes them for its sprite). The pixels of these colours get the nearest other
 +	// colour of the same palette, so the palette stays the same as the screen's (blits stay copies).
-+	static const bool amiw8 = getenv("AMIW_FRAMEBITS") && atoi(getenv("AMIW_FRAMEBITS")) == 8;
++	static const int amiwBits = getenv("AMIW_FRAMEBITS") ? atoi(getenv("AMIW_FRAMEBITS")) : 8;
++	static const bool amiw8 = amiwBits != 16 && amiwBits != 32; // the 8-bit screen is the default
 +	if (amiw8 && mSurface->format->BytesPerPixel == 1 && mSurface->format->palette
 +		&& mSurface->format->palette->ncolors > 19) {
 +		const SDL_Color *pal = mSurface->format->palette->colors;
@@ -380,7 +382,7 @@ index 49bf463..d679140 100644
  		const void *px = TheScreen->pixels;
  		const int pitch = TheScreen->pitch;
 diff --git a/src/video/video.cpp b/src/video/video.cpp
-index 9f1dab1..2235699 100644
+index 9f1dab1..a3b2260 100644
 --- a/src/video/video.cpp
 +++ b/src/video/video.cpp
 @@ -97,9 +97,47 @@
@@ -431,14 +433,16 @@ index 9f1dab1..2235699 100644
  #endif
  
  extern std::unique_ptr<gcn::Gui> Gui;
-@@ -291,6 +329,43 @@ bool CVideo::ResizeScreen(int w, int h)
+@@ -291,6 +329,45 @@ bool CVideo::ResizeScreen(int w, int h)
  	// 32 bits every pixel was converted twice, 8 -> 32 in the blits and 32 -> 16 for the card (about
  	// half of the time the game drew, Amiga 1, 28.11.2026). AMIW_FRAMEBITS=32: the 32-bit frame, as before.
  	static const bool amiw32 = getenv("AMIW_FRAMEBITS") && atoi(getenv("AMIW_FRAMEBITS")) == 32;
-+	// AMIW_FRAMEBITS=8: the frame and the RTG screen have 8 bits with one palette (branch render8, a test
-+	// of the speed): the screen takes the palette of the map tiles in the game and of the background
-+	// picture in the menus (AmiwAdoptScreenPalette); other graphics go to the nearest colours.
-+	static const bool amiw8 = getenv("AMIW_FRAMEBITS") && atoi(getenv("AMIW_FRAMEBITS")) == 8;
++	// Default since 28.11.2026 (the graphics of the game have 256 colours): the frame and the RTG screen
++	// have 8 bits with one palette; the screen takes the palette of the map tiles in the game and of the
++	// background picture in the menus (AmiwAdoptScreenPalette); other graphics go to the nearest colours.
++	// AMIW_FRAMEBITS=16: the 16-bit frame (patch 0018), =32: the 32-bit frame (as before both).
++	static const bool amiw16 = getenv("AMIW_FRAMEBITS") && atoi(getenv("AMIW_FRAMEBITS")) == 16;
++	static const bool amiw8 = !amiw32 && !amiw16;
 +	if (amiw8) {
 +		TheScreen = SDL_CreateRGBSurface(0, w, h, 8, 0, 0, 0, 0);
 +		if (TheScreen && TheScreen->format->palette) {

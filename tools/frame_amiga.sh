@@ -8,7 +8,7 @@
 #   -type 0: normal game with the fog of war (default 1: machine against machine, map revealed)
 #   -ais N: AI players; -scroll D: the map scrolls all the time (1 up, 2 down, 4 left, 8 right)
 #   -sound: with sound through Paula (the run is silent without it)
-#   -depth 32: the frame composed in 32 bits (default 16); -full: every frame drawn in full (AMIW_INCR=0)
+#   -depth 16|32: the frame composed in 16 or 32 bits (default 8); -full: every frame drawn in full (AMIW_INCR=0)
 #   -res WxH: screen size (default 640x480)
 #   -dir D: the program directory on the Amiga (default WorkSD:Games/AmiWargus-test)
 #   defaults: Amiga 1 (C:/amiga-dev/amiagent.cfg, lock amiga1), 100 cycles, 120 s
@@ -24,7 +24,7 @@ GTYPE=1
 AIS=8
 SCROLL=0
 SOUND=OFF
-DEPTH=16
+DEPTH=8
 FULL=NO
 RES=640x480
 while [ $# -gt 0 ]; do

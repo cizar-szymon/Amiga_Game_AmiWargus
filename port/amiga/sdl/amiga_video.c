@@ -9,9 +9,9 @@
    atexit handler when the program leaves through exit() (PORTING_PLAN: every open and close of
    an RTG screen loses a screen bitmap on the Warp, and a screen left open blocks the machine).
 
-   Picture: the game composes the frame in Fast RAM, in 16 bits R5G6B5 (the format of the Warp
-   screen: the rows are only copied) or with AMIW_FRAMEBITS=32 in 32 bits (bytes X R G B, converted
-   here); AMIW_SetSourceBytes() tells which. AMIW_PresentRect() sends the changed areas.
+   Picture: the game composes the frame in Fast RAM, by default in 8 bits with a palette on an 8-bit
+   screen (rows copied, palette with LoadRGB32), with AMIW_FRAMEBITS=16 in 16 bits R5G6B5 (rows copied)
+   or with AMIW_FRAMEBITS=32 in 32 bits (bytes X R G B, converted here); AMIW_SetSourceBytes() tells which. AMIW_PresentRect() sends the changed areas.
    Input: IDCMP mouse and raw keys -> SDL events. Ctrl-C and the close request -> SDL_QUIT. */
 #include "SDL_internal.h"
 
@@ -306,10 +306,11 @@ static ULONG AMI_FindMode(int w, int h, int *depth)
        in hardware at this depth (scrolling). The variable AMIW_DEPTH=32 asks for 32 bits. */
     static const int depths16[] = { 16, 15, 32, 24 };
     static const int depths32[] = { 32, 24, 16, 15 };
-    static const int depths8[] = { 8, 16, 15, 32 }; /* AMIW_FRAMEBITS=8: the 8-bit frame on an 8-bit screen */
+    static const int depths8[] = { 8, 16, 15, 32 }; /* the 8-bit frame (default) on an 8-bit screen */
     const char *want = getenv("AMIW_DEPTH");
-    const char *frame = getenv("AMIW_FRAMEBITS");
-    const int *depths = (frame && frame[0] == '8') ? depths8 : (want && want[0] == '3') ? depths32 : depths16;
+    const char *frame = getenv("AMIW_FRAMEBITS"); /* 16 or 32: the frame in these bits on a 16-bit screen */
+    const int bits = frame ? atoi(frame) : 8;
+    const int *depths = (want && want[0] == '3') ? depths32 : (bits == 16 || bits == 32) ? depths16 : depths8;
     unsigned i;
     for (i = 0; i < 4; ++i) {
         ULONG id = p96BestModeIDTags(P96BIDTAG_NominalWidth, w, P96BIDTAG_NominalHeight, h,
