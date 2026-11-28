@@ -1,0 +1,76 @@
+AMIWARGUS - Warcraft II na Amige z karta graficzna
+==================================================
+
+Warcraft II: Tides of Darkness (Blizzard, 1995) - strategia czasu
+rzeczywistego - na silniku Stratagus z zestawem skryptow Wargus,
+przeniesionym na Amige z akceleratorem 68040/68060 i karta RTG. Obraz
+8-bitowy z paleta oryginalu, ekran 640x480, 800x600 albo 960x540,
+przewijanie w pamieci karty, dzwiek przez Paule, muzyka z dysku, kampanie
+i potyczki z komputerem, menu po polsku.
+
+Wersja programu: w Shellu  Version AmiWargus
+
+
+WYMAGANIA
+---------
+
+- port przeznaczony dla Amigi 500 / 1200 / 3000 / 4000 z karta Warp
+  (Warp 560, 1240, 1260, 1260 Extreme, 7060): przenoszony i testowany na
+  A1200 z Warp 1260 Extreme (68060 @ 100 MHz) i A4000 z Warp 7060; ich
+  szybka karta graficzna daje duzy ekran i plynny ruch. Inne Amigi z 68040
+  lub 68060 i karta RTG tez uruchomia gre, ale wolniej.
+- 64 MB Fast RAM lub wiecej
+- AmigaOS 3.1 lub nowszy (testowany 3.2), Picasso96 z trybami 8-bit
+  640x480 (800x600, 960x540 jesli karta je ma)
+- dzwiek: Paula (audio.device); AHI nie jest potrzebne
+- DANE GRY z wlasnej, oryginalnej plyty Warcraft II w wersji DOS (ponizej)
+
+
+DANE GRY (nie ma ich w paczce)
+------------------------------
+
+Grafika, dzwieki, mapy i kampanie to pliki oryginalnej gry Warcraft II.
+Sa chronione prawem autorskim (Blizzard Entertainment), dlatego nie ma ich
+w paczce. Wyciaga sie je na PC z wlasnej plyty programem wartool z
+projektu Wargus - opis w data/ReadMe.txt.
+
+
+URUCHOMIENIE
+------------
+
+- z ikony AmiWargus w szufladzie gry; ustawienia i zapisy gra trzyma w
+  szufladzie AmiWargus/user
+- jezyk: menu glowne Options -> Language -> Polski (raz; gra zapamietuje
+  wybor)
+- rozdzielczosc: menu glowne Opcje -> Obraz (F9), w trakcie gry
+  F10 -> Opcje (F5) -> Ustawienia obrazu: 640x480, 800x600 albo 960x540;
+  zmiana dziala od nastepnego uruchomienia gry
+- tempo gry: Opcje -> Predkosc (F6) -> Predkosc gry (suwak) albo klawisze
+  + i - w grze; domyslnie 25. Wyzsze ustawienia przyspieszaja gre, w duzych bitwach
+  Amiga moze pomijac klatki obrazu.
+
+
+STEROWANIE
+----------
+
+Mysz jak w oryginale: lewy przycisk wybiera (prostokat - grupa), prawy
+wydaje rozkaz. Skroty klawiszowe Warcrafta II na przyciskach rozkazow,
+strzalki przewijaja mape, F10 - menu gry, Esc - wyjscie z menu.
+
+
+OGRANICZENIA
+------------
+
+- bez gry w sieci
+- bez filmow (filmy wstepu i miedzy kampaniami nie sa odtwarzane)
+- muzyka: gra na Amidze odtwarza utwory przygotowane na PC z plikow MIDI
+  (nie syntezator MIDI); bez nich gra jest bez muzyki, z efektami
+  dzwiekowymi
+
+
+LICENCJA
+--------
+
+Stratagus i Wargus sa na licencji GNU GPL 2 (doc/COPYING). Kod portu na
+Amige: github.com/cizar-szymon/Amiga_game_AmiWargus. Warcraft II jest
+znakiem towarowym Blizzard Entertainment; port nie jest z nim zwiazany.

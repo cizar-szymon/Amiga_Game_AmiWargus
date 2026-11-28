@@ -1,0 +1,75 @@
+AMIWARGUS - Warcraft II on the Amiga with a graphics card
+=========================================================
+
+Warcraft II: Tides of Darkness (Blizzard, 1995) - the real-time strategy
+game - on the Stratagus engine with the Wargus scripts, ported to the
+Amiga with a 68040/68060 accelerator and an RTG card. 8-bit picture with
+the palette of the original, 640x480, 800x600 or 960x540 screen,
+scrolling inside the card memory, sound through Paula, music from disk,
+campaigns and skirmishes against the computer, menus in English or Polish.
+
+Version of the program: in a Shell  Version AmiWargus
+
+
+REQUIREMENTS
+------------
+
+- made for the Amiga 500 / 1200 / 3000 / 4000 with a Warp card (Warp 560,
+  1240, 1260, 1260 Extreme, 7060): ported and tested on an A1200 with a
+  Warp 1260 Extreme (68060 @ 100 MHz) and an A4000 with a Warp 7060; their
+  fast graphics card gives the large screen and the smooth movement. Other
+  Amigas with a 68040 or 68060 and an RTG card run the game too, slower.
+- 64 MB Fast RAM or more
+- AmigaOS 3.1 or newer (tested 3.2), Picasso96 with 8-bit modes 640x480
+  (800x600, 960x540 if the card has them)
+- sound: Paula (audio.device); AHI is not needed
+- GAME DATA from your own original Warcraft II CD, DOS version (below)
+
+
+GAME DATA (not in the package)
+------------------------------
+
+Graphics, sounds, maps and campaigns are files of the original Warcraft II.
+They are copyrighted (Blizzard Entertainment), so they are not in the
+package. They are extracted on a PC from your own CD with wartool of the
+Wargus project - see data/ReadMe.txt.
+
+
+STARTING
+--------
+
+- from the AmiWargus icon in the game drawer; the game keeps its settings
+  and saved games in the drawer AmiWargus/user
+- language: main menu Options -> Language (English or Polski)
+- screen size: main menu Options -> Video (F9), during a game
+  F10 -> Options (F5) -> Video Options: 640x480, 800x600 or 960x540; the
+  change is used when the game is started again
+- game speed: Options -> Speeds (F6) -> Game Speed (slider) or the keys
+  + and - in a game; the default is 25. Higher settings make the game
+  faster; in large battles the Amiga may skip frames of the picture.
+
+
+CONTROLS
+--------
+
+The mouse as in the original: the left button selects (a rectangle - a
+group), the right button gives an order. Warcraft II keyboard shortcuts on
+the order buttons, the arrow keys scroll the map, F10 - game menu, Esc -
+leaves a menu.
+
+
+LIMITS
+------
+
+- no network game
+- no films (the intro and the films between campaigns are not played)
+- music: the Amiga plays pieces prepared on a PC from the MIDI files (not a
+  MIDI synthesizer); without them the game has no music, only sound effects
+
+
+LICENCE
+-------
+
+Stratagus and Wargus are under the GNU GPL 2 (doc/COPYING). The source of
+the Amiga port: github.com/cizar-szymon/Amiga_game_AmiWargus. Warcraft II is
+a trademark of Blizzard Entertainment; the port is not affiliated with it.

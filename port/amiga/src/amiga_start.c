@@ -9,7 +9,7 @@ unsigned long __stack = 1000000;
 extern void __stkinit(void);
 void (*const amiw_stackSwap)(void) = __stkinit;
 
-const char amiw_version[] = "$VER: AmiWargus 0.1 (26.11.2026)";
+const char amiw_version[] = "$VER: AmiWargus " AMIW_VERSION_STR " (" AMIW_DATE_STR ")"; /* port/amiga/VERSION */
 
 /* libnix has no memalign(). The engine only defines aligned_malloc() on top of it and never
    calls it; blocks are released with free(), so plain malloc() is the only safe stand-in. */

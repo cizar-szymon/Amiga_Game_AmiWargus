@@ -1,0 +1,2323 @@
+msgid ""
+msgstr ""
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Project-Id-Version: Wargus\n"
+"Language: pl\n"
+
+msgid "~<ESC~> CANCEL"
+msgstr "~<ESC~> ANULUJ"
+
+msgid "~<ESC~> CANCEL UPGRADE"
+msgstr "~<ESC~> ANULUJ ULEPSZENIE"
+
+msgid "~<ESC~> CANCEL UNIT TRAINING"
+msgstr "~<ESC~> ANULUJ SZKOLENIE"
+
+msgid "~<ESC~> CANCEL CONSTRUCTION"
+msgstr "~<ESC~> ANULUJ BUDOWĘ"
+
+msgid "Objectives:"
+msgstr "Cele:"
+
+msgid "Combat Casualties"
+msgstr "Straty w walce"
+
+msgid "Infantry"
+msgstr "Piechota"
+
+msgid "Artillery"
+msgstr "Artyleria"
+
+msgid "Cavalry"
+msgstr "Kawaleria"
+
+msgid "~!Continue"
+msgstr "Dalej (~!C)"
+
+msgid "E~!xit"
+msgstr "Wyjście (~!X)"
+
+msgid "Human Land Units"
+msgstr "Ludzie: jednostki lądowe"
+
+msgid "Human Sea Units"
+msgstr "Ludzie: jednostki morskie"
+
+msgid "Human Air Units"
+msgstr "Ludzie: jednostki powietrzne"
+
+msgid "Human Land Buildings"
+msgstr "Ludzie: budynki lądowe"
+
+msgid "Human Shore Buildings"
+msgstr "Ludzie: budynki nadbrzeżne"
+
+msgid "Human Heroes"
+msgstr "Ludzie: bohaterowie"
+
+msgid "Orc Land Units"
+msgstr "Orkowie: jednostki lądowe"
+
+msgid "Orc Sea Units"
+msgstr "Orkowie: jednostki morskie"
+
+msgid "Orc Air Units"
+msgstr "Orkowie: jednostki powietrzne"
+
+msgid "Orc Land Buildings"
+msgstr "Orkowie: budynki lądowe"
+
+msgid "Orc Shore Buildings"
+msgstr "Orkowie: budynki nadbrzeżne"
+
+msgid "Orc Heroes"
+msgstr "Orkowie: bohaterowie"
+
+msgid "Neutral Buildings"
+msgstr "Budynki neutralne"
+
+msgid "Neutral Units"
+msgstr "Jednostki neutralne"
+
+msgid "Keystroke Help Menu"
+msgstr "Pomoc: klawisze"
+
+msgid "Previous (~<Esc~>)"
+msgstr "Wstecz (~<Esc~>)"
+
+msgid "-Destroy the enemy"
+msgstr "-Zniszcz wroga"
+
+msgid "Map Default"
+msgstr "Domyślne dla mapy"
+
+msgid "Nation of Stromgarde"
+msgstr "Naród Stromgarde"
+
+msgid "Nation of Azeroth"
+msgstr "Naród Azeroth"
+
+msgid "Nation of Kul Tiras"
+msgstr "Naród Kul Tiras"
+
+msgid "Nation of Dalaran"
+msgstr "Naród Dalaran"
+
+msgid "Nation of Alterac"
+msgstr "Naród Alterac"
+
+msgid "Nation of Gilneas"
+msgstr "Naród Gilneas"
+
+msgid "Nation of Lordaeron"
+msgstr "Naród Lordaeron"
+
+msgid "Alliance Traitors"
+msgstr "Zdrajcy Przymierza"
+
+msgid "Blackrock Clan"
+msgstr "Klan Czarnej Skały"
+
+msgid "Stormreaver Clan"
+msgstr "Klan Łupieżców Burzy"
+
+msgid "Bleeding Hollow Clan"
+msgstr "Klan Krwawiącej Pustki"
+
+msgid "Twilight's Hammer Clan"
+msgstr "Klan Młota Zmierzchu"
+
+msgid "Burning Blade Clan"
+msgstr "Klan Płonącego Ostrza"
+
+msgid "Black Tooth Grin Clan"
+msgstr "Klan Czarnozębnego Uśmiechu"
+
+msgid "Dragonmaw Clan"
+msgstr "Klan Smoczej Paszczy"
+
+msgid "Laughing Skull Clan"
+msgstr "Klan Śmiejącej się Czaszki"
+
+msgid "Select scenario"
+msgstr "Wybierz scenariusz"
+
+msgid "Cancel (~<Esc~>)"
+msgstr "Anuluj (~<Esc~>)"
+
+msgid "~<Single Player~>"
+msgstr "~<Jeden gracz~>"
+
+msgid "~!Standard Game"
+msgstr "Gra ~!standardowa"
+
+msgid "~!Campaign Game"
+msgstr "Kampania (~!C)"
+
+msgid "~!Load Game"
+msgstr "Wczytaj grę (~!L)"
+
+msgid "Previous Menu (~<Esc~>)"
+msgstr "Poprzednie menu (~<Esc~>)"
+
+msgid "Standard Game"
+msgstr "Gra standardowa"
+
+msgid "~!Cancel"
+msgstr "Anuluj (~!C)"
+
+msgid "~red~Red"
+msgstr "~red~Czerwony"
+
+msgid "~blue~Blue"
+msgstr "~blue~Niebieski"
+
+msgid "~green~Green"
+msgstr "~green~Zielony"
+
+msgid "~violet~Violet"
+msgstr "~violet~Fioletowy"
+
+msgid "~orange~Orange"
+msgstr "~orange~Pomarańczowy"
+
+msgid "~black~Black"
+msgstr "~black~Czarny"
+
+msgid "~white~White"
+msgstr "~white~Biały"
+
+msgid "~yellow~Yellow"
+msgstr "~yellow~Żółty"
+
+msgid "Human"
+msgstr "Człowiek"
+
+msgid "Orc"
+msgstr "Ork"
+
+msgid "Random"
+msgstr "Losowo"
+
+msgid "Player"
+msgstr "Gracz"
+
+msgid "Computer"
+msgstr "Komputer"
+
+msgid "Rescue-passive"
+msgstr "Do uratowania - bierny"
+
+msgid "Rescue-active"
+msgstr "Do uratowania - czynny"
+
+msgid "None"
+msgstr "Brak"
+
+msgid "Explored"
+msgstr "Odkryta"
+
+msgid "Revealed"
+msgstr "Odsłonięta"
+
+msgid "Use map settings"
+msgstr "Ustawienia mapy"
+
+msgid "Melee"
+msgstr "Walka"
+
+msgid "Free for all"
+msgstr "Każdy na każdego"
+
+msgid "Top vs bottom"
+msgstr "Góra przeciw dołowi"
+
+msgid "Left vs right"
+msgstr "Lewa przeciw prawej"
+
+msgid "Man vs Machine"
+msgstr "Człowiek kontra maszyna"
+
+msgid "Summer"
+msgstr "Lato"
+
+msgid "Swamp"
+msgstr "Bagna"
+
+msgid "Wasteland"
+msgstr "Pustkowie"
+
+msgid "Winter"
+msgstr "Zima"
+
+msgid "One Peasant Only"
+msgstr "Tylko jeden chłop"
+
+msgid "Easy"
+msgstr "Łatwy"
+
+msgid "Normal"
+msgstr "Normalny"
+
+msgid "Hard"
+msgstr "Trudny"
+
+msgid "Nightmare"
+msgstr "Koszmar"
+
+msgid "Hell"
+msgstr "Piekło"
+
+msgid "Low"
+msgstr "Mało"
+
+msgid "Medium"
+msgstr "Średnio"
+
+msgid "High"
+msgstr "Dużo"
+
+msgid "Quick Start"
+msgstr "Szybki start"
+
+msgid "~<Single Player Game Setup~>"
+msgstr "~<Ustawienia gry jednoosobowej~>"
+
+msgid "Error:"
+msgstr "Błąd:"
+
+msgid "Scenario:"
+msgstr "Scenariusz:"
+
+msgid "S~!elect Scenario"
+msgstr "Wybi~!erz scenariusz"
+
+msgid "~!Start Game"
+msgstr "~!Start gry"
+
+msgid "Need more than 1 team"
+msgstr "Potrzeba więcej niż 1 drużyny"
+
+msgid "No players selected"
+msgstr "Nie wybrano graczy"
+
+msgid "Need at least 1 person player"
+msgstr "Potrzebny co najmniej 1 gracz-człowiek"
+
+msgid "Need at least 2 players"
+msgstr "Potrzeba co najmniej 2 graczy"
+
+msgid "~<Color:~>"
+msgstr "~<Kolor:~>"
+
+msgid "~<Type:~>"
+msgstr "~<Typ:~>"
+
+msgid "~<Race:~>"
+msgstr "~<Rasa:~>"
+
+msgid "~<Teams:~>"
+msgstr "~<Drużyny:~>"
+
+msgid "~<AI Script:~>"
+msgstr "~<Skrypt AI:~>"
+
+msgid "~!Cancel Game"
+msgstr "Anuluj grę (~!C)"
+
+msgid "~<Game Type:~>"
+msgstr "~<Rodzaj gry:~>"
+
+msgid "~<Resources:~>"
+msgstr "~<Zasoby:~>"
+
+msgid "~<AI Difficulty:~>"
+msgstr "~<Poziom AI:~>"
+
+msgid "~<Tileset:~>"
+msgstr "~<Teren:~>"
+
+msgid "~<Units:~>"
+msgstr "~<Jednostki:~>"
+
+msgid " V"
+msgstr " W"
+
+msgid "~!Single Player Game"
+msgstr "Gra jedno~!sobowa"
+
+msgid "~!Multi Player Game"
+msgstr "Gra wieloosobowa (~!M)"
+
+msgid "~!Replay Game"
+msgstr "Powtó~!rka gry"
+
+msgid "~!Options"
+msgstr "~!Opcje"
+
+msgid "~!Load Mod"
+msgstr "Wczytaj mod (~!L)"
+
+msgid "Map ~!Editor"
+msgstr "~!Edytor map"
+
+msgid "S~!how Credits"
+msgstr "Autorzy (~!H)"
+
+msgid "E~!xit Program"
+msgstr "Wyjście z programu (~!X)"
+
+msgid "Load Mod"
+msgstr "Wczytaj mod"
+
+msgid "~!MOVE"
+msgstr "RUCH (~!M)"
+
+msgid "~!STOP"
+msgstr "~!STOP"
+
+msgid "~!ATTACK"
+msgstr "~!ATAK"
+
+msgid "~!PATROL"
+msgstr "~!PATROL"
+
+msgid "E~!XPLORE"
+msgstr "ZWIAD (~!X)"
+
+msgid "S~!TAND GROUND"
+msgstr "U~!TRZYMAJ POZYCJĘ"
+
+msgid "ATTACK ~!GROUND"
+msgstr "ATAK NA TEREN (~!G)"
+
+msgid "~!DEMOLISH"
+msgstr "~!DEMOLUJ"
+
+msgid "HOLY ~!VISION"
+msgstr "ŚWIĘTA WIZJA (~!V)"
+
+msgid "~!HEALING (per 1 HP)"
+msgstr "LECZENIE (~!H) (za 1 PŻ)"
+
+msgid "~!EXORCISM"
+msgstr "~!EGZORCYZM"
+
+msgid "LIGHTNING ~!ATTACK"
+msgstr "~!ATAK BŁYSKAWICĄ"
+
+msgid "~!FIREBALL"
+msgstr "KULA OGNIA (~!F)"
+
+msgid "SL~!OW"
+msgstr "SP~!OWOLNIENIE"
+
+msgid "F~!LAME SHIELD"
+msgstr "TARCZA PŁOMIENI (~!L)"
+
+msgid "~!INVISIBILITY"
+msgstr "N~!IEWIDZIALNOŚĆ"
+
+msgid "~!POLYMORPH"
+msgstr "~!PRZEMIANA"
+
+msgid "~!BLIZZARD"
+msgstr "ZAMIEĆ (~!B)"
+
+msgid "~!REPAIR"
+msgstr "NAP~!RAWA"
+
+msgid "~!HARVEST LUMBER/MINE GOLD"
+msgstr "ZBIERAJ DREWNO/ZŁOTO (~!H)"
+
+msgid "RETURN WITH ~!GOODS"
+msgstr "WRÓĆ Z ŁADUNKIEM (~!G)"
+
+msgid "~!BUILD BASIC STRUCTURE"
+msgstr "~!BUDUJ: PODSTAWOWE"
+
+msgid "BUILD AD~!VANCED STRUCTURE"
+msgstr "BUDUJ: ZAAWANSOWANE (~!V)"
+
+msgid "BUILD ~!FARM"
+msgstr "BUDUJ ~!FARMĘ"
+
+msgid "BUILD ~!BARRACKS"
+msgstr "~!BUDUJ KOSZARY"
+
+msgid "BUILD TOWN ~!HALL"
+msgstr "BUDUJ RATUSZ (~!H)"
+
+msgid "BUILD ELVEN ~!LUMBER MILL"
+msgstr "BUDUJ ELFI TARTAK (~!L)"
+
+msgid "BUILD BLACK~!SMITH"
+msgstr "BUDUJ KUŹNIĘ (~!S)"
+
+msgid "BUILD ~!TOWER"
+msgstr "BUDUJ WIEŻĘ (~!T)"
+
+msgid "BUILD ~!WALL"
+msgstr "BUDUJ MUR (~!W)"
+
+msgid "BUILD ~!SHIPYARD"
+msgstr "BUDUJ ~!STOCZNIĘ"
+
+msgid "BUILD ~!FOUNDRY"
+msgstr "BUDUJ ODLEWNIĘ (~!F)"
+
+msgid "BUILD ~!REFINERY"
+msgstr "BUDUJ ~!RAFINERIĘ"
+
+msgid "BUILD GNOMISH ~!INVENTOR"
+msgstr "BUDUJ GNOMIEGO WYNALAZCĘ (~!I)"
+
+msgid "BUILD ST~!ABLES"
+msgstr "BUDUJ ST~!AJNIE"
+
+msgid "BUILD ~!MAGE TOWER"
+msgstr "BUDUJ WIEŻĘ ~!MAGÓW"
+
+msgid "BUILD ~!CHURCH"
+msgstr "BUDUJ KOŚ~!CIÓŁ"
+
+msgid "BUILD ~!GRYPHON AVIARY"
+msgstr "BUDUJ ~!GNIAZDO GRYFÓW"
+
+msgid "TRAIN ~!CRITTER"
+msgstr "SZKOL ZWIERZĘ (~!C)"
+
+msgid "TRAIN ~!PEASANT"
+msgstr "SZKOL CHŁO~!PA"
+
+msgid "UPGRADE TO ~!KEEP"
+msgstr "ROZBUDUJ DO TWIERDZY (~!K)"
+
+msgid "UPGRADE TO ~!CASTLE"
+msgstr "ROZBUDUJ DO ZAMKU (~!C)"
+
+msgid "SET ~!HARVEST LUMBER/MINE GOLD"
+msgstr "USTAW: ZBIERAJ DREWNO/ZŁOTO (~!H)"
+
+msgid "SET ~!MOVE"
+msgstr "USTAW: RUCH (~!M)"
+
+msgid "SET ~!ZTOP"
+msgstr "USTAW: STOP (~!Z)"
+
+msgid "S~!ET ATTACK"
+msgstr "UST~!AW: ATAK"
+
+msgid "TRAIN ~!MINUTEMAN"
+msgstr "SZKOL ~!MILICJANTA"
+
+msgid "TRAIN ~!FOOTMAN"
+msgstr "SZKOL PIECHURA (~!F)"
+
+msgid "TRAIN ~!ARCHER"
+msgstr "SZKOL ŁUCZNIK~!A"
+
+msgid "TRAIN ~!RANGER"
+msgstr "SZKOL ZWIADOWCĘ (~!R)"
+
+msgid "BUILD ~!BALLISTA"
+msgstr "BUDUJ ~!BALISTĘ"
+
+msgid "TRAIN ~!KNIGHT"
+msgstr "SZKOL RYCERZA (~!K)"
+
+msgid "TRAIN ~!PALADIN"
+msgstr "SZKOL ~!PALADYNA"
+
+msgid "BUILD GNOMISH ~!FLYING MACHINE"
+msgstr "BUDUJ GNOMIĄ MASZYNĘ LATAJĄCĄ (~!F)"
+
+msgid "TRAIN ~!DWARVEN DEMOLITION SQUAD"
+msgstr "SZKOL KRASNOLUDZKICH SAPERÓW (~!D)"
+
+msgid "~!TRAIN MAGE"
+msgstr "SZKOL MAGA (~!T)"
+
+msgid "TRAIN ~!GRYPHON RIDER"
+msgstr "SZKOL JEŹDŹCA ~!GRYFÓW"
+
+msgid "BUILD ~!OIL TANKER"
+msgstr "BUDUJ TANK~!OWIEC"
+
+msgid "BUILD ~!DESTROYER"
+msgstr "BUDUJ NISZCZYCIEL (~!D)"
+
+msgid "BUILD ~!TRANSPORT"
+msgstr "BUDUJ ~!TRANSPORTOWIEC"
+
+msgid "BUILD GNOMISH ~!SUBMARINE"
+msgstr "BUDUJ GNOMIĄ ŁÓDŹ PODWODNĄ (~!S)"
+
+msgid "BUILD ~!BATTLESHIP"
+msgstr "BUDUJ PANCERNIK (~!B)"
+
+msgid "SET ~!HAUL OIL"
+msgstr "USTAW: WOŹ ROPĘ (~!H)"
+
+msgid "UPGRADE TO ~!GUARD TOWER"
+msgstr "ROZBUDUJ DO WIEŻY STRAŻNICZEJ (~!G)"
+
+msgid "UPGRADE TO ~!CANNON TOWER"
+msgstr "ROZBUDUJ DO WIEŻY ARMATNIEJ (~!C)"
+
+msgid "~!UNLOAD"
+msgstr "WYŁAD~!UJ"
+
+msgid "~!BUILD OIL PLATFORM"
+msgstr "~!BUDUJ PLATFORMĘ WIERTNICZĄ"
+
+msgid "~!HAUL OIL"
+msgstr "WOŹ ROPĘ (~!H)"
+
+msgid "UPGRADE S~!WORDS (Damage +2)"
+msgstr "ULEPSZ MIECZE (~!W) (Obrażenia +2)"
+
+msgid "UPGRADE ~!SHIELDS (Armor +2)"
+msgstr "ULEPSZ TARCZE (~!S) (Pancerz +2)"
+
+msgid "UPGRADE ~!BALLISTA (Damage +15)"
+msgstr "ULEPSZ ~!BALISTY (Obrażenia +15)"
+
+msgid "~!UPGRADE ARROWS (Damage +1)"
+msgstr "~!ULEPSZ STRZAŁY (Obrażenia +1)"
+
+msgid "ELVEN ~!RANGER TRAINING"
+msgstr "SZKOLENIE ELFICH ZWIADOWCÓW (~!R)"
+
+msgid "RANGER ~!SCOUTING (Sight:9)"
+msgstr "ZWIAD ZWIADOWCÓW (~!S) (Wzrok:9)"
+
+msgid "RESEARCH ~!LONGBOW (Range +1)"
+msgstr "OPRACUJ DŁUGI ŁUK (~!L) (Zasięg +1)"
+
+msgid "RANGER ~!MARKSMANSHIP (Damage +3)"
+msgstr "CELNOŚĆ ZWIADOWCÓW (~!M) (Obrażenia +3)"
+
+msgid "UPGRADES KNIGHTS TO ~!PALADINS"
+msgstr "AWANSUJ RYCERZY NA ~!PALADYNÓW"
+
+msgid "RESEARCH ~!HEALING"
+msgstr "OPRACUJ LECZENIE (~!H)"
+
+msgid "RESEARCH ~!EXORCISM"
+msgstr "OPRACUJ ~!EGZORCYZM"
+
+msgid "RESEARCH SL~!OW"
+msgstr "OPRACUJ SP~!OWOLNIENIE"
+
+msgid "RESEARCH F~!LAME SHIELD"
+msgstr "OPRACUJ TARCZĘ PŁOMIENI (~!L)"
+
+msgid "RESEARCH ~!INVISIBILITY"
+msgstr "OPRACUJ N~!IEWIDZIALNOŚĆ"
+
+msgid "RESEARCH ~!POLYMORPH"
+msgstr "OPRACUJ ~!PRZEMIANĘ"
+
+msgid "RESEARCH ~!BLIZZARD"
+msgstr "OPRACUJ ZAMIEĆ (~!B)"
+
+msgid "UPGRADE ~!CANNONS (Damage +5)"
+msgstr "ULEPSZ ARMATY (~!C) (Obrażenia +5)"
+
+msgid "UPGRADE SHIP ~!ARMOR (Armor +5)"
+msgstr "ULEPSZ P~!ANCERZ OKRĘTÓW (Pancerz +5)"
+
+msgid "Act I"
+msgstr "Akt I"
+
+msgid "The Shores of Lordareon"
+msgstr "Wybrzeża Lordaeronu"
+
+msgid "Act II"
+msgstr "Akt II"
+
+msgid "Khaz Modan"
+msgstr "Khaz Modan"
+
+msgid "Act III"
+msgstr "Akt III"
+
+msgid "The Northlands"
+msgstr "Ziemie Północy"
+
+msgid "Act IV"
+msgstr "Akt IV"
+
+msgid "Return to Azeroth"
+msgstr "Powrót do Azeroth"
+
+msgid "A Time for Heroes"
+msgstr "Czas bohaterów"
+
+msgid "Draenor, The Red World"
+msgstr "Draenor, Czerwony Świat"
+
+msgid "War in the Shadows"
+msgstr "Wojna w cieniu"
+
+msgid "The Measure of Valor"
+msgstr "Miara męstwa"
+
+msgid "Menu (~<F10~>)"
+msgstr "Menu (~<F10~>)"
+
+msgid "Menu"
+msgstr "Menu"
+
+msgid "Diplomacy"
+msgstr "Dyplomacja"
+
+msgid "Footman"
+msgstr "Piechur"
+
+msgid "Peasant"
+msgstr "Chłop"
+
+msgid "Minuteman"
+msgstr "Milicjant"
+
+msgid "Ballista"
+msgstr "Balista"
+
+msgid "Knight"
+msgstr "Rycerz"
+
+msgid "Archer"
+msgstr "Łucznik"
+
+msgid "Mage"
+msgstr "Mag"
+
+msgid "Paladin"
+msgstr "Paladyn"
+
+msgid "Dwarves"
+msgstr "Krasnoludy"
+
+msgid "Ranger"
+msgstr "Zwiadowca"
+
+msgid "Alleria"
+msgstr "Alleria"
+
+msgid "Gryphon Rider"
+msgstr "Jeździec gryfów"
+
+msgid "Kurdan and Sky'ree"
+msgstr "Kurdran i Sky'ree"
+
+msgid "Khadgar"
+msgstr "Khadgar"
+
+msgid "Oil tanker"
+msgstr "Tankowiec"
+
+msgid "Transport"
+msgstr "Transportowiec"
+
+msgid "Elven Destroyer"
+msgstr "Elfi niszczyciel"
+
+msgid "Battleship"
+msgstr "Pancernik"
+
+msgid "Gnomish Submarine"
+msgstr "Gnomia łódź podwodna"
+
+msgid "Gnomish Flying Machine"
+msgstr "Gnomia maszyna latająca"
+
+msgid "Turalyon"
+msgstr "Turalyon"
+
+msgid "Danath"
+msgstr "Danath"
+
+msgid "Lothar"
+msgstr "Lothar"
+
+msgid "Uther Lightbringer"
+msgstr "Uther Niosący Światło"
+
+msgid "Farm"
+msgstr "Farma"
+
+msgid "Barracks"
+msgstr "Koszary"
+
+msgid "Church"
+msgstr "Kościół"
+
+msgid "Scout Tower"
+msgstr "Wieża zwiadowcza"
+
+msgid "Stables"
+msgstr "Stajnie"
+
+msgid "Gnomish Inventor"
+msgstr "Gnomi wynalazca"
+
+msgid "Gryphon Aviary"
+msgstr "Gniazdo gryfów"
+
+msgid "Shipyard"
+msgstr "Stocznia"
+
+msgid "Elven Lumber Mill"
+msgstr "Elfi tartak"
+
+msgid "Foundry"
+msgstr "Odlewnia"
+
+msgid "Town Hall"
+msgstr "Ratusz"
+
+msgid "Mage Tower"
+msgstr "Wieża magów"
+
+msgid "Blacksmith"
+msgstr "Kuźnia"
+
+msgid "Refinery"
+msgstr "Rafineria"
+
+msgid "Oil Platform"
+msgstr "Platforma wiertnicza"
+
+msgid "Keep"
+msgstr "Twierdza"
+
+msgid "Castle"
+msgstr "Zamek"
+
+msgid "Start Location"
+msgstr "Miejsce startu"
+
+msgid "Guard Tower"
+msgstr "Wieża strażnicza"
+
+msgid "Cannon Tower"
+msgstr "Wieża armatnia"
+
+msgid "Wall"
+msgstr "Mur"
+
+msgid "~<Mission list~>"
+msgstr "~<Lista misji~>"
+
+msgid "~!Start mission"
+msgstr "~!Start misji"
+
+msgid "Allied"
+msgstr "Sojusznik"
+
+msgid "Enemy"
+msgstr "Wróg"
+
+msgid "Shared Vision"
+msgstr "Wspólny widok"
+
+msgid "TileSet : "
+msgstr "Teren : "
+
+msgid "Size :"
+msgstr "Rozmiar :"
+
+msgid "Map description :"
+msgstr "Opis mapy :"
+
+msgid "~!New map"
+msgstr "~!Nowa mapa"
+
+msgid "File : "
+msgstr "Plik : "
+
+msgid "Players : "
+msgstr "Gracze : "
+
+msgid "Scenario : "
+msgstr "Scenariusz : "
+
+msgid "Size : "
+msgstr "Rozmiar : "
+
+msgid "~!Select map"
+msgstr "Wybierz mapę (~!S)"
+
+msgid "~!Edit map"
+msgstr "~!Edytuj mapę"
+
+msgid "~<Map Editor~>"
+msgstr "~<Edytor map~>"
+
+msgid "~!Load map"
+msgstr "Wczytaj mapę (~!L)"
+
+msgid "Cannot save map to file:"
+msgstr "Nie można zapisać mapy do pliku:"
+
+msgid "Saved map to: "
+msgstr "Mapa zapisana w: "
+
+msgid "Save Game"
+msgstr "Zapisz grę"
+
+msgid "~!Save"
+msgstr "Zapi~!sz"
+
+msgid "File exists, are you sure ?"
+msgstr "Plik istnieje, na pewno?"
+
+msgid "Save Resized Map"
+msgstr "Zapisz mapę w nowym rozmiarze"
+
+msgid "Players properties"
+msgstr "Właściwości graczy"
+
+msgid "Neutral"
+msgstr "Neutralny"
+
+msgid "Nobody"
+msgstr "Nikt"
+
+msgid "Person"
+msgstr "Człowiek"
+
+msgid "Type"
+msgstr "Typ"
+
+msgid "Race"
+msgstr "Rasa"
+
+msgid "AI"
+msgstr "AI"
+
+msgid "Gold"
+msgstr "Złoto"
+
+msgid "Lumber"
+msgstr "Drewno"
+
+msgid "Oil"
+msgstr "Ropa"
+
+msgid "Map properties"
+msgstr "Właściwości mapy"
+
+msgid "Map descritption : "
+msgstr "Opis mapy : "
+
+msgid "Size    : "
+msgstr "Rozmiar : "
+
+msgid "Tileset : "
+msgstr "Teren   : "
+
+msgid "Editor Menu"
+msgstr "Menu edytora"
+
+msgid "Save (~<F11~>)"
+msgstr "Zapisz (~<F11~>)"
+
+msgid "Load (~<F12~>)"
+msgstr "Wczytaj (~<F12~>)"
+
+msgid "Map Properties (~<F5~>)"
+msgstr "Właściwości mapy (~<F5~>)"
+
+msgid "Player Properties (~<F6~>)"
+msgstr "Właściwości graczy (~<F6~>)"
+
+msgid "E~!xit to Menu"
+msgstr "Wyjście do menu (~!X)"
+
+msgid "Return to Editor (~<Esc~>)"
+msgstr "Powrót do edytora (~<Esc~>)"
+
+msgid "gold"
+msgstr "złota"
+
+msgid "wood"
+msgstr "drewna"
+
+msgid "oil"
+msgstr "ropy"
+
+msgid "End Scenario"
+msgstr "Zakończ scenariusz"
+
+msgid "~!Restart Scenario"
+msgstr "~!Restart scenariusza"
+
+msgid "~!Surrender"
+msgstr "Poddaj ~!się"
+
+msgid "~!Quit to Menu"
+msgstr "Wyjście do menu (~!Q)"
+
+msgid "Are you sure you"
+msgstr "Czy na pewno"
+
+msgid "want to restart"
+msgstr "chcesz zacząć"
+
+msgid "the scenario?"
+msgstr "scenariusz od nowa?"
+
+msgid "want to withdraw"
+msgstr "chcesz wycofać się"
+
+msgid "from the battle?"
+msgstr "z bitwy?"
+
+msgid "want to quit to"
+msgstr "chcesz wyjść do"
+
+msgid "the main menu?"
+msgstr "menu głównego?"
+
+msgid "want to exit"
+msgstr "chcesz zamknąć"
+
+msgid "Stratagus?"
+msgstr "grę?"
+
+msgid "Game Menu"
+msgstr "Menu gry"
+
+msgid "Options (~<F5~>)"
+msgstr "Opcje (~<F5~>)"
+
+msgid "Help (~<F1~>)"
+msgstr "Pomoc (~<F1~>)"
+
+msgid "Scenario ~!Objectives"
+msgstr "Cele scenariusza (~!O)"
+
+msgid "~!End Scenario"
+msgstr "Zakończ sc~!enariusz"
+
+msgid "Return to Game (~<Esc~>)"
+msgstr "Powrót do gry (~<Esc~>)"
+
+msgid "Help Menu"
+msgstr "Pomoc"
+
+msgid "Keystroke ~!Help"
+msgstr "Klawisze (~!H)"
+
+msgid "~!Tips"
+msgstr "Porady (~!T)"
+
+msgid "- toggle full screen"
+msgstr "- pełny ekran / okno"
+
+msgid "- toggle grab mouse"
+msgstr "- przechwycenie myszy"
+
+msgid "- mute sound"
+msgstr "- wycisz dźwięk"
+
+msgid "- mute music"
+msgstr "- wycisz muzykę"
+
+msgid "- increase game speed"
+msgstr "- przyspiesz grę"
+
+msgid "- decrease game speed"
+msgstr "- zwolnij grę"
+
+msgid "- pause game"
+msgstr "- pauza"
+
+msgid "- make screen shot"
+msgstr "- zrzut ekranu"
+
+msgid "- help menu"
+msgstr "- pomoc"
+
+msgid "- restart scenario"
+msgstr "- restart scenariusza"
+
+msgid "- quit to main menu"
+msgstr "- wyjście do menu głównego"
+
+msgid "- quit game"
+msgstr "- wyjście z gry"
+
+msgid "- toggle expand map"
+msgstr "- duża mapa"
+
+msgid "- game menu"
+msgstr "- menu gry"
+
+msgid "- write a message"
+msgstr "- napisz wiadomość"
+
+msgid "- goto last event"
+msgstr "- pokaż ostatnie zdarzenie"
+
+msgid "- hide/unhide terrain"
+msgstr "- ukryj / pokaż teren"
+
+msgid "- track unit"
+msgstr "- śledź jednostkę"
+
+msgid "- find idle peon"
+msgstr "- znajdź bezczynnego robotnika"
+
+msgid "- center on selected unit"
+msgstr "- wyśrodkuj na zaznaczonej jednostce"
+
+msgid "- next view port"
+msgstr "- następny widok"
+
+msgid "- previous view port"
+msgstr "- poprzedni widok"
+
+msgid "- select nothing"
+msgstr "- odznacz wszystko"
+
+msgid "- select group"
+msgstr "- zaznacz grupę"
+
+msgid "- center on group"
+msgstr "- wyśrodkuj na grupie"
+
+msgid "- define group"
+msgstr "- utwórz grupę"
+
+msgid "- add to group"
+msgstr "- dodaj do grupy"
+
+msgid "- add to alternate group"
+msgstr "- dodaj do grupy zapasowej"
+
+msgid "- recall map position"
+msgstr "- wróć do zapisanego miejsca mapy"
+
+msgid "- save map postition"
+msgstr "- zapisz miejsce mapy"
+
+msgid "- game options"
+msgstr "- opcje gry"
+
+msgid "- speed options"
+msgstr "- ustawienia prędkości"
+
+msgid "- sound options"
+msgstr "- ustawienia dźwięku"
+
+msgid "- preferences"
+msgstr "- preferencje"
+
+msgid "- diplomacy"
+msgstr "- dyplomacja"
+
+msgid "- save game"
+msgstr "- zapisz grę"
+
+msgid "- load game"
+msgstr "- wczytaj grę"
+
+msgid "You can select all of your currently visible units of the same type by holding down the CTRL key and selecting a unit or by \"double clicking\" on a unit."
+msgstr "Wszystkie widoczne jednostki tego samego typu zaznaczysz, trzymając CTRL i klikając jednostkę albo klikając ją dwukrotnie."
+
+msgid "The more workers you have collecting resources, the faster your economy will grow."
+msgstr "Im więcej robotników zbiera zasoby, tym szybciej rośnie twoja gospodarka."
+
+msgid "Building more than one barracks will let you train more units faster."
+msgstr "Więcej niż jedne koszary pozwalają szybciej szkolić jednostki."
+
+msgid "Use your workers to repair damaged buildings."
+msgstr "Uszkodzone budynki naprawiaj robotnikami."
+
+msgid "Explore your surroundings early in the game."
+msgstr "Zbadaj okolicę już na początku gry."
+
+msgid "You can demolish trees and rocks."
+msgstr "Drzewa i skały można burzyć."
+
+msgid "Keep all workers working. Use ALT-I to find idle workers."
+msgstr "Niech wszyscy robotnicy pracują. ALT-I wyszukuje bezczynnych."
+
+msgid "You can make units automatically cast spells by selecting a unit, holding down CTRL and clicking on the spell icon.  CTRL click again to turn off."
+msgstr "Jednostka sama rzuca czar, gdy ją zaznaczysz i z klawiszem CTRL klikniesz ikonę czaru. Ponowne kliknięcie z CTRL to wyłącza."
+
+msgid "You can give an unit an order which is executed after it finishes the current work, if you hold the SHIFT key."
+msgstr "Z klawiszem SHIFT wydasz jednostce rozkaz, który wykona po skończeniu obecnej pracy."
+
+msgid "You can give way points, if you press the SHIFT key, while you click right for the move command."
+msgstr "Z klawiszem SHIFT prawe kliknięcie przy rozkazie ruchu wyznacza kolejne punkty trasy."
+
+msgid "You can order a worker to build one building after the other, if you hold the SHIFT key, while you place the building."
+msgstr "Trzymając SHIFT przy stawianiu budynku, każesz robotnikowi budować jeden budynek po drugim."
+
+msgid "You can build many of the same building, if you hold the ALT and SHIFT keys while you place the buildings."
+msgstr "Trzymając ALT i SHIFT przy stawianiu, zbudujesz wiele takich samych budynków."
+
+msgid "Use CTRL-V or ALT-V to cycle through the viewport configuration, you can then monitor your base and lead an attack."
+msgstr "CTRL-V lub ALT-V przełącza układ widoków - możesz pilnować bazy i prowadzić atak jednocześnie."
+
+msgid "Know a useful tip?  Then add it here!"
+msgstr "Znasz przydatną poradę? Dopisz ją tutaj!"
+
+msgid "Tips"
+msgstr "Porady"
+
+msgid "Show tips at startup"
+msgstr "Pokazuj porady na starcie"
+
+msgid "~!Next Tip"
+msgstr "~!Następna porada"
+
+msgid "Close (~<Esc~>)"
+msgstr "Zamknij (~<Esc~>)"
+
+msgid "Load Game"
+msgstr "Wczytaj grę"
+
+msgid "~!Load"
+msgstr "Wczytaj (~!L)"
+
+msgid "AIs:"
+msgstr "AI:"
+
+msgid " AI player(s)"
+msgstr " graczy AI"
+
+msgid "Players"
+msgstr "Gracze"
+
+msgid "Preparing"
+msgstr "Przygotowanie"
+
+msgid "Open slots : "
+msgstr "Wolne miejsca : "
+
+msgid "Creator"
+msgstr "Założyciel"
+
+msgid "Ready"
+msgstr "Gotowy"
+
+msgid "Joining game: Map"
+msgstr "Dołączanie do gry: mapa"
+
+msgid "Map"
+msgstr "Mapa"
+
+msgid "File:"
+msgstr "Plik:"
+
+msgid "Players:"
+msgstr "Gracze:"
+
+msgid "Description:"
+msgstr "Opis:"
+
+msgid "Fog of war"
+msgstr "Mgła wojny"
+
+msgid "~<Your Race:~>"
+msgstr "~<Twoja rasa:~>"
+
+msgid "Units:"
+msgstr "Jednostki:"
+
+msgid "Resources:"
+msgstr "Zasoby:"
+
+msgid "~!Ready"
+msgstr "Gotowy (~!R)"
+
+msgid "Cannot reach server"
+msgstr "Serwer nie odpowiada"
+
+msgid "Joining Game"
+msgstr "Dołączanie do gry"
+
+msgid "Connecting to server"
+msgstr "Łączenie z serwerem"
+
+msgid "Connecting..."
+msgstr "Łączenie..."
+
+msgid "Map not available"
+msgstr "Mapa niedostępna"
+
+msgid "Server is full"
+msgstr "Serwer jest pełny"
+
+msgid "Server gone"
+msgstr "Serwer zniknął"
+
+msgid "Incompatible engine version"
+msgstr "Niezgodna wersja silnika"
+
+msgid "Incompatible lua files"
+msgstr "Niezgodne pliki lua"
+
+msgid "Servers: "
+msgstr "Serwery: "
+
+msgid "Co~!nnect"
+msgstr "Połącz (~!N)"
+
+msgid "~!Add server"
+msgstr "Dod~!aj serwer"
+
+msgid "~!Edit server"
+msgstr "~!Edytuj serwer"
+
+msgid "~!Delete server"
+msgstr "Usuń serwer (~!D)"
+
+msgid "Edit server"
+msgstr "Edytuj serwer"
+
+msgid "Server IP: "
+msgstr "Adres IP serwera: "
+
+msgid "Description: "
+msgstr "Opis: "
+
+msgid "Invalid server name"
+msgstr "Błędna nazwa serwera"
+
+msgid "Add server"
+msgstr "Dodaj serwer"
+
+msgid "Create MultiPlayer game"
+msgstr "Załóż grę wieloosobową"
+
+msgid "Unknown map"
+msgstr "Nieznana mapa"
+
+msgid "Race:"
+msgstr "Rasa:"
+
+msgid "Dedicated AI Server:"
+msgstr "Serwer tylko z AI:"
+
+msgid "Waiting for players"
+msgstr "Czekanie na graczy"
+
+msgid "~!Create Game"
+msgstr "Załóż grę (~!C)"
+
+msgid "~<Multiplayer Network Game~>"
+msgstr "~<Gra sieciowa~>"
+
+msgid "Nickname :"
+msgstr "Nazwa gracza :"
+
+msgid "Password :"
+msgstr "Hasło :"
+
+msgid "Go ~!Online"
+msgstr "Połącz z siecią (~!O)"
+
+msgid "Sign up"
+msgstr "Załóż konto"
+
+msgid "~!Join Local Game"
+msgstr "Dołącz do gry lokalnej (~!J)"
+
+msgid "Users"
+msgstr "Użytkownicy"
+
+msgid "Friends"
+msgstr "Znajomi"
+
+msgid "Channels"
+msgstr "Kanały"
+
+msgid "Games"
+msgstr "Gry"
+
+msgid "Chat"
+msgstr "Rozmowa"
+
+msgid "~!Join Game"
+msgstr "Dołącz do gry (~!J)"
+
+msgid "No game selected"
+msgstr "Nie wybrano gry"
+
+msgid "~!Previous Menu"
+msgstr "~!Poprzednie menu"
+
+msgid "Objectives"
+msgstr "Cele"
+
+msgid "Sound Options"
+msgstr "Ustawienia dźwięku"
+
+msgid "Effects Volume"
+msgstr "Głośność efektów"
+
+msgid "Sound:"
+msgstr "Dźwięk:"
+
+msgid "On"
+msgstr "Wł."
+
+msgid "Off"
+msgstr "Wył."
+
+msgid "Music Volume"
+msgstr "Głośność muzyki"
+
+msgid "Stereo Sound"
+msgstr "Dźwięk stereo"
+
+msgid "Music:"
+msgstr "Muzyka:"
+
+msgid "Preferences"
+msgstr "Preferencje"
+
+msgid "Show Hotkeys"
+msgstr "Pokazuj skróty"
+
+msgid "Grab Mouse"
+msgstr "Przechwyć mysz"
+
+msgid "~!*Show damage"
+msgstr "~!*Pokazuj obrażenia"
+
+msgid "~!*Show button popups"
+msgstr "~!*Dymki przycisków"
+
+msgid "Mine notifications"
+msgstr "Komunikaty kopalni"
+
+msgid "Show orders"
+msgstr "Pokazuj rozkazy"
+
+msgid "Mirrored buildings"
+msgstr "Odbite budynki"
+
+msgid "Show messages"
+msgstr "Pokazuj komunikaty"
+
+msgid "Pause on leave"
+msgstr "Pauza poza oknem"
+
+msgid "~!*Enhanced effects"
+msgstr "~!*Lepsze efekty"
+
+msgid "Deselect in mines"
+msgstr "Odznacz w kopalni"
+
+msgid "Fog of War"
+msgstr "Mgła wojny"
+
+msgid "Simplified auto targ."
+msgstr "Prostsze celowanie"
+
+msgid "~!*Animated shadows"
+msgstr "~!*Animowane cienie"
+
+msgid "rectangle"
+msgstr "prostokąt"
+
+msgid "alpha-rectangle"
+msgstr "prostokąt przezr."
+
+msgid "circle"
+msgstr "okrąg"
+
+msgid "alpha-circle"
+msgstr "okrąg przezr."
+
+msgid "corners"
+msgstr "narożniki"
+
+msgid "Selection style:"
+msgstr "Styl zaznaczenia:"
+
+msgid "single"
+msgstr "pojedynczy"
+
+msgid "horizontal 1 + 1"
+msgstr "poziomo 1 + 1"
+
+msgid "horizontal 1 + 2"
+msgstr "poziomo 1 + 2"
+
+msgid "vertical 1 + 1"
+msgstr "pionowo 1 + 1"
+
+msgid "quad"
+msgstr "poczwórny"
+
+msgid "Viewport mode:"
+msgstr "Układ widoków:"
+
+msgid "Shader:"
+msgstr "Shader:"
+
+msgid "enhanced"
+msgstr "ulepszona"
+
+msgid "Fog of War type:"
+msgstr "Rodzaj mgły:"
+
+msgid "Bilinear fog"
+msgstr "Mgła 2-lin."
+
+msgid "~!* - requires restart"
+msgstr "~!* - wymaga restartu"
+
+msgid "Debug"
+msgstr "Debug"
+
+msgid "Show map grid"
+msgstr "Pokazuj siatkę mapy"
+
+msgid "Bilinear interp."
+msgstr "Interp. dwuliniowa"
+
+msgid "shadow-casting"
+msgstr "z cieniami"
+
+msgid "radial"
+msgstr "promienisty"
+
+msgid "Field of View type:"
+msgstr "Rodzaj pola widzenia:"
+
+msgid "Enable opacity for:"
+msgstr "Zasłaniają widok:"
+
+msgid "Forest"
+msgstr "Las"
+
+msgid "Rocks"
+msgstr "Skały"
+
+msgid "Walls"
+msgstr "Mury"
+
+msgid "Enable walls"
+msgstr "Włącz mury"
+
+msgid "Speed Settings"
+msgstr "Ustawienia prędkości"
+
+msgid "Game Speed"
+msgstr "Prędkość gry"
+
+msgid "slow "
+msgstr "wolno "
+
+msgid "fast"
+msgstr "szybko"
+
+msgid "Mouse Scroll Speed"
+msgstr "Przewijanie myszą"
+
+msgid "Key Scroll Speed"
+msgstr "Przewijanie klawiszami"
+
+msgid "Video Options"
+msgstr "Ustawienia obrazu"
+
+msgid "Video Resolution"
+msgstr "Rozdzielczość"
+
+msgid "Full Screen"
+msgstr "Pełny ekran"
+
+msgid "~!Yes"
+msgstr "Tak (~!Y)"
+
+msgid "~!No"
+msgstr "~!Nie"
+
+msgid "Language Options"
+msgstr "Wybór języka"
+
+msgid "Available languages:"
+msgstr "Dostępne języki:"
+
+msgid "Game Options"
+msgstr "Opcje gry"
+
+msgid "Speeds (~<F6~>)"
+msgstr "Prędkość (~<F6~>)"
+
+msgid "Sound (~<F7~>)"
+msgstr "Dźwięk (~<F7~>)"
+
+msgid "Preferences (~<F8~>)"
+msgstr "Preferencje (~<F8~>)"
+
+msgid "Diplomacy (~<F9~>)"
+msgstr "Dyplomacja (~<F9~>)"
+
+msgid "~<D~>ebug"
+msgstr "~<D~>ebug"
+
+msgid "Video (~<F9~>)"
+msgstr "Obraz (~<F9~>)"
+
+msgid "Language"
+msgstr "Język"
+
+msgid "~<Game Options~>"
+msgstr "~<Opcje gry~>"
+
+msgid "Select Game"
+msgstr "Wybierz grę"
+
+msgid "Reveal Map"
+msgstr "Odsłoń mapę"
+
+msgid "Save Replay"
+msgstr "Zapisz powtórkę"
+
+msgid "Servant"
+msgstr "Sługa"
+
+msgid "Squire"
+msgstr "Giermek"
+
+msgid "Corporal"
+msgstr "Kapral"
+
+msgid "Sergeant"
+msgstr "Sierżant"
+
+msgid "Lieutenant"
+msgstr "Porucznik"
+
+msgid "Captain"
+msgstr "Kapitan"
+
+msgid "Major"
+msgstr "Major"
+
+msgid "General"
+msgstr "Generał"
+
+msgid "Admiral"
+msgstr "Admirał"
+
+msgid "Marshall"
+msgstr "Marszałek"
+
+msgid "Lord"
+msgstr "Lord"
+
+msgid "Grand Admiral"
+msgstr "Wielki Admirał"
+
+msgid "Highlord"
+msgstr "Arcylord"
+
+msgid "Thundergod"
+msgstr "Bóg Piorunów"
+
+msgid "God"
+msgstr "Bóg"
+
+msgid "Designer"
+msgstr "Projektant"
+
+msgid "Slave"
+msgstr "Niewolnik"
+
+msgid "Peon"
+msgstr "Peon"
+
+msgid "Rogue"
+msgstr "Łotr"
+
+msgid "Grunt"
+msgstr "Siepacz"
+
+msgid "Slasher"
+msgstr "Rębajło"
+
+msgid "Marauder"
+msgstr "Maruder"
+
+msgid "Commander"
+msgstr "Dowódca"
+
+msgid "Master"
+msgstr "Mistrz"
+
+msgid "Chieftain"
+msgstr "Wódz"
+
+msgid "Overlord"
+msgstr "Władca"
+
+msgid "War Chief"
+msgstr "Wódz Wojenny"
+
+msgid "Demigod"
+msgstr "Półbóg"
+
+msgid "Victory!"
+msgstr "Zwycięstwo!"
+
+msgid "Defeat!"
+msgstr "Porażka!"
+
+msgid "Draw!"
+msgstr "Remis!"
+
+msgid "Cheater!"
+msgstr "Oszust!"
+
+msgid " - You"
+msgstr " - Ty"
+
+msgid " - Ally"
+msgstr " - Sojusznik"
+
+msgid " - Enemy"
+msgstr " - Wróg"
+
+msgid " - Neutral"
+msgstr " - Neutralny"
+
+msgid "Buildings:"
+msgstr "Budynki:"
+
+msgid "Gold:"
+msgstr "Złoto:"
+
+msgid "Lumber:"
+msgstr "Drewno:"
+
+msgid "Oil:"
+msgstr "Ropa:"
+
+msgid "Kills:"
+msgstr "Zabici:"
+
+msgid "Razings:"
+msgstr "Zburzone:"
+
+msgid "Score:"
+msgstr "Wynik:"
+
+msgid "Outcome"
+msgstr "Rezultat"
+
+msgid "Rank"
+msgstr "Ranga"
+
+msgid "Score"
+msgstr "Wynik"
+
+msgid "~!Save Replay"
+msgstr "Zapi~!sz powtórkę"
+
+msgid "Cannot save game to file:"
+msgstr "Nie można zapisać gry do pliku:"
+
+msgid "Saved game to: "
+msgstr "Gra zapisana w: "
+
+msgid "EYE OF ~!KILROGG"
+msgstr "OKO ~!KILROGGA"
+
+msgid "~!BLOODLUST"
+msgstr "ŻĄDZA KRWI (~!B)"
+
+msgid "~!RUNES"
+msgstr "~!RUNY"
+
+msgid "~!EYE OF KILROGG"
+msgstr "OKO KILROGGA (~!E)"
+
+msgid "TOUCH OF D~!ARKNESS"
+msgstr "DOTYK MROKU (~!A)"
+
+msgid "DEATH ~!COIL"
+msgstr "WIĄZKA ŚMIERCI (~!C)"
+
+msgid "~!HASTE"
+msgstr "POŚPIECH (~!H)"
+
+msgid "~!RAISE DEAD"
+msgstr "WSK~!RZESZENIE ZMARŁYCH"
+
+msgid "~!WHIRLWIND"
+msgstr "~!WICHER"
+
+msgid "~!UNHOLY ARMOR"
+msgstr "PLUGAWA ZBROJA (~!U)"
+
+msgid "~!DEATH AND DECAY"
+msgstr "ŚMIERĆ I ROZKŁA~!D"
+
+msgid "BUILD PIG ~!FARM"
+msgstr "BUDUJ CHLEW (~!F)"
+
+msgid "BUILD GREAT ~!HALL"
+msgstr "BUDUJ WIELKĄ SALĘ (~!H)"
+
+msgid "BUILD TROLL ~!LUMBER MILL"
+msgstr "BUDUJ TARTAK TROLLI (~!L)"
+
+msgid "BUILD GOBLIN ~!ALCHEMIST"
+msgstr "BUDUJ GOBLIŃSKIEGO ~!ALCHEMIKA"
+
+msgid "BUILD ~!OGRE MOUND"
+msgstr "BUDUJ K~!OPIEC OGRÓW"
+
+msgid "BUILD ~!TEMPLE OF THE DAMNED"
+msgstr "BUDUJ ŚWIĄ~!TYNIĘ POTĘPIONYCH"
+
+msgid "BUILD A~!LTAR OF STORMS"
+msgstr "BUDUJ OŁTARZ BURZ (~!L)"
+
+msgid "BUILD ~!DRAGON ROOST"
+msgstr "BUDUJ GNIAZ~!DO SMOKÓW"
+
+msgid "TRAIN ~!PEON"
+msgstr "SZKOL ~!PEONA"
+
+msgid "UPGRADE TO ~!STRONGHOLD"
+msgstr "ROZBUDUJ DO WAROWNI (~!S)"
+
+msgid "UPGRADE TO ~!FORTRESS"
+msgstr "ROZBUDUJ DO ~!FORTECY"
+
+msgid "TRAIN ~!GRUNT"
+msgstr "SZKOL SIEPACZA (~!G)"
+
+msgid "TRAIN ~!AXETHROWER"
+msgstr "SZKOL MIOT~!ACZA TOPORÓW"
+
+msgid "TRAIN ~!BERSERKER"
+msgstr "SZKOL ~!BERSERKERA"
+
+msgid "BUILD ~!CATAPULT"
+msgstr "BUDUJ KATAPULTĘ (~!C)"
+
+msgid "TRAIN TWO-HEADED ~!OGRE"
+msgstr "SZKOL DWUGŁOWEGO ~!OGRA"
+
+msgid "TRAIN ~!OGRE MAGE"
+msgstr "SZKOL ~!OGRA-MAGA"
+
+msgid "BUILD GOBLIN ~!ZEPPELIN"
+msgstr "BUDUJ GOBLIŃSKI ~!ZEPPELIN"
+
+msgid "TRAIN GOBLIN ~!SAPPERS"
+msgstr "SZKOL GOBLIŃSKICH ~!SAPERÓW"
+
+msgid "~!TRAIN DEATH KNIGHT"
+msgstr "SZKOL RYCERZA ŚMIERCI (~!T)"
+
+msgid "BUILD ~!DRAGON"
+msgstr "BUDUJ SMOKA (~!D)"
+
+msgid "BUILD ~!GIANT TURTLE"
+msgstr "BUDUJ WIELKIE~!GO ŻÓŁWIA"
+
+msgid "BUILD ~!JUGGERNAUHGT"
+msgstr "BUDUJ MOLOCHA (~!J)"
+
+msgid "UPGRADE ~!WEAPONS (Damage +2)"
+msgstr "ULEPSZ BROŃ (~!W) (Obrażenia +2)"
+
+msgid "UPGRADE ~!CATAPULT (Damage +15)"
+msgstr "ULEPSZ KATAPULTY (~!C) (Obrażenia +15)"
+
+msgid "~!UPGRADE THROWING AXE (Damage +1)"
+msgstr "~!ULEPSZ TOPORY DO RZUCANIA (Obrażenia +1)"
+
+msgid "TROLL ~!BERSERKER TRAINING"
+msgstr "SZKOLENIE ~!BERSERKERÓW TROLLI"
+
+msgid "BERSERKER ~!SCOUTING (Sight:9)"
+msgstr "ZWIAD BERSERKERÓW (~!S) (Wzrok:9)"
+
+msgid "RESEARCH LIGHTER ~!AXES (Range +1)"
+msgstr "OPR~!ACUJ LŻEJSZE TOPORY (Zasięg +1)"
+
+msgid "BERSERKER ~!REGENERATION"
+msgstr "~!REGENERACJA BERSERKERÓW"
+
+msgid "UPGRADES OGRES TO ~!MAGES"
+msgstr "AWANSUJ OGRY NA ~!MAGÓW"
+
+msgid "RESEARCH ~!BLOODLUST"
+msgstr "OPRACUJ ŻĄDZĘ KRWI (~!B)"
+
+msgid "RESEARCH ~!RUNES"
+msgstr "OPRACUJ ~!RUNY"
+
+msgid "RESEARCH ~!HASTE"
+msgstr "OPRACUJ POŚPIECH (~!H)"
+
+msgid "RESEARCH ~!RAISE DEAD"
+msgstr "OPRACUJ WSK~!RZESZENIE ZMARŁYCH"
+
+msgid "RESEARCH ~!WHIRLWIND"
+msgstr "OPRACUJ ~!WICHER"
+
+msgid "RESEARCH ~!UNHOLY ARMOR"
+msgstr "OPRACUJ PLUGAWĄ ZBROJĘ (~!U)"
+
+msgid "RESEARCH ~!DEATH AND DECAY"
+msgstr "OPRACUJ ŚMIERĆ I ROZKŁA~!D"
+
+msgid "Seas of Blood"
+msgstr "Morza krwi"
+
+msgid "Quel'Thalas"
+msgstr "Quel'Thalas"
+
+msgid "Tides of Darkness"
+msgstr "Fale ciemności"
+
+msgid "Draenor, the Red World"
+msgstr "Draenor, Czerwony Świat"
+
+msgid "The Burning of Azeroth"
+msgstr "Płonące Azeroth"
+
+msgid "The Great Sea"
+msgstr "Wielkie Morze"
+
+msgid "Prelude to New Worlds"
+msgstr "Preludium do nowych światów"
+
+msgid "Catapult"
+msgstr "Katapulta"
+
+msgid "Ogre"
+msgstr "Ogr"
+
+msgid "Troll Axethrower"
+msgstr "Troll miotacz toporów"
+
+msgid "Death Knight"
+msgstr "Rycerz śmierci"
+
+msgid "Ogre Mage"
+msgstr "Ogr-mag"
+
+msgid "Goblin Sappers"
+msgstr "Goblińscy saperzy"
+
+msgid "Berserker"
+msgstr "Berserker"
+
+msgid "Teron Gorefiend"
+msgstr "Teron Gorefiend"
+
+msgid "Dentarg"
+msgstr "Dentarg"
+
+msgid "Grom Hellscream"
+msgstr "Grom Hellscream"
+
+msgid "Troll Destroyer"
+msgstr "Niszczyciel trolli"
+
+msgid "Ogre Juggernaught"
+msgstr "Moloch ogrów"
+
+msgid "Dragon"
+msgstr "Smok"
+
+msgid "Deathwing"
+msgstr "Deathwing"
+
+msgid "Giant Turtle"
+msgstr "Wielki żółw"
+
+msgid "Goblin Zeppelin"
+msgstr "Gobliński zeppelin"
+
+msgid "Eye of Kilrogg"
+msgstr "Oko Kilrogga"
+
+msgid "Korgath Bladefist"
+msgstr "Kargath Bladefist"
+
+msgid "Cho'gall"
+msgstr "Cho'gall"
+
+msgid "Gul'dan"
+msgstr "Gul'dan"
+
+msgid "Zuljin"
+msgstr "Zul'jin"
+
+msgid "Skeleton"
+msgstr "Szkielet"
+
+msgid "Pig Farm"
+msgstr "Chlew"
+
+msgid "Altar of Storms"
+msgstr "Ołtarz burz"
+
+msgid "Watch Tower"
+msgstr "Wieża obserwacyjna"
+
+msgid "Ogre Mound"
+msgstr "Kopiec ogrów"
+
+msgid "Goblin Alchemist"
+msgstr "Gobliński alchemik"
+
+msgid "Dragon Roost"
+msgstr "Gniazdo smoków"
+
+msgid "Great Hall"
+msgstr "Wielka sala"
+
+msgid "Troll Lumber Mill"
+msgstr "Tartak trolli"
+
+msgid "Temple of the Damned"
+msgstr "Świątynia potępionych"
+
+msgid "Stronghold"
+msgstr "Warownia"
+
+msgid "Fortress"
+msgstr "Forteca"
+
+msgid "Sheep"
+msgstr "Owca"
+
+msgid "Seal"
+msgstr "Foka"
+
+msgid "Pig"
+msgstr "Świnia"
+
+msgid "Warthog"
+msgstr "Guziec"
+
+msgid "Demolish"
+msgstr "Demolowanie"
+
+msgid "Holy Vision"
+msgstr "Święta wizja"
+
+msgid "Healing"
+msgstr "Leczenie"
+
+msgid "Exorcism"
+msgstr "Egzorcyzm"
+
+msgid "eye of vision"
+msgstr "oko wizji"
+
+msgid "haste"
+msgstr "pośpiech"
+
+msgid "slow"
+msgstr "spowolnienie"
+
+msgid "bloodlust"
+msgstr "żądza krwi"
+
+msgid "invisibility"
+msgstr "niewidzialność"
+
+msgid "unholyarmor"
+msgstr "plugawa zbroja"
+
+msgid "flame shield"
+msgstr "tarcza płomieni"
+
+msgid "polymorph"
+msgstr "przemiana"
+
+msgid "blizzard"
+msgstr "zamieć"
+
+msgid "death and decay"
+msgstr "śmierć i rozkład"
+
+msgid "fireball"
+msgstr "kula ognia"
+
+msgid "runes"
+msgstr "runy"
+
+msgid "death coil"
+msgstr "wiązka śmierci"
+
+msgid "raise dead"
+msgstr "wskrzeszenie zmarłych"
+
+msgid "whirlwind"
+msgstr "wicher"
+
+msgid "Wargus"
+msgstr "Wargus"
+
+msgid "(c) 1998-2021 by The Stratagus Project."
+msgstr "(c) 1998-2021 The Stratagus Project."
+
+msgid "stop"
+msgstr "stop"
+
+msgid "mine"
+msgstr "kop"
+
+msgid "chop"
+msgstr "rąb"
+
+msgid "drill"
+msgstr "wierć"
+
+msgid "Time Left: "
+msgstr "Pozostały czas: "
+
+msgid "Gold Left: "
+msgstr "Pozostało złota: "
+
+msgid "Wood Left: "
+msgstr "Pozostało drewna: "
+
+msgid "Oil Left: "
+msgstr "Pozostało ropy: "
+
+msgid "Ore Left: "
+msgstr "Pozostało rudy: "
+
+msgid "Stone Left: "
+msgstr "Pozostało kamienia: "
+
+msgid "Coal Left: "
+msgstr "Pozostało węgla: "
+
+msgid "time"
+msgstr "czas"
+
+msgid "ore"
+msgstr "rudy"
+
+msgid "stone"
+msgstr "kamienia"
+
+msgid "coal"
+msgstr "węgla"
+
+msgid "You failed to"
+msgstr "Nie udało ci się"
+
+msgid "achieve victory!"
+msgstr "zwyciężyć!"
+
+msgid "Congratulations!"
+msgstr "Gratulacje!"
+
+msgid "You are victorious!"
+msgstr "Zwyciężyłeś!"
+
+msgid "Save Game (~<F11~>)"
+msgstr "Zapisz grę (~<F11~>)"
+
+msgid "~!Victory"
+msgstr "Zwycięstwo (~!V)"
+
+msgid "% Complete"
+msgstr "% gotowe"
+
+msgid "Usage~|"
+msgstr "Zużycie~|"
+
+msgid "Supply~|: "
+msgstr "Zaopatrzenie~|: "
+
+msgid "Demand~|: "
+msgstr "Potrzeby~|: "
+
+msgid "Production"
+msgstr "Produkcja"
+
+msgid "Gold~|: 100"
+msgstr "Złoto~|: 100"
+
+msgid "Lumber~|: 100"
+msgstr "Drewno~|: 100"
+
+msgid "Oil~|: 100"
+msgstr "Ropa~|: 100"
+
+msgid "Damage~|: "
+msgstr "Obrażenia~|: "
+
+msgid "Armor~|: "
+msgstr "Pancerz~|: "
+
+msgid "Sight~|: "
+msgstr "Wzrok~|: "
+
+msgid "Range~|: "
+msgstr "Zasięg~|: "
+
+msgid "Researching~|:"
+msgstr "Opracowuje~|:"
+
+msgid "Upgrading~|:"
+msgstr "Ulepsza~|:"
+
+msgid "Carry~|: %d %s"
+msgstr "Niesie~|: %d %s"
+
+msgid "Level ~|~<%d~>"
+msgstr "Poziom ~|~<%d~>"
+
+msgid "XP:~<%d~> Kills:~|~<%d~>"
+msgstr "PD:~<%d~> Zabici:~|~<%d~>"
+
+msgid "Speed~|: "
+msgstr "Szybkość~|: "
+
+msgid "Mana~|: "
+msgstr "Mana~|: "
+
+msgid "~<ALT~>-click to defend unit."
+msgstr "~<ALT~>-kliknięcie: broń jednostki."
+
+msgid "~<SHIFT~>-click to make waypoints."
+msgstr "~<SHIFT~>-kliknięcie: punkty trasy."
+
+msgid "~<CTRL~>-click on button enables/disables auto-repair of damaged buildings."
+msgstr "~<CTRL~>-kliknięcie przycisku włącza/wyłącza samoczynną naprawę uszkodzonych budynków."
+
+msgid "Hit Points: "
+msgstr "Punkty życia: "
+
+msgid "Armor: "
+msgstr "Pancerz: "
+
+msgid "~<SHIFT~>-click could be used to make a building queue."
+msgstr "~<SHIFT~>-kliknięcie tworzy kolejkę budowy."
+
+msgid "Sight: "
+msgstr "Wzrok: "
+
+msgid "Range: "
+msgstr "Zasięg: "
+
+msgid "~<CTRL~>-click on button enables/disables auto-cast ability."
+msgstr "~<CTRL~>-kliknięcie przycisku włącza/wyłącza samoczynne rzucanie czaru."
+
+msgid "Nothing 22"
+msgstr "Nic 22"
+
+msgid "Nothing 24"
+msgstr "Nic 24"
+
+msgid "Nothing 25"
+msgstr "Nic 25"
+
+msgid "Nothing 30"
+msgstr "Nic 30"
+
+msgid "Nothing 36"
+msgstr "Nic 36"
+
+msgid "Daemon"
+msgstr "Demon"
+
+msgid "Critter"
+msgstr "Zwierzę"
+
+msgid "Gold Mine"
+msgstr "Kopalnia złota"
+
+msgid "Oil Patch"
+msgstr "Złoże ropy"
+
+msgid "The Pile"
+msgstr "Stos"
+
+msgid "Circle of Power"
+msgstr "Krąg mocy"
+
+msgid "Dark Portal"
+msgstr "Mroczny Portal"
+
+msgid "Runestone"
+msgstr "Kamień runiczny"
+
+msgid "Dead Body"
+msgstr "Zwłoki"
+
+msgid "Destroyed 1x1 Place"
+msgstr "Zniszczone miejsce 1x1"
+
+msgid "Destroyed 2x2 Place"
+msgstr "Zniszczone miejsce 2x2"
+
+msgid "Destroyed 3x3 Place"
+msgstr "Zniszczone miejsce 3x3"
+
+msgid "Destroyed 3x3 Place Water"
+msgstr "Zniszczone miejsce 3x3 na wodzie"
+
+msgid "Destroyed 4x4 Place"
+msgstr "Zniszczone miejsce 4x4"
+
+msgid "Dummy unit"
+msgstr "Jednostka pomocnicza"
+
+msgid "Hidden"
+msgstr "Ukryta"
+
+msgid "Known"
+msgstr "Znana"
+
+msgid "~<Terrain:~>"
+msgstr "~<Teren:~>"
+
+msgid "Accept"
+msgstr "Zatwierdź"
+
+msgid "Close"
+msgstr "Zamknij"
+
+msgid "~!Resize Map"
+msgstr "Zmień ~!rozmiar mapy"
+
+msgid "Pr~!eamble"
+msgstr "Wstęp (~!E)"
+
+msgid "~!Postamble"
+msgstr "~!Posłowie"
+
+msgid "Ok"
+msgstr "Ok"
+
+msgid "Terrain:"
+msgstr "Teren:"
+
+msgid "tiled"
+msgstr "kafelkowa"
+
+msgid "You need to restart game to apply changes, restart now?"
+msgstr "Zmiany wymagają ponownego uruchomienia gry. Uruchomić teraz?"
+
+msgid "The new resolution is used when the game is started again."
+msgstr "Nowa rozdzielczość działa od następnego uruchomienia gry."

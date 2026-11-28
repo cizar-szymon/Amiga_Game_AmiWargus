@@ -1,0 +1,17 @@
+AMIWARGUS (Amiga) - historia wydan
+==================================
+
+Zglaszanie bledow: podaj numer wersji (w Shellu: Version AmiWargus),
+rozdzielczosc i opisz, co sie stalo i w ktorej misji.
+Zgloszenia: github.com/cizar-szymon/Amiga_game_AmiWargus (Issues).
+
+
+0.70 (28.11.2026)
+-----------------
+
+Pierwsze wydanie.
+- Kampanie i potyczki z komputerem, menu po polsku albo angielsku.
+- Ekran 640x480, 800x600 albo 960x540 (menu Obraz), obraz 8-bitowy z
+  paleta oryginalu; przewijanie mapy w pamieci karty graficznej.
+- Dzwiek przez Paule, muzyka z plikow przygotowanych na PC.
+- Tempo gry od 15 do 75 (domyslnie 25), takze klawiszami + i -.

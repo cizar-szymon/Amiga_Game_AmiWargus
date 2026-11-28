@@ -1,0 +1,17 @@
+AMIWARGUS (Amiga) - release history
+===================================
+
+Reporting bugs: give the version (in a Shell: Version AmiWargus), the
+screen size, what happened and in which mission.
+Reports: github.com/cizar-szymon/Amiga_game_AmiWargus (Issues).
+
+
+0.70 (28.11.2026)
+-----------------
+
+First release.
+- Campaigns and skirmishes against the computer, menus in English or Polish.
+- 640x480, 800x600 or 960x540 screen (Video menu), 8-bit picture with the
+  palette of the original; the map scrolls inside the graphics card memory.
+- Sound through Paula, music from files prepared on a PC.
+- Game speed from 15 to 75 (default 25), also with the keys + and -.

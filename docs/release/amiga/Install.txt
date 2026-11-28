@@ -1,0 +1,22 @@
+AmiWargus - Install / Instalacja
+================================
+
+EN
+--
+1. Unpack:  UnZip AmiWargus-<version>.zip -d Work:Games
+   (or install it with WARP HUB).
+2. Game data: see AmiWargus/data/ReadMe.txt - they come from your own
+   original Warcraft II CD (DOS version) and are not in the package.
+3. Start the game from the AmiWargus icon.
+   Language: main menu Options -> Language -> English or Polski.
+   Screen size: Options -> Video (F9): 640x480, 800x600, 960x540.
+
+PL
+--
+1. Rozpakuj:  UnZip AmiWargus-<wersja>.zip -d Work:Games
+   (albo zainstaluj programem WARP HUB).
+2. Dane gry: zobacz AmiWargus/data/ReadMe.txt - pochodza z wlasnej,
+   oryginalnej plyty Warcraft II (wersja DOS) i nie ma ich w paczce.
+3. Uruchom gre z ikony AmiWargus.
+   Jezyk: menu glowne Options -> Language -> Polski.
+   Rozdzielczosc: Opcje -> Obraz (F9): 640x480, 800x600, 960x540.

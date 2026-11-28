@@ -6,3 +6,6 @@ private/
 # screenshots show game graphics: kept locally, not in git
 docs/*.png
 __pycache__/
+# the cover (tile and icon source) and screenshots of videos: kept locally
+Kafelek.jpg
+YT_*.jpg

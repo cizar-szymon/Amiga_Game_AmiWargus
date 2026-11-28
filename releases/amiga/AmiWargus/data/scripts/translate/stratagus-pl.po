@@ -1,0 +1,286 @@
+msgid ""
+msgstr ""
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Project-Id-Version: Wargus\n"
+"Language: pl\n"
+
+msgid "You cannot reach building place"
+msgstr "Nie można dojść do miejsca budowy"
+
+msgid "Not enough resources to build %s"
+msgstr "Za mało zasobów, żeby zbudować: %s"
+
+msgid "Can't build more units %s"
+msgstr "Nie można zbudować więcej: %s"
+
+msgid "Unable to create building %s"
+msgstr "Nie można postawić budynku: %s"
+
+msgid "You cannot build %s here"
+msgstr "Tu nie można zbudować: %s"
+
+msgid "New %s done"
+msgstr "Gotowe: %s"
+
+msgid "We need more %s for repair!"
+msgstr "Na naprawę brakuje: %s!"
+
+msgid "%s: research complete"
+msgstr "%s: opracowano"
+
+msgid "%s has collapsed!"
+msgstr "%s: zawalenie!"
+
+msgid "%s is running low!"
+msgstr "%s: kończą się zasoby!"
+
+msgid "%s: not enough mana for spell: %s"
+msgstr "%s: za mało many na czar: %s"
+
+msgid "%s: spell is not ready yet: %s"
+msgstr "%s: czar jeszcze niegotowy: %s"
+
+msgid "%s: not enough resources to cast spell: %s"
+msgstr "%s: za mało zasobów na czar: %s"
+
+msgid "%s: can't cast spell: %s"
+msgstr "%s: nie można rzucić czaru: %s"
+
+msgid "Unable to train %s"
+msgstr "Nie można wyszkolić: %s"
+
+msgid "New %s ready"
+msgstr "Gotowy: %s"
+
+msgid "Upgrade to %s canceled"
+msgstr "Rozbudowa anulowana: %s"
+
+msgid "Upgrade to %s complete"
+msgstr "Rozbudowa zakończona: %s"
+
+msgid "Player \"%s\" has left the game"
+msgstr "Gracz \"%s\" opuścił grę"
+
+msgid "Player \"%s\" has been killed"
+msgstr "Gracz \"%s\" został pokonany"
+
+msgid "Unit deleted"
+msgstr "Jednostka usunięta"
+
+msgid "Editor (%d %d)"
+msgstr "Edytor (%d %d)"
+
+msgid "#%d '%s' Player:#%d %s"
+msgstr "#%d '%s' Gracz:#%d %s"
+
+msgid " Amount %d"
+msgstr " Ilość %d"
+
+msgid "Mirror editing enabled: 2-side"
+msgstr "Edycja lustrzana: 2 strony"
+
+msgid "Mirror editing enabled: 4-side"
+msgstr "Edycja lustrzana: 4 strony"
+
+msgid "Mirror editing disabled"
+msgstr "Edycja lustrzana wyłączona"
+
+msgid "Unit owner modified"
+msgstr "Zmieniono właściciela jednostki"
+
+msgid "Select player #%d"
+msgstr "Wybrano gracza #%d"
+
+msgid "Script %s"
+msgstr "Skrypt %s"
+
+msgid "Do it! Do it now!"
+msgstr "Zrób to! Zrób to teraz!"
+
+msgid "No sync info for this replay !"
+msgstr "Powtórka nie ma danych synchronizacji!"
+
+msgid "Replay got out of sync (%lu) !"
+msgstr "Powtórka straciła synchronizację (%lu)!"
+
+msgid "Replay got out of sync !"
+msgstr "Powtórka straciła synchronizację!"
+
+msgid "End of replay"
+msgstr "Koniec powtórki"
+
+msgid "Missile %s"
+msgstr "Pocisk %s"
+
+msgid "Can't find missile %s\n"
+msgstr "Nie znaleziono pocisku %s\n"
+
+msgid "%s sent bad command"
+msgstr "%s przysłał błędne polecenie"
+
+msgid "Network out of sync"
+msgstr "Sieć straciła synchronizację"
+
+msgid "Waiting for player \"%s\": %d:%02d"
+msgstr "Czekanie na gracza \"%s\": %d:%02d"
+
+msgid "Timed out"
+msgstr "Upłynął czas"
+
+msgid "Construction %s"
+msgstr "Budowa %s"
+
+msgid "Building Limit Reached"
+msgstr "Osiągnięto limit budynków"
+
+msgid "Unit Limit Reached"
+msgstr "Osiągnięto limit jednostek"
+
+msgid "Insufficient Supply, increase Supply."
+msgstr "Za mało zaopatrzenia, zwiększ zaopatrzenie."
+
+msgid "Total Unit Limit Reached"
+msgstr "Osiągnięto łączny limit jednostek"
+
+msgid "Limit of %d reached for this unit type"
+msgstr "Osiągnięto limit %d dla tego typu jednostki"
+
+msgid "Not enough %s...%s more %s."
+msgstr "Za mało: %s...%s więcej: %s."
+
+msgid "Script %s\n"
+msgstr "Skrypt %s\n"
+
+msgid "Thanks for playing Stratagus.\n"
+msgstr "Dziękujemy za grę w Stratagusa.\n"
+
+msgid "Select Target"
+msgstr "Wybierz cel"
+
+msgid "Select Location"
+msgstr "Wybierz miejsce"
+
+msgid "Unit training queue is full"
+msgstr "Kolejka szkolenia jest pełna"
+
+msgid "Icon %s"
+msgstr "Ikona %s"
+
+msgid "Can't find icon %s\n"
+msgstr "Nie znaleziono ikony %s\n"
+
+msgid "Icons %s"
+msgstr "Ikony %s"
+
+msgid "Sound is on."
+msgstr "Dźwięk włączony."
+
+msgid "Sound is off."
+msgstr "Dźwięk wyłączony."
+
+msgid "Music is off."
+msgstr "Muzyka wyłączona."
+
+msgid "Music is on."
+msgstr "Muzyka włączona."
+
+msgid "Game Paused"
+msgstr "Pauza"
+
+msgid "Game Resumed"
+msgstr "Gra wznowiona"
+
+msgid "Big map enabled"
+msgstr "Duża mapa włączona"
+
+msgid "Returning to old map"
+msgstr "Powrót do zwykłej mapy"
+
+msgid "Faster"
+msgstr "Szybciej"
+
+msgid "Slower"
+msgstr "Wolniej"
+
+msgid "Set default game speed"
+msgstr "Domyślna prędkość gry"
+
+msgid "Terrain displayed."
+msgstr "Teren widoczny."
+
+msgid "Terrain hidden."
+msgstr "Teren ukryty."
+
+msgid "Grab mouse toggled."
+msgstr "Przełączono przechwycenie myszy."
+
+msgid "Screenshot made."
+msgstr "Zrobiono zrzut ekranu."
+
+msgid "Last message repeated ~<%d~> times"
+msgstr "Ostatni komunikat powtórzony ~<%d~> razy"
+
+msgid "~<Event: %s~>"
+msgstr "~<Zdarzenie: %s~>"
+
+msgid "Cycle:"
+msgstr "Cykl:"
+
+msgid "You have ~<%d~> %ss"
+msgstr "Masz ~<%d~> x %s"
+
+msgid "You have ~<%d~> %s(s)"
+msgstr "Masz ~<%d~> x %s"
+
+msgid "Requirements:\n"
+msgstr "Wymagania:\n"
+
+msgid "%s attacked"
+msgstr "Atak na: %s"
+
+msgid "unit-type '%s' without animations, ignored.\n"
+msgstr "typ jednostki '%s' bez animacji, pominięty.\n"
+
+msgid "Unit \"%s\""
+msgstr "Jednostka \"%s\""
+
+msgid "Cursor %s"
+msgstr "Kursor %s"
+
+msgid "esc"
+msgstr "esc"
+
+msgid "%s has rebuilt a base, and will no longer be revealed!"
+msgstr "%s odbudował bazę i nie będzie już odsłonięty!"
+
+msgid "You have rebuilt a base, and will no longer be revealed!"
+msgstr "Odbudowałeś bazę i nie będziesz już odsłonięty!"
+
+msgid "Unit cannot be placed here."
+msgstr "Tu nie można postawić jednostki."
+
+msgid "Tileset '%s'"
+msgstr "Teren '%s'"
+
+msgid "Autosave"
+msgstr "Autozapis"
+
+msgid "%s has not rebuilt their base and is being revealed!"
+msgstr "%s nie odbudował bazy i zostaje odsłonięty!"
+
+msgid "You have not rebuilt your base and have been revealed!"
+msgstr "Nie odbudowałeś bazy i zostałeś odsłonięty!"
+
+msgid "MESSAGE:%s"
+msgstr "WIADOMOŚĆ:%s"
+
+msgid "%s has lost their last base, and will be revealed in thirty seconds!"
+msgstr "%s stracił ostatnią bazę i za trzydzieści sekund zostanie odsłonięty!"
+
+msgid "You have lost your last base, and will be revealed in thirty seconds!"
+msgstr "Straciłeś ostatnią bazę i za trzydzieści sekund zostaniesz odsłonięty!"
+
+msgid "Decorations '%s'"
+msgstr "Dekoracje '%s'"

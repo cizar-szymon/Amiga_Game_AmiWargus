@@ -91,6 +91,10 @@ target_include_directories(stratagus PRIVATE "${PORT}/compat" "${UP}/src/include
   "${TP}/spiritless_po/include")
 # DYNAMIC_LOAD (an option of upstream): the pictures of units, missiles and constructions and the sound
 # files are read when they are first used, not all of them when a game starts (7.5 s and 15 s on a 68060)
+# the release number: one file, port/amiga/VERSION ($VER of the program, the release script checks it)
+file(STRINGS "${PORT}/VERSION" AMIW_VERSION LIMIT_COUNT 1)
+string(TIMESTAMP AMIW_DATE "%d.%m.%Y")
+target_compile_definitions(stratagus PRIVATE AMIW_VERSION_STR="${AMIW_VERSION}" AMIW_DATE_STR="${AMIW_DATE}")
 target_compile_definitions(stratagus PRIVATE NDEBUG USE_ZLIB USE_GAME_DIR HAVE_STRNLEN HAVE_GETOPT AMIWARGUS=1 DYNAMIC_LOAD
   "PIXMAPS=\"PROGDIR:\"" INADDR_LOOPBACK=0x7f000001UL)   # the AmigaOS netinet/in.h has no INADDR_LOOPBACK
 target_compile_options(stratagus PRIVATE -fsigned-char)
