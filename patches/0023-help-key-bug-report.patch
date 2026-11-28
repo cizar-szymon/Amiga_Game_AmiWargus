@@ -1,0 +1,26 @@
+AmiWargus: the Help key makes a bug report in a game (port/amiga/src/amiga_bugreport.cpp)
+
+F10 stays the game menu of Warcraft II (user's decision 28.11.2026).
+
+diff --git a/src/ui/interface.cpp b/src/ui/interface.cpp
+index 997a309..35b0e43 100644
+--- a/src/ui/interface.cpp
++++ b/src/ui/interface.cpp
+@@ -1137,6 +1137,17 @@ void HandleKeyDown(unsigned key, unsigned keychar)
+ 		return;
+ 	}
+ 
++#ifdef AMIWARGUS
++	// AmiWargus: the Help key makes a bug report (port/amiga/src/amiga_bugreport.cpp); F10 stays the game
++	// menu of Warcraft II (user's decision 28.11.2026). Not in a network or replayed game.
++	if (key == SDLK_HELP) {
++		if (GameRunning && !IsNetworkGame() && !IsReplayGame()) {
++			extern void AmiwBugReportKey();
++			AmiwBugReportKey();
++		}
++		return;
++	}
++#endif
+ 	if (HandleKeyModifiersDown(key, keychar)) {
+ 		return;
+ 	}

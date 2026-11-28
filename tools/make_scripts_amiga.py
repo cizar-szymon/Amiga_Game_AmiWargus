@@ -34,7 +34,12 @@ def write(rel, text):
 
 
 # Texts that only the Amiga scripts use (not in the upstream translation files)
-AMIGA_IDS = ["The new resolution is used when the game is started again."]
+AMIGA_IDS = ["The new resolution is used when the game is started again.",
+             # the bug report window (port/wargus/amiw_report.lua)
+             "Bug report %03d", "Saved in user/wc2/bug%03d: picture, saved game, description.",
+             "No network (TCP/IP): the report stays on the disk.", "Your e-mail (optional):", "What happened:",
+             "~!Send", "Sending...", "Not sent: a report is still being sent.", "Only save (~<Esc~>)",
+             "Report no. %s sent. Thank you!", "Not sent: %s. The report stays on the disk."]
 
 
 def make_po(like, table, rel):
@@ -195,7 +200,11 @@ a = s.index('  menu:addFullButton(_("~!Multi Player Game")')
 b = s.index('  menu:addFullButton(_("~!Replay Game")', a)
 c = s.index('function() menu:stop() end)', b)
 s = s[:a] + re.sub(r"36\*(\d)", lambda m: "36*%d" % (int(m.group(1)) - 1), s[b:c]) + s[c:]
+# the bug report window (the Help key, port/amiga/src/amiga_bugreport.cpp), loaded with the menus
+# at the start: the end of guichan.lua runs the main menu loop, which returns only when the program ends
+s = '-- AmiWargus: the bug report window (the Help key)\nLoad("scripts/amiw_report.lua")\n\n' + s
 write("guichan.lua", s)
+write("amiw_report.lua", io.open(os.path.join(ROOT, "port", "wargus", "amiw_report.lua"), encoding="utf-8").read())
 
 # The info panel under the minimap: the labels of the unit values (Damage, Range, Sight, Speed, Carry...)
 # end at x = 100 and the values follow; the Polish values ("2 drewna") ran over the right edge
