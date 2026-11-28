@@ -33,11 +33,25 @@ function AmiwBugReport()
     return
   end
 
-  menu:addLabel(_("Your e-mail (optional):"), 16, 84, Fonts["game"], false)
-  local email = menu:addTextInputField(AmiwBugEmail(), 16, 102, 320)
-  menu:addLabel(_("What happened:"), 16, 134, Fonts["game"], false)
-  local text = menu:addTextInputField("", 16, 152, 320)
-  local status = note("", 186, 70)
+  menu:addLabel(_("Your e-mail:"), 16, 76, Fonts["game"], false)
+  local email = menu:addTextInputField(AmiwBugEmail(), 16, 94, 320)
+  menu:addLabel(_("What happened (Enter: next line):"), 16, 124, Fonts["game"], false)
+  -- several lines: a text box in a scrolled area (as the map editor of Wargus, lib/layouts.lua LTextBox)
+  local text = TextBox("")
+  text:setEditable(true)
+  text:setFont(Fonts["game"])
+  text:setBaseColor(clear)
+  text:setForegroundColor(clear)
+  text:setBackgroundColor(dark)
+  text:setSize(316, 84)
+  local scroll = ScrollArea()
+  scroll:setContent(text)
+  scroll:setBaseColor(clear)
+  scroll:setForegroundColor(clear)
+  scroll:setBackgroundColor(dark)
+  scroll:setSize(320, 84)
+  menu:add(scroll, 16, 142)
+  local status = note("", 232, 36)
 
   local sending = false
   local send, close

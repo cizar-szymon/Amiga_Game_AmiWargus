@@ -37,7 +37,7 @@ def write(rel, text):
 AMIGA_IDS = ["The new resolution is used when the game is started again.",
              # the bug report window (port/wargus/amiw_report.lua)
              "Bug report %03d", "Saved in user/wc2/bug%03d: picture, saved game, description.",
-             "No network (TCP/IP): the report stays on the disk.", "Your e-mail (optional):", "What happened:",
+             "No network (TCP/IP): the report stays on the disk.", "Your e-mail:", "What happened (Enter: next line):",
              "~!Send", "Sending...", "Not sent: a report is still being sent.", "Only save (~<Esc~>)",
              "Report no. %s sent. Thank you!", "Not sent: %s. The report stays on the disk."]
 
@@ -203,6 +203,21 @@ s = s[:a] + re.sub(r"36\*(\d)", lambda m: "36*%d" % (int(m.group(1)) - 1), s[b:c
 # the bug report window (the Help key, port/amiga/src/amiga_bugreport.cpp), loaded with the menus
 # at the start: the end of guichan.lua runs the main menu loop, which returns only when the program ends
 s = '-- AmiWargus: the bug report window (the Help key)\nLoad("scripts/amiw_report.lua")\n\n' + s
+EXPANSION_FILTER = """  if not wargus.expansion then -- AmiWargus: no buttons for the expansion that is not there
+    local only = {}
+    for _, f in ipairs(campaignList) do
+      if not string.find(f, "Dark Portal") then
+        table.insert(only, f)
+      end
+    end
+    campaignList = only
+  end
+"""
+# The campaigns of the expansion (Beyond the Dark Portal) are listed only when it is installed: without it
+# the buttons only said "Expansion is not installed" (user's report 28.11.2026)
+a = s.index('  local campaignList = ListFilesInDirectory(path, true)')
+a = s.index(chr(10), a) + 1
+s = s[:a] + EXPANSION_FILTER + s[a:]
 write("guichan.lua", s)
 write("amiw_report.lua", io.open(os.path.join(ROOT, "port", "wargus", "amiw_report.lua"), encoding="utf-8").read())
 

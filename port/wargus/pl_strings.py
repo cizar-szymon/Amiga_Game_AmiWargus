@@ -536,8 +536,8 @@ GAME = {
     'Saved in user/wc2/bug%03d: picture, saved game, description.':
         'Zapisane w user/wc2/bug%03d: obraz, zapis gry, opis.',
     'No network (TCP/IP): the report stays on the disk.': 'Brak sieci (TCP/IP): zgłoszenie zostaje na dysku.',
-    'Your e-mail (optional):': 'Twój e-mail (nieobowiązkowo):',
-    'What happened:': 'Co się stało:',
+    'Your e-mail:': 'Twój e-mail:',
+    'What happened (Enter: next line):': 'Co się stało (Enter: nowa linia):',
     '~!Send': '~!Wyślij',
     'Sending...': 'Wysyłanie...',
     'Not sent: a report is still being sent.': 'Nie wysłano: poprzednie zgłoszenie jeszcze się wysyła.',
