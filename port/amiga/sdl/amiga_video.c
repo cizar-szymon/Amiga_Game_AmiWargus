@@ -60,6 +60,8 @@ static int amiLockWrite;                /* 16-bit pixels go straight into the lo
 static LONG amiHeldLock;                /* lock of the screen bitmap held for the areas of one frame */
 static struct RenderInfo amiHeldRi;
 static int amiSrc16;                    /* the game composes its frame in 16 bits R5G6B5 (AMIW_SetSourceBytes) */
+static int amiSrc8;                     /* the game composes its frame in 8 bits with a palette (AMIW_FRAMEBITS=8) */
+static int amiClut;                     /* the screen has 8 bits with a palette */
 extern void AMIW_AudioPump(void);       /* amiga_audio.c: feeds the sound during long uploads */
 
 /* ---- mouse pointer ------------------------------------------------------------------------
@@ -88,7 +90,7 @@ static void AMI_ApplyPointer(AmiCursor *c)
     }
     if (c && c->pointer) {
         int i;
-        for (i = 0; i < 3; ++i) {
+        for (i = 0; i < 3; ++i) { /* on an 8-bit screen the game leaves these three colours free */
             SetRGB32(&amiScreen->ViewPort, 17 + i, c->rgb[i][0], c->rgb[i][1], c->rgb[i][2]);
         }
         SetWindowPointer(amiWindow, WA_Pointer, (ULONG)c->pointer, TAG_DONE);
@@ -304,8 +306,10 @@ static ULONG AMI_FindMode(int w, int h, int *depth)
        in hardware at this depth (scrolling). The variable AMIW_DEPTH=32 asks for 32 bits. */
     static const int depths16[] = { 16, 15, 32, 24 };
     static const int depths32[] = { 32, 24, 16, 15 };
+    static const int depths8[] = { 8, 16, 15, 32 }; /* AMIW_FRAMEBITS=8: the 8-bit frame on an 8-bit screen */
     const char *want = getenv("AMIW_DEPTH");
-    const int *depths = (want && want[0] == '3') ? depths32 : depths16;
+    const char *frame = getenv("AMIW_FRAMEBITS");
+    const int *depths = (frame && frame[0] == '8') ? depths8 : (want && want[0] == '3') ? depths32 : depths16;
     unsigned i;
     for (i = 0; i < 4; ++i) {
         ULONG id = p96BestModeIDTags(P96BIDTAG_NominalWidth, w, P96BIDTAG_NominalHeight, h,
@@ -338,7 +342,7 @@ static int AMI_OpenDisplay(SDL_Window *window)
     }
     id = AMI_FindMode(window->w, window->h, &depth);
     if (id == INVALID_ID) {
-        return SDL_SetError("no RTG screen mode %dx%d with 15 to 32 bits", window->w, window->h);
+        return SDL_SetError("no RTG screen mode %dx%d with 8 to 32 bits", window->w, window->h);
     }
     AMIW_LoadWindowClose(); /* the start window on the Workbench (port/amiga/src/amiga_loadwin.c) */
     amiScreen = p96OpenScreenTags(P96SA_DisplayID, id,
@@ -367,10 +371,11 @@ static int AMI_OpenDisplay(SDL_Window *window)
     amiFormat = p96GetBitMapAttr(amiScreen->RastPort.BitMap, P96BMA_RGBFORMAT);
     amiDirect16 = amiFormat == RGBFB_R5G6B5 || amiFormat == RGBFB_R5G6B5PC
                   || amiFormat == RGBFB_R5G5B5 || amiFormat == RGBFB_R5G5B5PC;
+    amiClut = amiFormat == RGBFB_CLUT;
     {
         /* AMIW_VRAM=0: through the band buffer and p96WritePixelArray instead */
         const char *e = getenv("AMIW_VRAM");
-        amiLockWrite = amiDirect16 && !(e && e[0] == '0');
+        amiLockWrite = (amiDirect16 || amiClut) && !(e && e[0] == '0');
     }
     printf("AmiWargus screen: %dx%d, %d bits, P96 format %lu%s%s\n", window->w, window->h, depth,
            (unsigned long)amiFormat, amiDirect16 ? ", converted here" : "",
@@ -466,6 +471,119 @@ static void AMI_Copy16(const UWORD *src, UWORD *dst, int n)
 void AMIW_SetSourceBytes(int bytesPerPixel)
 {
     amiSrc16 = bytesPerPixel == 2;
+    amiSrc8 = bytesPerPixel == 1;
+}
+
+/* 8-bit screen: the palette of the frame becomes the palette of the screen, except colours 17 to 19:
+   they are the colours of the mouse pointer (Intuition's sprite), the game never uses them
+   (graphic.cpp, SDL_pixels.c). */
+static void AMI_LoadColors(const SDL_Color *colors, int first, int n)
+{
+    static ULONG table[1 + 256 * 3 + 1];
+    int i;
+    if (n <= 0) {
+        return;
+    }
+    table[0] = ((ULONG)n << 16) | (ULONG)first;
+    for (i = 0; i < n; ++i) {
+        table[1 + i * 3] = (ULONG)colors[first + i].r * 0x01010101UL;
+        table[2 + i * 3] = (ULONG)colors[first + i].g * 0x01010101UL;
+        table[3 + i * 3] = (ULONG)colors[first + i].b * 0x01010101UL;
+    }
+    table[1 + n * 3] = 0;
+    LoadRGB32(&amiScreen->ViewPort, table);
+}
+
+void AMIW_SetPalette(const SDL_Color *colors, int n)
+{
+    if (!amiScreen || !amiClut || n <= 0) {
+        return;
+    }
+    if (n > 256) {
+        n = 256;
+    }
+    AMI_LoadColors(colors, 0, n < 17 ? n : 17);
+    if (n > 20) {
+        AMI_LoadColors(colors, 20, n - 20);
+    }
+}
+
+/* n bytes of an 8-bit frame into the screen bitmap: long words where possible */
+static void AMI_Copy8(const UBYTE *src, UBYTE *dst, int n)
+{
+    while (((ULONG)dst & 3) && n > 0) {
+        *dst++ = *src++;
+        --n;
+    }
+    if (!((ULONG)src & 1)) {
+        ULONG *d32 = (ULONG *)dst;
+        const ULONG *s32 = (const ULONG *)src;
+        int quads = n >> 4;
+        int rest = (n >> 2) & 3;
+        while (quads-- > 0) {
+            d32[0] = s32[0];
+            d32[1] = s32[1];
+            d32[2] = s32[2];
+            d32[3] = s32[3];
+            d32 += 4;
+            s32 += 4;
+        }
+        while (rest-- > 0) {
+            *d32++ = *s32++;
+        }
+        dst = (UBYTE *)d32;
+        src = (const UBYTE *)s32;
+        n &= 3;
+    }
+    while (n-- > 0) {
+        *dst++ = *src++;
+    }
+}
+
+/* One area of an 8-bit frame to the 8-bit screen; x, y, w, h are already clipped */
+static void AMI_Send8(const UBYTE *pixels, int pitch, int x, int y, int w, int h)
+{
+    struct RenderInfo ri;
+    const UBYTE *src = pixels + (LONG)y * pitch + x;
+    int r;
+    if (amiClut && amiLockWrite && amiHeldLock != 0) {
+        UBYTE *dst = (UBYTE *)amiHeldRi.Memory + (LONG)y * amiHeldRi.BytesPerRow + x;
+        for (r = 0; r < h; ++r) {
+            AMI_Copy8(src, dst, w);
+            src += pitch;
+            dst += amiHeldRi.BytesPerRow;
+            if ((r & 63) == 63 && w > 320) {
+                AMIW_AudioPump();
+            }
+        }
+        return;
+    }
+    if (amiClut && amiLockWrite) {
+        struct BitMap *bm = amiScreen->RastPort.BitMap;
+        LONG lock = p96LockBitMap(bm, (UBYTE *)&ri, sizeof(ri));
+        if (lock != 0 && ri.Memory != NULL && ri.RGBFormat == amiFormat) {
+            UBYTE *dst = (UBYTE *)ri.Memory + (LONG)y * ri.BytesPerRow + x;
+            for (r = 0; r < h; ++r) {
+                AMI_Copy8(src, dst, w);
+                src += pitch;
+                dst += ri.BytesPerRow;
+                if ((r & 63) == 63 && w > 320) {
+                    AMIW_AudioPump();
+                }
+            }
+            p96UnlockBitMap(bm, lock);
+            return;
+        }
+        if (lock != 0) {
+            p96UnlockBitMap(bm, lock);
+        }
+        amiLockWrite = 0;
+    }
+    ri.Memory = (APTR)src;
+    ri.BytesPerRow = (WORD)pitch;
+    ri.RGBFormat = RGBFB_CLUT;
+    ri.pad = 0;
+    p96WritePixelArray(&ri, 0, 0, amiWindow->RPort, (UWORD)x, (UWORD)y, (UWORD)w, (UWORD)h);
 }
 
 /* One area of a 16-bit frame (R5G6B5) to the screen; x, y, w, h are already clipped. On an R5G6B5
@@ -528,6 +646,10 @@ static void AMI_Send(const UBYTE *pixels, int pitch, int x, int y, int w, int h)
     struct RenderInfo ri;
     if (amiSrc16) {
         AMI_Send16(pixels, pitch, x, y, w, h);
+        return;
+    }
+    if (amiSrc8) {
+        AMI_Send8(pixels, pitch, x, y, w, h);
         return;
     }
     if (amiDirect16 && amiLockWrite && amiHeldLock != 0) {
@@ -605,7 +727,7 @@ void AMIW_PresentBegin(void)
     if (perArea < 0) {
         perArea = getenv("AMIW_LOCKEACH") != NULL; /* AMIW_LOCKEACH=1: a lock per area, as before */
     }
-    if (amiWindow && amiDirect16 && amiLockWrite && amiHeldLock == 0 && !perArea) {
+    if (amiWindow && (amiDirect16 || amiClut) && amiLockWrite && amiHeldLock == 0 && !perArea) {
         amiHeldLock = p96LockBitMap(amiScreen->RastPort.BitMap, (UBYTE *)&amiHeldRi, sizeof(amiHeldRi));
         if (amiHeldLock != 0 && (amiHeldRi.Memory == NULL || amiHeldRi.RGBFormat != amiFormat)) {
             p96UnlockBitMap(amiScreen->RastPort.BitMap, amiHeldLock);

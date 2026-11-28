@@ -1,11 +1,18 @@
 ; AmiWargus: the game from its main menu, as from the icon (player's files in <program dir>user),
 ; with the timers and the sampling profiler watching whatever is played.
-; Usage: Execute run-play <program dir> <data dir>
+; Usage: Execute run-play <program dir> <data dir> [frame bits: 8 or 32; else 16]
 ; Output: RAM:amiw-out.txt, RAM:amibench.txt (one line every 900 cycles), RAM:amiw-prof.txt.
-.KEY prog/A,data/A
+.KEY prog/A,data/A,bits
 .BRA {
 .KET }
 FailAt 21
+Unset AMIW_FRAMEBITS
+IF "{bits}" EQ "8"
+  Set AMIW_FRAMEBITS 8
+ENDIF
+IF "{bits}" EQ "32"
+  Set AMIW_FRAMEBITS 32
+ENDIF
 Unset AMIW_HEADLESS
 Unset AMIW_BENCH_SCROLL
 Unset AMIW_BENCH_FF
@@ -22,3 +29,4 @@ Delete RAM:amiw-out.txt RAM:amibench.txt RAM:amiw-prof.txt QUIET
 Unset AMIW_BENCH
 Unset AMIW_BENCH_PLAY
 Unset AMIW_PROFILE
+Unset AMIW_FRAMEBITS

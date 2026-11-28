@@ -1,0 +1,193 @@
+AmiWargus time:     40 ms  program started
+AmiWargus time:     40 ms  main
+AmiWargus time:     40 ms  parameters set
+AmiWargus time:     40 ms  command line parsed
+AmiWargus time:     40 ms  user directory made
+AmiWargus time:    200 ms  lua ready
+AmiWargus sound: Paula, 11025 Hz (period 322), 8 bits mono on channels 1 and 2, 3 blocks of 512 samples queued
+Supported sound decoders: WAVE AIFF VOC OGG
+Supported music decoders: WAVE OGG
+AmiWargus time:    220 ms  sound ready
+AmiWargus time:    220 ms  online service ready
+AmiWargus time:    220 ms    Work:Games/AmiWargus-test/data/scripts/stratagus.lua
+AmiWargus time:    280 ms    Work:Games/AmiWargus-test/data/scripts/wc2-config.lua
+AmiWargus time:    320 ms    Work:Games/AmiWargus-test/data/scripts/fov.lua
+AmiWargus time:    360 ms    Work:Games/AmiWargus-test/user/wc2/preferences.lua
+AmiWargus video sync: refresh rate 32, logic cycles per second 16, frame every 31,25 ms, frames per cycle 2,00
+AmiWargus time:    680 ms    Work:Games/AmiWargus-test/data/scripts/wc2.lua
+AmiWargus time:    760 ms    Work:Games/AmiWargus-test/data/scripts/tilesets/tilesetsList.lua
+AmiWargus time:    780 ms    Work:Games/AmiWargus-test/data/scripts/ai.lua
+AmiWargus time:    880 ms    Work:Games/AmiWargus-test/data/scripts/database.lua
+AmiWargus time:   1080 ms    Work:Games/AmiWargus-test/data/scripts/translate/translate.lua
+AmiWargus time:   1080 ms    Work:Games/AmiWargus-test/data/scripts/icons.lua
+AmiWargus time:   1160 ms    Work:Games/AmiWargus-test/data/scripts/sound.lua
+AmiWargus time:   1280 ms    Work:Games/AmiWargus-test/data/scripts/missiles.lua
+AmiWargus time:   1740 ms    Work:Games/AmiWargus-test/data/scripts/constructions.lua
+AmiWargus time:   1760 ms    Work:Games/AmiWargus-test/data/scripts/human/constructions.lua
+AmiWargus time:   1780 ms    Work:Games/AmiWargus-test/data/scripts/orc/constructions.lua
+AmiWargus time:   1800 ms    Work:Games/AmiWargus-test/data/scripts/spells.lua
+AmiWargus time:   1900 ms    Work:Games/AmiWargus-test/data/scripts/units.lua
+AmiWargus time:   1980 ms    Work:Games/AmiWargus-test/data/scripts/anim.lua
+AmiWargus time:   2000 ms    Work:Games/AmiWargus-test/data/scripts/human/anim.lua
+AmiWargus time:   2060 ms    Work:Games/AmiWargus-test/data/scripts/orc/anim.lua
+AmiWargus time:   2200 ms    Work:Games/AmiWargus-test/data/scripts/human/units.lua
+AmiWargus time:   2720 ms    Work:Games/AmiWargus-test/data/scripts/orc/units.lua
+AmiWargus time:   3260 ms    Work:Games/AmiWargus-test/data/scripts/upgrade.lua
+AmiWargus time:   3280 ms    Work:Games/AmiWargus-test/data/scripts/human/upgrade.lua
+AmiWargus time:   3360 ms    Work:Games/AmiWargus-test/data/scripts/orc/upgrade.lua
+AmiWargus time:   3460 ms    Work:Games/AmiWargus-test/data/scripts/fonts.lua
+AmiWargus time:   3600 ms    Work:Games/AmiWargus-test/data/scripts/buttons.lua
+AmiWargus time:   3620 ms    Work:Games/AmiWargus-test/data/scripts/human/buttons.lua
+AmiWargus time:   3780 ms    Work:Games/AmiWargus-test/data/scripts/orc/buttons.lua
+AmiWargus time:   3940 ms    Work:Games/AmiWargus-test/data/scripts/ui.lua
+AmiWargus time:   4060 ms    Work:Games/AmiWargus-test/data/scripts/widgets.lua
+AmiWargus time:   4180 ms    Work:Games/AmiWargus-test/data/scripts/human/ui.lua
+AmiWargus time:   4200 ms    Work:Games/AmiWargus-test/data/scripts/human/ui_pandora.lua
+AmiWargus time:   4740 ms    Work:Games/AmiWargus-test/data/scripts/orc/ui.lua
+AmiWargus time:   4760 ms    Work:Games/AmiWargus-test/data/scripts/orc/ui_pandora.lua
+AmiWargus time:   5520 ms    Work:Games/AmiWargus-test/data/scripts/commands.lua
+AmiWargus time:   5560 ms    Work:Games/AmiWargus-test/data/scripts/cheats.lua
+AmiWargus time:   5620 ms    Work:Games/AmiWargus-test/data/scripts/ai/passive.lua
+AmiWargus time:   5640 ms    Work:Games/AmiWargus-test/data/scripts/ai/air_attack.lua
+AmiWargus time:   5720 ms    Work:Games/AmiWargus-test/data/scripts/ai/land_attack.lua
+AmiWargus time:   5820 ms    Work:Games/AmiWargus-test/data/scripts/ai/sea_attack.lua
+AmiWargus time:   5860 ms    Work:Games/AmiWargus-test/data/scripts/ai/ai_jadeite_2010.lua
+AmiWargus time:   6000 ms    Work:Games/AmiWargus-test/data/scripts/ai/ai_nephrite_2012.lua
+AmiWargus time:   6020 ms    Work:Games/AmiWargus-test/data/scripts/ai/ai_nephrite_2013.lua
+AmiWargus time:   6100 ms    Work:Games/AmiWargus-test/data/scripts/ai/ai_zoisite_2013.lua
+AmiWargus time:   6120 ms    Work:Games/AmiWargus-test/data/scripts/ai/ai_redribbon_2012.lua
+AmiWargus time:   6280 ms    Work:Games/AmiWargus-test/data/scripts/ai/ai_redribbon_2014.lua
+AmiWargus time:   6380 ms    Work:Games/AmiWargus-test/data/scripts/ai/ai_redribbon_2015.lua
+AmiWargus time:   6940 ms    Work:Games/AmiWargus-test/data/scripts/ai/names.lua
+AmiWargus time:   7020 ms  scripts loaded
+AmiWargus screen: 640x480, 8 bits, P96 format 1, written into the screen bitmap
+AmiWargus time:   7240 ms  video ready
+Stratagus v3.3.3-gitf9e030b2c7d22c5b5289d957d4e8ffb55dff5135, Copyright (c) 1998-2025 by The Stratagus Project
+  written by Lutz Sammer, Fabrice Rossi, Vladi Shabanski, Patrice Fortier,
+  Jon Gabrielson, Andreas Arens, Nehal Mistry, Jimmy Salmon, Pali Rohar,
+  cybermind and others.
+	https://github.com/Wargus/stratagus
+Compile options ZLIB 
+
+Stratagus may be copied only under the terms of the GNU General Public License
+which may be found in the Stratagus source kit.
+
+DISCLAIMER:
+This software is provided as-is.  The author(s) can not be held liable for any
+damage that might arise from the use of this software.
+Use it at your own risk.
+
+AmiWargus video sync: refresh rate 32, logic cycles per second 16, frame every 31,25 ms, frames per cycle 2,00
+AmiWargus time:  12280 ms    Work:Games/AmiWargus-test/data/scripts/guichan.lua
+AmiWargus time:  14740 ms    Work:Games/AmiWargus-test/data/scripts/fov.lua
+AmiWargus time:  14740 ms    Work:Games/AmiWargus-test/data/scripts/menus/campaign.lua
+AmiWargus time:  14800 ms    Work:Games/AmiWargus-test/data/scripts/menus/load.lua
+AmiWargus time:  14820 ms    Work:Games/AmiWargus-test/data/scripts/menus/save.lua
+AmiWargus time:  14860 ms    Work:Games/AmiWargus-test/data/scripts/menus/replay.lua
+AmiWargus time:  14880 ms    Work:Games/AmiWargus-test/data/scripts/menus/options.lua
+AmiWargus time:  15020 ms    Work:Games/AmiWargus-test/data/scripts/menus/editor.lua
+AmiWargus time:  15120 ms    Work:Games/AmiWargus-test/data/scripts/menus/credits.lua
+AmiWargus time:  15160 ms    Work:Games/AmiWargus-test/data/scripts/menus/game.lua
+AmiWargus time:  15180 ms    Work:Games/AmiWargus-test/data/scripts/menus/help.lua
+AmiWargus time:  15200 ms    Work:Games/AmiWargus-test/data/scripts/menus/objectives.lua
+AmiWargus time:  15220 ms    Work:Games/AmiWargus-test/data/scripts/menus/endscenario.lua
+AmiWargus time:  15240 ms    Work:Games/AmiWargus-test/data/scripts/menus/diplomacy.lua
+AmiWargus time:  15280 ms    Work:Games/AmiWargus-test/data/scripts/menus/results.lua
+AmiWargus time:  15340 ms    Work:Games/AmiWargus-test/data/scripts/menus/network.lua
+AmiWargus time:  15500 ms    Work:Games/AmiWargus-test/data/scripts/lib/layouts.lua
+AmiWargus time:  15560 ms    Work:Games/AmiWargus-test/data/scripts/lib/classes.lua
+AmiWargus time:  30440 ms    Work:Games/AmiWargus-test/data/scripts/lists/campaigns/Tides of Darkness (Alliance)
+AmiWargus time:  30460 ms    Work:Games/AmiWargus-test/data/scripts/human/campaign1.lua
+AmiWargus time:  30460 ms    Work:Games/AmiWargus-test/user/wc2/preferences.lua
+AmiWargus time:  30500 ms    Work:Games/AmiWargus-test/data/campaigns/human/level01h_c2.sms
+AmiWargus time:  30500 ms    Work:Games/AmiWargus-test/data/campaigns/human/level02h_c2.sms
+AmiWargus time:  33600 ms    Work:Games/AmiWargus-test/data/scripts/human/campaign1.lua
+AmiWargus time:  33620 ms    Work:Games/AmiWargus-test/data/scripts/human/ui.lua
+AmiWargus time:  33620 ms    Work:Games/AmiWargus-test/data/scripts/human/ui_pandora.lua
+AmiWargus time:  40040 ms    Work:Games/AmiWargus-test/data/campaigns/human/level01h.smp.gz
+AmiWargus time:  40060 ms  game loading starts
+AmiWargus time:  40220 ms    Work:Games/AmiWargus-test/data/./campaigns/human/level01h_c.sms
+AmiWargus time:  40240 ms    Work:Games/AmiWargus-test/data/campaigns/human/level01h_c2.sms
+AmiWargus time:  40500 ms    Work:Games/AmiWargus-test/data/scripts/human/ui.lua
+AmiWargus time:  40500 ms    Work:Games/AmiWargus-test/data/scripts/human/ui_pandora.lua
+AmiWargus video sync: refresh rate 38, logic cycles per second 19, frame every 26,32 ms, frames per cycle 2,00
+AmiWargus video sync: refresh rate 32, logic cycles per second 16, frame every 31,25 ms, frames per cycle 2,00
+AmiWargus time:  43340 ms    Work:Games/AmiWargus-test/data/campaigns/human/level01h.sms.gz
+AmiWargus time:  43520 ms    Work:Games/AmiWargus-test/data/scripts/tilesets/winter.lua
+AmiWargus time:  43540 ms    Work:Games/AmiWargus-test/data/scripts/tilesets/wargus/winter.lua
+AmiWargus time:  43620 ms    Work:Games/AmiWargus-test/data/scripts/tilesets/wargus/layout.lua
+AmiWargus time:  43920 ms    Work:Games/AmiWargus-test/data/scripts/scripts.lua
+AmiWargus time:  43980 ms    Work:Games/AmiWargus-test/data/scripts/icons.lua
+AmiWargus time:  44380 ms    Work:Games/AmiWargus-test/data/scripts/constructions.lua
+AmiWargus time:  44400 ms    Work:Games/AmiWargus-test/data/scripts/human/constructions.lua
+AmiWargus time:  44400 ms    Work:Games/AmiWargus-test/data/scripts/orc/constructions.lua
+AmiWargus time:  44420 ms    Work:Games/AmiWargus-test/data/scripts/human/ui.lua
+AmiWargus time:  44440 ms    Work:Games/AmiWargus-test/data/scripts/human/ui_pandora.lua
+AmiWargus time:  44820 ms  map loaded
+AmiWargus time:  45140 ms  icons and cursors loaded
+AmiWargus time:  45140 ms  missiles loaded
+AmiWargus time:  45140 ms  constructions loaded
+AmiWargus time:  45140 ms  unit graphics loaded
+AmiWargus time:  45240 ms  decorations loaded
+AmiWargus time:  45340 ms  user interface loaded
+AmiWargus time:  45660 ms  map prepared
+AmiWargus: pictures of 6 unit types on the map read before the game
+AmiWargus time:  46780 ms  sounds loaded
+AI: orc:All with wc2-passive:wc2-passive
+AmiWargus game loop starts 46970 ms after the program start
+AmiWargus video sync: refresh rate 32, logic cycles per second 16, frame every 31,25 ms, frames per cycle 2,00
+game ends
+AmiWargus video sync: refresh rate 38, logic cycles per second 19, frame every 26,32 ms, frames per cycle 2,00
+AmiWargus video sync: refresh rate 32, logic cycles per second 16, frame every 31,25 ms, frames per cycle 2,00
+AmiWargus time: 533840 ms    Work:Games/AmiWargus-test/data/scripts/fov.lua
+AmiWargus time: 533840 ms    Work:Games/AmiWargus-test/user/wc2/preferences.lua
+AmiWargus time: 533880 ms    Work:Games/AmiWargus-test/data/campaigns/human/level02h.smp.gz
+AmiWargus time: 533900 ms  game loading starts
+AmiWargus time: 534020 ms    Work:Games/AmiWargus-test/data/./campaigns/human/level02h_c.sms
+AmiWargus time: 534020 ms    Work:Games/AmiWargus-test/data/campaigns/human/level02h_c2.sms
+AmiWargus time: 534260 ms    Work:Games/AmiWargus-test/data/scripts/human/ui.lua
+AmiWargus time: 534280 ms    Work:Games/AmiWargus-test/data/scripts/human/ui_pandora.lua
+AmiWargus video sync: refresh rate 38, logic cycles per second 19, frame every 26,32 ms, frames per cycle 2,00
+AmiWargus video sync: refresh rate 32, logic cycles per second 16, frame every 31,25 ms, frames per cycle 2,00
+AmiWargus time: 535620 ms    Work:Games/AmiWargus-test/data/campaigns/human/level02h.sms.gz
+AmiWargus time: 536220 ms    Work:Games/AmiWargus-test/data/scripts/tilesets/winter.lua
+AmiWargus time: 536220 ms    Work:Games/AmiWargus-test/data/scripts/tilesets/wargus/winter.lua
+AmiWargus time: 536280 ms    Work:Games/AmiWargus-test/data/scripts/tilesets/wargus/layout.lua
+AmiWargus time: 536340 ms    Work:Games/AmiWargus-test/data/scripts/scripts.lua
+AmiWargus time: 536400 ms    Work:Games/AmiWargus-test/data/scripts/icons.lua
+AmiWargus time: 536780 ms    Work:Games/AmiWargus-test/data/scripts/constructions.lua
+AmiWargus time: 536780 ms    Work:Games/AmiWargus-test/data/scripts/human/constructions.lua
+AmiWargus time: 536800 ms    Work:Games/AmiWargus-test/data/scripts/orc/constructions.lua
+AmiWargus time: 536820 ms    Work:Games/AmiWargus-test/data/scripts/human/ui.lua
+AmiWargus time: 536820 ms    Work:Games/AmiWargus-test/data/scripts/human/ui_pandora.lua
+AmiWargus time: 537280 ms  map loaded
+AmiWargus time: 537280 ms  icons and cursors loaded
+AmiWargus time: 537280 ms  missiles loaded
+AmiWargus time: 537280 ms  constructions loaded
+AmiWargus time: 537280 ms  unit graphics loaded
+AmiWargus time: 537300 ms  decorations loaded
+AmiWargus time: 537300 ms  user interface loaded
+AmiWargus time: 537440 ms  map prepared
+AmiWargus: pictures of 7 unit types on the map read before the game
+AmiWargus time: 538140 ms  sounds loaded
+AI: orc:All with wc2-land-attack:wc2-land-attack
+AmiWargus game loop starts 538015 ms after the program start
+AmiWargus video sync: refresh rate 32, logic cycles per second 16, frame every 31,25 ms, frames per cycle 2,00
+Frames 16132, Slow frames 2087 = 12%
+Dziękujemy za grę w Stratagusa.
+AmiWargus rally point searches: 0 (0 found nothing, 0 of them known before the flood), 0 us on average, longest 0 us; checks failed 0 (not checked)
+AmiWargus path searches with a clearing: 370 (0 cleared everything), not clean after the clearing 0 (not checked)
+AmiWargus path search work: 29 steps on average, 0 searches stopped at the step limit, 0 found no way; 309 us on average, longest 1839 us, over 5 ms 0
+AmiWargus resource search time: 4064 us on average, longest 5310 us, over 20 ms 0
+AmiWargus resource searches: 4, different from the full search 0 (not checked, AMIW_RESFIND_VERIFY is not set)
+AmiWargus game frames 14784: panel looked at: state or time 2340, input 684, menu 51, map-cell 1; cells drawn 168184 (and 7203 as a strip) skipped 3055373 late 0, full frames 89 of 14784 (menu or first 84, colour cycle 0, view moved 5), scrolled on the card 557; panel passes: dry 2981, drawn 1919 (inside 2164 rectangles in 1794 passes, all sent 84), blocks sent 50373; object passes: dry 14784, rectangles 53092, objects drawn 26626 skipped 117777, cells deferred 27, frames without map drawing 0, menu frames left out 758, partial panel passes redone whole 45
+AmiWargus view moves without a scroll on the card: view or tile size 0, panel inside the view 4, jump of half the view or more 1 (largest 403 x 15 pixels, first cycles: 10000), with a full redraw anyway 2
+AmiWargus panel inside the view at a move (cells x0-x1,y0-y1 of the view, 32 x 32 pixels each: times, first-last cycle): 0-0,8-10: 1, 6437-6437 0-2,11-12: 2, 7819-10937 0-1,7-10: 1, 13748-13748; other rectangles 0
+AmiWargus frame to frame: 14623 gaps, average 31805 us, longest 377342 us, over 33 ms 3776, over 50 ms 265, over 100 ms 7; the longest (us at cycle): 377342 at 1012 249397 at 1488 211446 at 10478 163263 at 7071 159034 at 12533
+AmiWargus measured pace: 486,6 s, 14700 frames = 30,2 per second, 69 logic cycles = 0,1 per second, 409 frames not drawn (frame skipping)
+AmiWargus profiler samples of the game (first-last in code:first-last outside): 1576-12465:221-773
+AmiWargus gaps over 60 ms with profiler samples (cycle:us:first-last in code:first-last outside): 691:91981:1888-1891:248-249 1012:377342:2097-2115:263-267 1116:77108:2196-2200:272-272 1349:94278:2381-2384:279-279 12525:87172:10109-10114:636-636 13080:71924:10599-10604:670-670 1488:249397:2526-2534:287-292 10478:211446:8787-8796:590-590 10937:94226:9294-9298:604-604 10610:73627:8962-8966:593-593 2213:83296:3132-3137:320-320 2670:75172:3478-3482:330-330 10895:84792:9252-9256:601-602 10612:72256:8966-8970:593-593 10576:73316:8924-8928:592-592 12605:72618:10211-10215:639-640 13076:72825:10591-10595:670-670 10882:79506:9238-9243:601-601 13466:84246:10961-10966:682-682 6301:83192:5564-5569:427-427 6315:81445:5586-5591:429-429 6388:92039:5644-5648:430-430 6437:84648:5695-5699:432-432 10571:71604:8917-8920:591-591 6937:77579:6107-6112:452-452 13734:85588:11157-11162:691-691 7039:72690:6221-6224:461-461 7051:74716:6231-6235:461-461 12533:159034:10124-10133:636-636 7068:87219:6247-6253:461-461 7071:163263:6253-6263:462-462 7079:83178:6269-6274:462-462 7142:85212:6332-6333:465-467 13750:83852:11179-11184:692-692 7146:74427:6338-6342:467-467 7202:98985:6386-6389:469-469 7453:86004:6530-6532:474-474 7634:100509:6656-6661:479-479 10965:97691:9320-9326:604-604 13027:73151:10533-10537:665-665 7819:97603:6801-6805:487-487 10878:87878:9231-9235:600-601 8073:73998:6978-6980:513-513 8129:78127:7042-7046:518-518 13074:74890:10588-10591:670-670 14165:74641:11470-11474:699-699 13745:134272:11167-11174:692-692 13552:87157:11025-11030:687-688
+AmiWargus gaps over 30 ms after cycle 200 (cycle:us:flags): 202:32005:0 203:32173:0 204:30243:0 205:31822:0 206:30353:0 207:31294:0 208:32488:0 209:30246:0 210:30611:0 211:32305:0 212:31166:0 213:30219:0 214:32566:0 215:31476:0 216:30732:0 217:34067:0 219:31199:0 220:32360:0 221:30401:0 222:30201:0 223:33425:0 224:30368:0 225:30515:0 226:31358:0 227:32202:0 228:30425:0 229:30835:0 230:32025:0 231:32449:0 233:32153:0 234:30124:0 235:32434:0 236:31510:0 237:31211:0 238:30203:0 239:33542:0 240:32878:0 242:32023:0 243:42229:1 244:33946:4 246:32297:0 247:30815:0 248:32782:0 249:30318:0 251:32315:0 252:31985:0 254:32201:0 255:32787:0
+AmiWargus scrolling text: 55 frames, drawing 12 ms each on average, 60 ms from frame to frame (longest 481)
+AmiWargus sound: 11221 blocks played, 25 restarts after an empty queue
+AmiWargus sound: a block came back 145 ms after it was sent on average (shortest 46, longest 4595, 11218 blocks); 113513 pumps, longest time between two 4467 ms

@@ -1430,6 +1430,45 @@ się nie rysuje (widok w nieodkrytym rogu, przewijanie od razu dochodzi do kraw�
 trzeba zmierzyć w grze użytkownika. Obraz: zrzut pełnej klatki poprawny, użytkownik: „wizualnie bardzo dobrze”. Jeden
 zrzut z AmiAgenta (koniec przebiegu z przewijaniem) był szumem – prawdopodobnie zrobiony przy zamykaniu ekranu.
 
+### Wariant 2: klatka i ekran 8-bitowe z paletą (gałąź `render8`, łatka 0019, 28.11.2026, prośba użytkownika)
+
+`AMIW_FRAMEBITS=8`: `TheScreen` ma 8 bitów, ekran RTG też (CLUT); wiersze idą do VRAM jako bajty (`AMI_Send8`), paleta
+do karty przez `LoadRGB32`, gdy się zmieniła. Ten sam program działa dalej w 16 bitach (domyślnie) i 32.
+- **Paleta ekranu:** na starcie paleta lata (stałe kolory interfejsu – `ColorGreen`, `ColorRed`… – liczone raz w `sdl.cpp`,
+  leżą pod tymi samymi numerami we wszystkich paletach gry, sprawdzone dla lata, zimy, pustkowia, tła menu i panelu); w grze
+  ekran przejmuje paletę zestawu terenu (raz na zestaw), w menu paletę dużego obrazka tła (hak w `SDL_UpperBlit`). Grafiki
+  z tą samą paletą idą jako kopie bajtów, inne przez tablicę najbliższych kolorów.
+- **Najbliższy kolor:** w SDL szybkie szukanie dla palety ekranu (dokładne kolory z małej tablicy mieszającej, reszta z
+  tablicy 15-bitowej RGB wypełnianej przy pierwszym użyciu): zmiana palety jednostki (kolory graczy) to 256 odczytów, nie
+  65 tys. porównań. Także mieszanie przezroczystości (`BlitNto1PixelAlpha`) i kolor pełny → 8 bitów (minimapa,
+  `Blit_Nto1_AmiwFast`; wcześniej przybliżenie 3-3-2 dawało minimapie inne kolory).
+- **Mgła:** tablice „kolor palety przyciemniony mgłą” w 16 stopniach; obszar za mgłą i brzegi w szachownicę dwóch stopni
+  (jak w oryginalnej grze na DOS – zrzut z filmu, użytkownik), bo przyciemniony kolor często nie ma bliskiego w palecie
+  (pierwsza wersja: jednolita szarość i kwadratowe brzegi – zgłoszenia użytkownika). Szachownica liczona od pikseli mapy.
+- **Wskaźnik myszy:** Intuition bierze na wskaźnik kolory 17–19 palety ekranu; przy wczytaniu każda grafika 8-bitowa dostaje
+  w miejsce pikseli 17–19 najbliższy inny kolor swojej palety, a szukanie koloru ich nie wybiera (pierwsza wersja: wskaźnik
+  w odcieniach zieleni – użytkownik).
+- **Linie i piksele 8-bitowe** (`linedraw.cpp`), przezroczyste: mieszanie dwóch kolorów palety + najbliższy kolor.
+- Zrzut AmiAgenta na ekranie 8-bitowym ma fałszywe kolory (nie czyta palety); kolory ocenia użytkownik na ekranie:
+  „kolory są bardzo dobre, nie widzę różnicy”.
+
+**Pomiar pełnej klatki** (Amiga 1, scena jak wyżej, `AMIW_INCR=0`, ms na klatkę): 32 bity 111,4 – 16 bitów 72,5 –
+**8 bitów 56,1** (wysłanie 46,6 / 14,2 / **7,7**; tło mapy 14,9 / 13,8 / **9,4**). Jeden przebieg 8-bitowy dał 227 ms
+(użytkownik ruszał myszą przy krawędzi – mapa się przewijała), jeden 67 ms przed poprawką mgły.
+
+**Gra użytkownika, misja 1, Amiga 1, średnio ms na klatkę** (`docs/play-amiga1-run2/run3/run5-*`):
+
+| | 32 bity (gra 2) | 32 bity (gra 3) | 8 bitów (gra 5) |
+|---|---|---|---|
+| rysowanie (mapa / tło mapy / panel) | 13,1 (8,5 / 5,4 / 3,8) | 11,9 (8,2 / 5,1 / 3,0) | **9,2** (5,5 / 3,3 / 3,1) |
+| wysłanie na kartę | 5,1 | 4,8 | **0,7** |
+| czekanie (wolny czas w klatce) | 12,9 | 13,0 | **19,8** |
+| odstępy > 50 ms / > 100 ms | 809 / 168 | 510 / 15 | **265 / 7** |
+| klatki pominięte | 1299 | 774 | **409** |
+
+Wariant 16-bitowy w grze użytkownika jeszcze nie mierzony. Pamięć (`Avail FLUSH`, Fast) po kolejnych grach: 217 458 920,
+217 500 080 – bez stałego ubytku.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

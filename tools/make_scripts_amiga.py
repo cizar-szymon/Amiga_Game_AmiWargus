@@ -140,3 +140,14 @@ b = s.index('  menu:addFullButton(_("~!Replay Game")', a)
 c = s.index('function() menu:stop() end)', b)
 s = s[:a] + re.sub(r"36\*(\d)", lambda m: "36*%d" % (int(m.group(1)) - 1), s[b:c]) + s[c:]
 write("guichan.lua", s)
+
+# The info panel under the minimap: the labels of the unit values (Damage, Range, Sight, Speed, Carry...)
+# end at x = 100 and the values follow; the Polish values ("2 drewna") ran over the right edge
+# (user's report 28.11.2026). The point moves left to x = 84 for these lines.
+s = io.open(os.path.join(SRC, "ui.lua"), encoding="utf-8", newline="").read()
+a = s.index("-- Damage") if "-- Damage" in s else s.index('_("Damage~|: ")') - 200
+b = s.index('{ Pos = {103, 148}, Condition = {Mana = "only"}', a)
+part, n = re.subn(r"Pos = \{100,", "Pos = {84,", s[a:b])
+print("ui.lua: %d value lines moved left" % n)
+s = s[:a] + part + s[b:]
+write("ui.lua", s)

@@ -1,0 +1,698 @@
+AmiWargus (branch render8): the frame and the RTG screen in 8 bits with one palette, AMIW_FRAMEBITS=8
+
+A test of the speed against the 16-bit frame (patch 0018). The screen takes the palette of the map tiles
+in the game and of a large background picture in the menus; other 8-bit graphics go to the nearest
+colours through a fast lookup for the screen palette (SDL_pixels.c), blends (fog edges, transparent
+lines) take the nearest colour of the blended one. Colours 17-19 are left to the mouse pointer (pixels of these colours are moved to the nearest other colour
+when a graphic is loaded).
+The fog is dithered as a checkerboard of two darkening steps (a darkened colour often has no near
+colour in the palette).
+The screen starts with the summer palette (the fixed interface colours are at the same indices in every
+palette); true colour (the minimap) goes to the nearest screen colour.
+diff --git a/src/map/fow.cpp b/src/map/fow.cpp
+index 5d36141..d224ba5 100644
+--- a/src/map/fow.cpp
++++ b/src/map/fow.cpp
+@@ -689,6 +689,111 @@ void CFogOfWar::UpscaleSimple(const uint8_t *src, const SDL_Rect &srcRect, const
+ **  @param x  X position into video memory
+ **  @param y  Y position into video memory
+ */
++#ifdef AMIWARGUS
++// ---- AmiWargus, 8-bit screen (AMIW_FRAMEBITS=8): the tiled fog through darkening tables ----------
++// The fog tiles are 32-bit with alpha. On the 8-bit screen every screen colour, darkened towards the
++// fog colour in 16 steps of opacity, is looked up once per palette: amiwFogDark[step][index]. A fog
++// pixel then costs one table read; the edges keep their round shape.
++// A darkened colour often has no near colour in the palette (whole areas came out one grey), so the
++// opacity is dithered as a checkerboard of two steps, lighter and darker, with the same average (as the
++// original game did): opacity a gives steps max(0, 2a - 255) and min(255, 2a). The checkerboard follows
++// the map pixels, not the screen, so that it stays the same when the view moves.
++extern "C" Uint8 SDL_AmiwFindFast(Uint8 r, Uint8 g, Uint8 b); // SDL_pixels.c
++
++static Uint8 amiwFogDark[16][256];
++
++static void AmiwFogTables(uint32_t fogColorSDL)
++{
++	static Uint32 forVersion = 0;
++	static const SDL_Palette *forPal = nullptr;
++	static uint32_t forColor = 0xFFFFFFFFu;
++	const SDL_Palette *pal = TheScreen->format->palette;
++	if (pal == forPal && pal->version == forVersion && fogColorSDL == forColor) {
++		return;
++	}
++	forPal = pal;
++	forVersion = pal->version;
++	forColor = fogColorSDL;
++	const int fr = (fogColorSDL >> RSHIFT) & 0xFF, fg = (fogColorSDL >> GSHIFT) & 0xFF, fb = (fogColorSDL >> BSHIFT) & 0xFF;
++	for (int step = 0; step < 16; ++step) {
++		const int a = step * 17; // opacity 0..255
++		for (int i = 0; i < 256; ++i) {
++			const SDL_Color c = i < pal->ncolors ? pal->colors[i] : SDL_Color{0, 0, 0, 255};
++			if (step == 0) {
++				amiwFogDark[0][i] = static_cast<Uint8>(i);
++				continue;
++			}
++			const int r = c.r + (((fr - c.r) * a) >> 8);
++			const int g = c.g + (((fg - c.g) * a) >> 8);
++			const int b = c.b + (((fb - c.b) * a) >> 8);
++			amiwFogDark[step][i] = SDL_AmiwFindFast(static_cast<Uint8>(r), static_cast<Uint8>(g), static_cast<Uint8>(b));
++		}
++	}
++}
++
++/// The two tables of the checkerboard for an opacity: [0] for even map pixels, [1] for odd ones.
++static void AmiwFogPair(unsigned alpha, const Uint8 *pair[2])
++{
++	const unsigned lo = alpha * 2 > 255 ? alpha * 2 - 255 : 0;
++	const unsigned hi = alpha * 2 > 255 ? 255 : alpha * 2;
++	pair[0] = amiwFogDark[(hi * 15 + 127) / 255];
++	pair[1] = amiwFogDark[(lo * 15 + 127) / 255];
++}
++
++/// Parity of the map pixel shown at screen position x, y (the checkerboard of the fog)
++static inline unsigned AmiwFogParity(int x, int y)
++{
++	return static_cast<unsigned>(x - amiwincr::S.originX + y - amiwincr::S.originY) & 1;
++}
++
++/// A part of a 32-bit fog tile (alpha = opacity of the fog colour) over the 8-bit screen, clipped.
++static void AmiwFog8Tile(const SDL_Surface *argb, int gx, int gy, int w, int h, int x, int y, uint32_t fogColorSDL)
++{
++	const int oldx = x, oldy = y;
++	CLIP_RECTANGLE(x, y, w, h);
++	gx += x - oldx;
++	gy += y - oldy;
++	amiwincr::Touch(x, y, w, h);
++	AmiwFogTables(fogColorSDL);
++	for (int row = 0; row < h; ++row) {
++		const uint32_t *src = reinterpret_cast<const uint32_t *>(static_cast<const uint8_t *>(argb->pixels) + (gy + row) * argb->pitch) + gx;
++		Uint8 *dst = static_cast<Uint8 *>(TheScreen->pixels) + (y + row) * TheScreen->pitch + x;
++		unsigned parity = AmiwFogParity(x, y + row);
++		for (int col = 0; col < w; ++col, parity ^= 1) {
++			const unsigned a = (src[col] & AMASK) >> ASHIFT;
++			if (a) {
++				const Uint8 *pair[2];
++				AmiwFogPair(a, pair);
++				dst[col] = pair[parity][dst[col]];
++			}
++		}
++	}
++}
++
++/// The whole tile darkened with one opacity, over the 8-bit screen, clipped.
++static void AmiwFog8Full(int x, int y, int w, int h, unsigned alpha, uint32_t fogColorSDL)
++{
++	CLIP_RECTANGLE(x, y, w, h);
++	amiwincr::Touch(x, y, w, h);
++	AmiwFogTables(fogColorSDL);
++	const Uint8 *pair[2];
++	AmiwFogPair(alpha, pair);
++	for (int row = 0; row < h; ++row) {
++		Uint8 *dst = static_cast<Uint8 *>(TheScreen->pixels) + (y + row) * TheScreen->pitch + x;
++		const unsigned first = AmiwFogParity(x, y + row);
++		const Uint8 *t0 = pair[first], *t1 = pair[first ^ 1];
++		int col = 0;
++		for (; col + 1 < w; col += 2) {
++			dst[col] = t0[dst[col]];
++			dst[col + 1] = t1[dst[col + 1]];
++		}
++		if (col < w) {
++			dst[col] = t0[dst[col]];
++		}
++	}
++}
++#endif
++
+ void CFogOfWar::DrawFullShroudOfFog(int16_t x, int16_t y, const uint8_t alpha, SDL_Surface *const vpFogSurface)
+ {
+ 	int oldx;
+@@ -711,6 +816,12 @@ void CFogOfWar::DrawFullShroudOfFog(int16_t x, int16_t y, const uint8_t alpha, S
+ 	drect.y = y;
+ 
+     if (vpFogSurface == TheScreen) { /// FogOfWarTypes::cTiledLegacy
++#ifdef AMIWARGUS
++        if (TheScreen->format->BytesPerPixel == 1) {
++            AmiwFog8Full(oldx, oldy, PixelTileSize.x, PixelTileSize.y, alpha, Settings.FogColorSDL);
++            return;
++        }
++#endif
+         SDL_BlitSurface(TileOfFogOnly, &srect, TheScreen, &drect);
+     } else {
+         const uint32_t fogColor = GetFogColorSDL() | (uint32_t(alpha) << ASHIFT);
+@@ -894,6 +1005,11 @@ void CFogOfWar::DrawFogTile(const size_t visIndex, const size_t mapIndex, const
+                         edgeFor = from;
+                         edgeOpacity = GetExploredOpacity();
+                     }
++                    if (TheScreen->format->BytesPerPixel == 1) {
++                        // the edge tile, opacity already in its alpha, through the darkening tables
++                        AmiwFog8Tile(edge->getSurface(), edge->frame_map[fogTile].x, edge->frame_map[fogTile].y,
++                                     edge->Width, edge->Height, dx, dy, Settings.FogColorSDL);
++                    } else
+                     edge->DrawFrameClip(fogTile, dx, dy);
+                 } else
+                 TiledAlphaFog->DrawFrameClipTrans(fogTile, dx, dy, GetExploredOpacity());
+diff --git a/src/map/map_draw.cpp b/src/map/map_draw.cpp
+index d97faee..41c2203 100644
+--- a/src/map/map_draw.cpp
++++ b/src/map/map_draw.cpp
+@@ -55,6 +55,7 @@
+ 
+ extern const unsigned char *AmiwTileCycleFlags(size_t *count);
+ extern unsigned AmiwCycleCount();
++extern void AmiwAdoptScreenPalette(const SDL_Palette *pal); // video.cpp
+ 
+ // ---- AmiWargus: explored, not visible cells without objects --------------------------------------
+ // The tiled legacy fog blends one colour with one opacity over such a cell (CFogOfWar::
+@@ -78,6 +79,7 @@ static SDL_Surface *AmiwFoggedTiles()
+ 	SDL_Surface *src = Map.TileGraphic ? Map.TileGraphic->getSurface() : nullptr;
+ 	if (!enabled || !src || src->format->BytesPerPixel != 1 || !src->format->palette || !TheScreen
+ 		|| (TheScreen->format->BytesPerPixel != 4 && TheScreen->format->BytesPerPixel != 2)) {
++		// (8-bit screen: the darkened palette would fall onto a few greys; the fog pass dithers instead)
+ 		return nullptr;
+ 	}
+ 	if (!fogged || forSurface != src || forPixels != src->pixels) {
+@@ -373,6 +375,17 @@ void CViewport::DrawMapBackgroundInViewport(const fieldHighlightChecker highligh
+ 		logicalMapW = mapW << Map.Tileset.getLogicalToGraphicalTileSizeShift();
+ 	}
+ 	const int map_max = mapW * mapH;
++#ifdef AMIWARGUS
++	{
++		// AmiWargus, 8-bit screen: the screen takes the palette of the map tiles, once for each tileset
++		static const SDL_Surface *amiwAdopted = nullptr;
++		const SDL_Surface *tiles = Map.TileGraphic ? Map.TileGraphic->getSurface() : nullptr;
++		if (tiles && tiles != amiwAdopted && TheScreen->format->BytesPerPixel == 1 && tiles->format->palette) {
++			AmiwAdoptScreenPalette(tiles->format->palette);
++			amiwAdopted = tiles;
++		}
++	}
++#endif
+ 	PixelSize graphicTileSize = Map.Tileset.getPixelTileSize();
+ 	/// uninitialized when graphicalTileIsLogicalTile
+ 	int graphicTileOffset;
+diff --git a/src/video/graphic.cpp b/src/video/graphic.cpp
+index 585db3e..82582f3 100644
+--- a/src/video/graphic.cpp
++++ b/src/video/graphic.cpp
+@@ -721,6 +721,47 @@ void CGraphic::Load(bool grayscale)
+ 	OriginWidth = mSurface->w;
+ 	OriginHeight = mSurface->h;
+ 
++#ifdef AMIWARGUS
++	// AmiWargus, 8-bit screen (AMIW_FRAMEBITS=8): colours 17 to 19 of the screen belong to the mouse
++	// pointer (Intuition takes them for its sprite). The pixels of these colours get the nearest other
++	// colour of the same palette, so the palette stays the same as the screen's (blits stay copies).
++	static const bool amiw8 = getenv("AMIW_FRAMEBITS") && atoi(getenv("AMIW_FRAMEBITS")) == 8;
++	if (amiw8 && mSurface->format->BytesPerPixel == 1 && mSurface->format->palette
++		&& mSurface->format->palette->ncolors > 19) {
++		const SDL_Color *pal = mSurface->format->palette->colors;
++		Uint32 key = 0xFFFFFFFFu;
++		SDL_GetColorKey(mSurface, &key);
++		Uint8 to[3];
++		for (int k = 0; k < 3; ++k) {
++			const SDL_Color c = pal[17 + k];
++			unsigned best = ~0u;
++			to[k] = 0;
++			for (int i = 0; i < mSurface->format->palette->ncolors; ++i) {
++				if ((i >= 17 && i <= 19) || static_cast<Uint32>(i) == key) {
++					continue;
++				}
++				const int dr = pal[i].r - c.r, dg = pal[i].g - c.g, db = pal[i].b - c.b;
++				const unsigned d = static_cast<unsigned>(dr * dr + dg * dg + db * db);
++				if (d < best) {
++					best = d;
++					to[k] = static_cast<Uint8>(i);
++				}
++			}
++		}
++		SDL_LockSurface(mSurface);
++		for (int y = 0; y < mSurface->h; ++y) {
++			Uint8 *row = static_cast<Uint8 *>(mSurface->pixels) + y * mSurface->pitch;
++			for (int x = 0; x < mSurface->w; ++x) {
++				const Uint8 v = row[x];
++				if (v >= 17 && v <= 19 && v != key) {
++					row[x] = to[v - 17];
++				}
++			}
++		}
++		SDL_UnlockSurface(mSurface);
++	}
++#endif
++
+ 	if (mSurface->format->BytesPerPixel == 1) {
+ 		VideoPaletteListAdd(mSurface);
+ 	}
+diff --git a/src/video/linedraw.cpp b/src/video/linedraw.cpp
+index 876a5ed..6869495 100644
+--- a/src/video/linedraw.cpp
++++ b/src/video/linedraw.cpp
+@@ -66,6 +66,47 @@ static void (*VideoDoDrawPixel)(Uint32 color, int x, int y);
+ void (*VideoDrawTransPixel)(Uint32 color, int x, int y, unsigned char alpha);
+ static void (*VideoDoDrawTransPixel)(Uint32 color, int x, int y, unsigned char alpha);
+ 
++#ifdef AMIWARGUS
++extern "C" Uint8 SDL_AmiwFindFast(Uint8 r, Uint8 g, Uint8 b); // SDL_pixels.c: nearest colour of the screen palette
++
++/**
++**  AmiWargus: an 8-bit pixel (the 8-bit screen, AMIW_FRAMEBITS=8); color is a palette index
++*/
++static void VideoDoDrawPixel8(Uint32 color, int x, int y)
++{
++	((Uint8 *)TheScreen->pixels)[x + y * TheScreen->pitch] = static_cast<Uint8>(color);
++}
++
++static void VideoDrawPixel8(Uint32 color, int x, int y)
++{
++	Video.LockScreen();
++	VideoDoDrawPixel8(color, x, y);
++	Video.UnlockScreen();
++}
++
++/**
++**  AmiWargus: a transparent 8-bit pixel: the two palette colours blended, then the nearest colour
++*/
++static void VideoDoDrawTransPixel8(Uint32 color, int x, int y, unsigned char alpha)
++{
++	Uint8 *p = &((Uint8 *)TheScreen->pixels)[x + y * TheScreen->pitch];
++	const SDL_Color *pal = TheScreen->format->palette->colors;
++	const SDL_Color s = pal[color & 0xFF], d = pal[*p];
++	const int a = 255 - alpha; // as in the 32-bit version: alpha is the opacity of color
++	const int r = s.r + (((d.r - s.r) * a) >> 8);
++	const int g = s.g + (((d.g - s.g) * a) >> 8);
++	const int b = s.b + (((d.b - s.b) * a) >> 8);
++	*p = SDL_AmiwFindFast(static_cast<Uint8>(r), static_cast<Uint8>(g), static_cast<Uint8>(b));
++}
++
++static void VideoDrawTransPixel8(Uint32 color, int x, int y, unsigned char alpha)
++{
++	Video.LockScreen();
++	VideoDoDrawTransPixel8(color, x, y, alpha);
++	Video.UnlockScreen();
++}
++#endif
++
+ /**
+ **  Draw a 16-bit pixel
+ */
+@@ -925,6 +966,14 @@ void FillTransCircleClip(Uint32 color, int x, int y,
+ void InitLineDraw()
+ {
+ 	switch (Video.Depth) {
++#ifdef AMIWARGUS
++		case 8:
++			VideoDrawPixel = VideoDrawPixel8;
++			VideoDoDrawPixel = VideoDoDrawPixel8;
++			VideoDrawTransPixel = VideoDrawTransPixel8;
++			VideoDoDrawTransPixel = VideoDoDrawTransPixel8;
++			break;
++#endif
+ 		case 16:
+ 			VideoDrawPixel = VideoDrawPixel16;
+ 			VideoDoDrawPixel = VideoDoDrawPixel16;
+diff --git a/src/video/sdl.cpp b/src/video/sdl.cpp
+index 49bf463..a8c18d9 100644
+--- a/src/video/sdl.cpp
++++ b/src/video/sdl.cpp
+@@ -363,6 +363,7 @@ extern "C" void AMIW_PresentRect(const void *pixels, int pitch, int x, int y, in
+ extern "C" void AMIW_ScrollRect(int x, int y, int w, int h, int dx, int dy);
+ extern "C" void AMIW_PresentBegin(void);
+ extern "C" void AMIW_PresentEnd(void);
++extern "C" void AMIW_SetPalette(const SDL_Color *colors, int n); // 8-bit screen
+ unsigned AmiwInputSerial; // counts input events: the panel is redrawn at once after input
+ #include "amibench.h"
+ #include "amiw_incr.h"
+@@ -1002,6 +1003,14 @@ void RealizeVideoMemory()
+ #ifdef AMIWARGUS
+ 	// AmiWargus: the frame goes straight from TheScreen to the RTG screen (port/amiga/sdl/amiga_video.c),
+ 	// not through a texture and the window surface of SDL's software renderer (two more copies of 1.2 MB)
++	if (TheScreen->format->palette && AMIW_HasDisplay()) {
++		// 8-bit screen (AMIW_FRAMEBITS=8): the card gets the palette when it changed
++		static Uint32 amiwPalVersion = 0;
++		if (TheScreen->format->palette->version != amiwPalVersion) {
++			amiwPalVersion = TheScreen->format->palette->version;
++			AMIW_SetPalette(TheScreen->format->palette->colors, TheScreen->format->palette->ncolors);
++		}
++	}
+ 	if (AmiwPlanPending && NumRects == 0 && AMIW_HasDisplay()) {
+ 		const void *px = TheScreen->pixels;
+ 		const int pitch = TheScreen->pitch;
+diff --git a/src/video/video.cpp b/src/video/video.cpp
+index 9f1dab1..06f7b53 100644
+--- a/src/video/video.cpp
++++ b/src/video/video.cpp
+@@ -97,9 +97,45 @@
+ #include <memory>
+ #include <vector>
+ #include "amiw_incr.h"
++#include "interface.h"
+ #include <unordered_map>
+ #ifdef AMIWARGUS
+ extern "C" void AMIW_SetSourceBytes(int bytesPerPixel); // port/amiga/sdl/amiga_video.c
++extern "C" void SDL_AmiwSetFastPalette(SDL_Palette *pal); // SDL_pixels.c
++extern "C" void (*SDL_AmiwBigPictureHook)(SDL_Surface *src, SDL_Surface *dst, int w, int h); // SDL_surface.c
++static void AmiwBigPicture(SDL_Surface *src, SDL_Surface *dst, int, int);
++
++/// AmiWargus, 8-bit screen: the screen takes the colours of this palette (a map tileset, a menu
++/// background). Every picture on the screen is drawn again; the card gets the new palette with the
++/// next frame (sdl.cpp). Nothing happens when the colours are the same already.
++void AmiwAdoptScreenPalette(const SDL_Palette *pal)
++{
++	if (!TheScreen || TheScreen->format->BytesPerPixel != 1 || !pal || !TheScreen->format->palette) {
++		return;
++	}
++	SDL_Palette *screen = TheScreen->format->palette;
++	const Uint32 before = screen->version;
++	SDL_Color colors[256];
++	for (int i = 0; i < 256; ++i) {
++		colors[i] = i < pal->ncolors ? pal->colors[i] : SDL_Color{0, 0, 0, 255};
++		colors[i].a = 255;
++	}
++	SDL_SetPaletteColors(screen, colors, 0, 256);
++	if (screen->version != before) {
++		// the pixels already composed hold indices of the old colours: everything is drawn again
++		amiwincr::InvalidateAll();
++		amiwincr::PanelForget();
++		Invalidate();
++	}
++}
++
++/// SDL hook: a large 8-bit picture is drawn on the screen (a menu background). Only outside the game.
++static void AmiwBigPicture(SDL_Surface *src, SDL_Surface *dst, int, int)
++{
++	if (dst == TheScreen && !GameRunning) {
++		AmiwAdoptScreenPalette(src->format->palette);
++	}
++}
+ #endif
+ 
+ extern std::unique_ptr<gcn::Gui> Gui;
+@@ -291,6 +327,40 @@ bool CVideo::ResizeScreen(int w, int h)
+ 	// 32 bits every pixel was converted twice, 8 -> 32 in the blits and 32 -> 16 for the card (about
+ 	// half of the time the game drew, Amiga 1, 28.11.2026). AMIW_FRAMEBITS=32: the 32-bit frame, as before.
+ 	static const bool amiw32 = getenv("AMIW_FRAMEBITS") && atoi(getenv("AMIW_FRAMEBITS")) == 32;
++	// AMIW_FRAMEBITS=8: the frame and the RTG screen have 8 bits with one palette (branch render8, a test
++	// of the speed): the screen takes the palette of the map tiles in the game and of the background
++	// picture in the menus (AmiwAdoptScreenPalette); other graphics go to the nearest colours.
++	static const bool amiw8 = getenv("AMIW_FRAMEBITS") && atoi(getenv("AMIW_FRAMEBITS")) == 8;
++	if (amiw8) {
++		TheScreen = SDL_CreateRGBSurface(0, w, h, 8, 0, 0, 0, 0);
++		if (TheScreen && TheScreen->format->palette) {
++			SDL_AmiwBigPictureHook = AmiwBigPicture;
++			// until a picture gives its palette: a grey ramp
++			SDL_Color grey[256];
++			for (int i = 0; i < 256; ++i) {
++				grey[i].r = grey[i].g = grey[i].b = static_cast<Uint8>(i);
++				grey[i].a = 255;
++			}
++			SDL_SetPaletteColors(TheScreen->format->palette, grey, 0, 256);
++			// better: the palette of the game (summer tiles). The fixed colours of the interface
++			// (ColorGreen, ColorRed... in sdl.cpp, mapped once right after this) are at the same
++			// indices in every palette of Warcraft II, so they stay right when the screen later takes
++			// the palette of a map or a menu background.
++			const std::string summer = LibraryFileName("tilesets/summer/terrain/summer.png");
++			if (SDL_Surface *pic = summer.empty() ? nullptr : IMG_Load(summer.c_str())) {
++				if (pic->format->palette) {
++					SDL_Color colors[256];
++					for (int i = 0; i < 256; ++i) {
++						colors[i] = i < pic->format->palette->ncolors ? pic->format->palette->colors[i] : SDL_Color{0, 0, 0, 255};
++						colors[i].a = 255;
++					}
++					SDL_SetPaletteColors(TheScreen->format->palette, colors, 0, 256);
++				}
++				SDL_FreeSurface(pic);
++			}
++			SDL_AmiwSetFastPalette(TheScreen->format->palette);
++		}
++	} else
+ 	if (!amiw32) {
+ 		TheScreen = SDL_CreateRGBSurface(0, w, h, 16, 0xF800, 0x07E0, 0x001F, 0);
+ 	} else
+diff --git a/third-party/SDL/src/video/SDL_blit_A.c b/third-party/SDL/src/video/SDL_blit_A.c
+index 9f1716c..8d7bfa9 100644
+--- a/third-party/SDL/src/video/SDL_blit_A.c
++++ b/third-party/SDL/src/video/SDL_blit_A.c
+@@ -24,6 +24,10 @@
+ 
+ #include "SDL_video.h"
+ #include "SDL_blit.h"
++#ifdef __amigaos__
++extern Uint8 SDL_AmiwFindFast(Uint8 r, Uint8 g, Uint8 b); /* SDL_pixels.c */
++extern int SDL_AmiwIsFastPalette(const SDL_Palette *pal);
++#endif
+ 
+ /* Functions to perform alpha blended blitting */
+ 
+@@ -89,6 +93,9 @@ static void BlitNto1PixelAlpha(SDL_BlitInfo *info)
+     Uint32 Pixel;
+     unsigned sR, sG, sB, sA;
+     unsigned dR, dG, dB;
++#ifdef __amigaos__
++    const int fast = SDL_AmiwIsFastPalette(dstfmt->palette);
++#endif
+ 
+     while (height--) {
+         /* *INDENT-OFF* */ /* clang-format off */
+@@ -103,6 +110,13 @@ static void BlitNto1PixelAlpha(SDL_BlitInfo *info)
+         dG &= 0xff;
+         dB &= 0xff;
+         /* Pack RGB into 8bit pixel */
++#ifdef __amigaos__
++        if (fast) { /* AmiWargus: the nearest colour of the 8-bit screen palette */
++            if (sA) {
++                *dst = SDL_AmiwFindFast((Uint8)dR, (Uint8)dG, (Uint8)dB);
++            }
++        } else
++#endif
+         if ( palmap == NULL ) {
+             *dst =((dR>>5)<<(3+2))|((dG>>5)<<(2))|((dB>>6)<<(0));
+         } else {
+diff --git a/third-party/SDL/src/video/SDL_blit_N.c b/third-party/SDL/src/video/SDL_blit_N.c
+index 41161d5..377b2a0 100644
+--- a/third-party/SDL/src/video/SDL_blit_N.c
++++ b/third-party/SDL/src/video/SDL_blit_N.c
+@@ -957,6 +957,38 @@ static void Blit_RGB444_RGB888ARMSIMD(SDL_BlitInfo *info)
+                       (((src)&0x0000E000) >> 11) | \
+                       (((src)&0x000000C0) >> 6));  \
+     }
++#ifdef __amigaos__
++/* AmiWargus, 8-bit screen: true colour to the screen palette by the nearest colour (fast tables in
++   SDL_pixels.c) instead of a 3-3-2 cube, which gave the minimap other colours */
++extern Uint8 SDL_AmiwFindFast(Uint8 r, Uint8 g, Uint8 b);
++extern int SDL_AmiwIsFastPalette(const SDL_Palette *pal);
++
++static void Blit_Nto1_AmiwFast(SDL_BlitInfo *info)
++{
++    int width = info->dst_w;
++    int height = info->dst_h;
++    Uint8 *src = info->src;
++    int srcskip = info->src_skip;
++    Uint8 *dst = info->dst;
++    int dstskip = info->dst_skip;
++    SDL_PixelFormat *srcfmt = info->src_fmt;
++    int srcbpp = srcfmt->BytesPerPixel;
++    Uint32 Pixel;
++    unsigned sR, sG, sB;
++    int c;
++
++    while (height--) {
++        for (c = 0; c < width; ++c) {
++            DISEMBLE_RGB(src, srcbpp, srcfmt, Pixel, sR, sG, sB);
++            *dst++ = SDL_AmiwFindFast((Uint8)sR, (Uint8)sG, (Uint8)sB);
++            src += srcbpp;
++        }
++        src += srcskip;
++        dst += dstskip;
++    }
++}
++#endif
++
+ static void Blit_RGB888_index8(SDL_BlitInfo *info)
+ {
+ #ifndef USE_DUFFS_LOOP
+@@ -3363,6 +3395,11 @@ SDL_BlitFunc SDL_CalculateBlitN(SDL_Surface *surface)
+     case 0:
+         blitfun = NULL;
+         if (dstfmt->BitsPerPixel == 8) {
++#ifdef __amigaos__
++            if (SDL_AmiwIsFastPalette(dstfmt->palette) && srcfmt->BytesPerPixel >= 2) {
++                blitfun = Blit_Nto1_AmiwFast;
++            } else
++#endif
+             if ((srcfmt->BytesPerPixel == 4) &&
+                 (srcfmt->Rmask == 0x00FF0000) &&
+                 (srcfmt->Gmask == 0x0000FF00) &&
+diff --git a/third-party/SDL/src/video/SDL_pixels.c b/third-party/SDL/src/video/SDL_pixels.c
+index 43e277e..7f208d6 100644
+--- a/third-party/SDL/src/video/SDL_pixels.c
++++ b/third-party/SDL/src/video/SDL_pixels.c
+@@ -788,11 +788,117 @@ void SDL_DitherColors(SDL_Color *colors, int bpp)
+     }
+ }
+ 
++#ifdef __amigaos__
++/* AmiWargus, 8-bit screen: the nearest colour of one palette (the palette of the screen) is looked
++   up in tables instead of a search over 256 colours (every palette change of a unit, a font colour
++   or a blend needs it). Exact colours of the palette come from a small hash; other colours from a
++   table over 15-bit RGB that is filled on first use of each entry. Alpha is not looked at: the
++   screen palette is opaque. Colours 17 to 19 belong to the mouse pointer and are never chosen. */
++static SDL_Palette *amiwFastPal;
++static Uint32 amiwFastVersion;
++static Uint16 *amiwInverse;               /* 32768 entries: index + 1, 0 = not known yet */
++static Uint32 amiwExactKey[512];          /* 0x01RRGGBB, 0 = empty */
++static Uint8 amiwExactIndex[512];
++
++static Uint8 AMIW_Search(const SDL_Palette *pal, int r, int g, int b)
++{
++    unsigned int smallest = ~0u;
++    Uint8 pixel = 0;
++    int i;
++    for (i = 0; i < pal->ncolors; ++i) {
++        const int rd = pal->colors[i].r - r, gd = pal->colors[i].g - g, bd = pal->colors[i].b - b;
++        if (i >= 17 && i <= 19) {
++            continue; /* the colours of the mouse pointer (amiga_video.c) */
++        }
++        const unsigned int distance = (unsigned int)(rd * rd + gd * gd + bd * bd);
++        if (distance < smallest) {
++            pixel = (Uint8)i;
++            if (distance == 0) {
++                break;
++            }
++            smallest = distance;
++        }
++    }
++    return pixel;
++}
++
++static void AMIW_FastReset(void)
++{
++    int i;
++    SDL_memset(amiwExactKey, 0, sizeof(amiwExactKey));
++    if (amiwInverse) {
++        SDL_memset(amiwInverse, 0, 32768 * sizeof(Uint16));
++    }
++    /* the first index of a colour wins, as in the search */
++    for (i = amiwFastPal->ncolors - 1; i >= 0; --i) {
++        const SDL_Color c = amiwFastPal->colors[i];
++        if (i >= 17 && i <= 19) {
++            continue; /* the colours of the mouse pointer: never given to the game */
++        }
++        const Uint32 key = 0x01000000u | ((Uint32)c.r << 16) | ((Uint32)c.g << 8) | c.b;
++        unsigned h = (key * 2654435761u) >> 23;
++        while (amiwExactKey[h] != 0 && amiwExactKey[h] != key) {
++            h = (h + 1) & 511;
++        }
++        amiwExactKey[h] = key;
++        amiwExactIndex[h] = (Uint8)i;
++    }
++    amiwFastVersion = amiwFastPal->version;
++}
++
++void SDL_AmiwSetFastPalette(SDL_Palette *pal)
++{
++    amiwFastPal = pal;
++    if (pal) {
++        if (!amiwInverse) {
++            amiwInverse = (Uint16 *)SDL_malloc(32768 * sizeof(Uint16));
++        }
++        AMIW_FastReset();
++    }
++}
++
++/* the nearest colour of the registered palette */
++Uint8 SDL_AmiwFindFast(Uint8 r, Uint8 g, Uint8 b)
++{
++    const Uint32 key = 0x01000000u | ((Uint32)r << 16) | ((Uint32)g << 8) | b;
++    unsigned h = (key * 2654435761u) >> 23;
++    unsigned q;
++    if (amiwFastPal->version != amiwFastVersion) {
++        AMIW_FastReset();
++    }
++    while (amiwExactKey[h] != 0) {
++        if (amiwExactKey[h] == key) {
++            return amiwExactIndex[h];
++        }
++        h = (h + 1) & 511;
++    }
++    if (!amiwInverse) {
++        return AMIW_Search(amiwFastPal, r, g, b);
++    }
++    q = ((unsigned)(r >> 3) << 10) | ((unsigned)(g >> 3) << 5) | (b >> 3);
++    if (amiwInverse[q] == 0) {
++        /* the middle of the 15-bit cell */
++        amiwInverse[q] = (Uint16)(AMIW_Search(amiwFastPal, (r & 0xF8) | 4, (g & 0xF8) | 4, (b & 0xF8) | 4) + 1);
++    }
++    return (Uint8)(amiwInverse[q] - 1);
++}
++
++int SDL_AmiwIsFastPalette(const SDL_Palette *pal)
++{
++    return pal != NULL && pal == amiwFastPal;
++}
++#endif
++
+ /*
+  * Match an RGB value to a particular palette index
+  */
+ Uint8 SDL_FindColor(SDL_Palette *pal, Uint8 r, Uint8 g, Uint8 b, Uint8 a)
+ {
++#ifdef __amigaos__
++    if (pal == amiwFastPal && pal != NULL) {
++        return SDL_AmiwFindFast(r, g, b);
++    }
++#endif
+     /* Do colorspace distance matching */
+     unsigned int smallest;
+     unsigned int distance;
+@@ -954,6 +1060,24 @@ static Uint8 *Map1to1(SDL_Palette *src, SDL_Palette *dst, int *identical)
+                 *identical = 1;
+                 return NULL;
+             }
++#ifdef __amigaos__
++            /* AmiWargus: towards the 8-bit screen only the colours count (the colour key of a
++               surface makes the alpha of its entry 0; the blit leaves that entry out anyway) */
++            if (dst == amiwFastPal) {
++                int same = 1;
++                for (i = 0; i < src->ncolors; ++i) {
++                    if (src->colors[i].r != dst->colors[i].r || src->colors[i].g != dst->colors[i].g
++                        || src->colors[i].b != dst->colors[i].b) {
++                        same = 0;
++                        break;
++                    }
++                }
++                if (same) {
++                    *identical = 1;
++                    return NULL;
++                }
++            }
++#endif
+         }
+         *identical = 0;
+     }
+diff --git a/third-party/SDL/src/video/SDL_surface.c b/third-party/SDL/src/video/SDL_surface.c
+index d05c8b1..9d69487 100644
+--- a/third-party/SDL/src/video/SDL_surface.c
++++ b/third-party/SDL/src/video/SDL_surface.c
+@@ -698,10 +698,25 @@ int SDL_LowerBlit(SDL_Surface *src, SDL_Rect *srcrect,
+     return src->map->blit(src, srcrect, dst, dstrect);
+ }
+ 
++#ifdef __amigaos__
++/* AmiWargus, 8-bit screen: a large 8-bit picture (a menu background) drawn on the screen first gives
++   the screen its palette (the game sets the hook, video.cpp AmiwAdoptScreenPalette) */
++void (*SDL_AmiwBigPictureHook)(SDL_Surface *src, SDL_Surface *dst, int w, int h);
++#endif
++
+ int SDL_UpperBlit(SDL_Surface *src, const SDL_Rect *srcrect,
+                   SDL_Surface *dst, SDL_Rect *dstrect)
+ {
+     SDL_Rect r_src, r_dst;
++#ifdef __amigaos__
++    if (SDL_AmiwBigPictureHook && src && dst && dst->format->BytesPerPixel == 1
++        && src->format->BytesPerPixel == 1 && src->format->palette) {
++        const int w = srcrect ? srcrect->w : src->w, h = srcrect ? srcrect->h : src->h;
++        if (w * 10 >= dst->w * 7 && h * 10 >= dst->h * 7) {
++            SDL_AmiwBigPictureHook(src, dst, w, h);
++        }
++    }
++#endif
+ 
+     /* Make sure the surfaces aren't locked */
+     if (!src) {
