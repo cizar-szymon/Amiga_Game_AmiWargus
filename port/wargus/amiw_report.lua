@@ -1,6 +1,6 @@
 --  AmiWargus: the bug report window (the Help key in a game; port/amiga/src/amiga_bugreport.cpp).
---  The report is saved first (<user>/wc2/bugNNN: picture, saved game, description); with a TCP/IP stack
---  the player can send it to the game server with an e-mail and a few words. Esc: only on the disk.
+--  The report goes only to the game server: the picture of the game and the words of the player, without a
+--  saved game; nothing stays on the disk of the Amiga (user's decision 28.11.2026). Esc: not sent.
 
 function AmiwBugReport()
   local n = AmiwBugSave()
@@ -23,16 +23,20 @@ function AmiwBugReport()
     return l
   end
 
-  note(string.format(_("Saved in user/wc2/bug%03d: picture, saved game, description."), n), 36, 40)
+  local function finish()
+    AmiwBugDiscard()
+    menu:stop()
+  end
 
   if (AmiwBugNetwork() ~= 1) then
-    note(_("No network (TCP/IP): the report stays on the disk."), 90, 40)
-    menu:addHalfButton("~!OK", "o", 123, 352 - 40, function() menu:stop() end)
+    note(_("No network (TCP/IP): the report cannot be sent."), 40, 60)
+    menu:addFullButton("~!OK", "o", 64, 352 - 40, finish)
     menu:run(false)
     SetGamePaused(false)
     return
   end
 
+  note(_("The picture of the game and your description go to the game server."), 36, 40)
   menu:addLabel(_("Your e-mail:"), 16, 76, Fonts["game"], false)
   local email = menu:addTextInputField(AmiwBugEmail(), 16, 94, 320)
   menu:addLabel(_("What happened (Enter: next line):"), 16, 124, Fonts["game"], false)
@@ -67,9 +71,9 @@ function AmiwBugReport()
       status:setCaption(_("Not sent: a report is still being sent."))
     end
   end)
-  close = menu:addFullButton(_("Only save (~<Esc~>)"), "escape", 64, 352 - 40, function()
+  close = menu:addFullButton(_("Cancel (~<Esc~>)"), "escape", 64, 352 - 40, function()
     if not sending then
-      menu:stop()
+      finish()
     end
   end)
 
@@ -83,7 +87,7 @@ function AmiwBugReport()
       if (ok == 1) then
         status:setCaption(string.format(_("Report no. %s sent. Thank you!"), result))
       else
-        status:setCaption(string.format(_("Not sent: %s. The report stays on the disk."), result))
+        status:setCaption(string.format(_("Not sent: %s."), result))
       end
       close:setCaption("~!OK")
     end

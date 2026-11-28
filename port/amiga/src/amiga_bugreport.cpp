@@ -3,23 +3,22 @@
 // The Help key (interface.cpp, patch 0023) calls AmiwBugReportKey(): the frame is drawn again in full
 // (after a scroll inside the card memory the frame buffer in Fast RAM does not hold every cell), then
 // the Lua function AmiwBugReport() (scripts/amiw_report.lua) opens the window. It calls back here:
-//   AmiwBugSave()              -> number N (0: failed): the drawer <user>/wc2/bugNNN with
-//                                 bugNNN-screen.png (the last frame, 8 bits with the palette),
-//                                 bugNNN.sav.gz (the game saved as from the game menu, moved out of
-//                                 save/: the load menu does not list it) and bugNNN.txt (version,
-//                                 Amiga, screen, map, cycle)
+//   AmiwBugSave()              -> number N (0: failed): T:bugNNN-screen.png (the last frame, 8 bits
+//                                 with the palette) and T:bugNNN.txt (version, Amiga, screen, map, cycle)
 //   AmiwBugNetwork()           -> 1 when a TCP/IP stack runs (the report can go to the game server)
 //   AmiwBugEmail()             -> the e-mail kept in <user>/wc2/report.ini
 //   AmiwBugSend(email, text)   -> 1 when the sending started: the words of the player are added to
 //                                 bugNNN.txt, a process of its own sends (amiga_report.c)
 //   AmiwBugResult()            -> state (0 sending, 1 done), ok, text (the number of the report or why not)
-// The rules: PORTING_PLAN phase 5 ("Uklad plikow zgloszenia"), GAME_SERVER.md; the version on the
-// server is "AmiWargus-<port/amiga/VERSION>".
+//   AmiwBugDiscard()           -> the files in T: are deleted (the window closes)
+// The report goes only to the game server, without a saved game, and nothing stays on the disk of the
+// Amiga (user's decision 28.11.2026, an exception to PORTING_PLAN phase 5 "Uklad plikow zgloszenia");
+// the number NNN counts on in report.ini ("last="), so the names of the files differ on the server.
+// GAME_SERVER.md; the version on the server is "AmiWargus-<port/amiga/VERSION>".
 #include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <string>
-#include <sys/stat.h>
 
 #include "stratagus.h"
 #include "game.h"
@@ -57,12 +56,6 @@ std::string GameDir()
 	return GameName.empty() ? dir.substr(0, dir.size() - 1) : dir + GameName;
 }
 
-bool Exists(const std::string &path)
-{
-	struct stat st;
-	return stat(path.c_str(), &st) == 0;
-}
-
 std::string BugName(int n)
 {
 	char b[16];
@@ -70,7 +63,8 @@ std::string BugName(int n)
 	return b;
 }
 
-std::string BugDir(int n) { return GameDir() + "/" + BugName(n); }
+/// where the files of a report wait for the sending (T: is RAM:T on every Amiga)
+std::string TempPath(int n, const char *suffix) { return std::string("T:") + BugName(n) + suffix; }
 
 /// report.ini: "email=..." and "server=host:port"
 std::string IniValue(const char *key, const char *fallback)
@@ -94,10 +88,10 @@ std::string IniValue(const char *key, const char *fallback)
 	return value;
 }
 
-void WriteIni(const std::string &email, const std::string &server)
+void WriteIni(const std::string &email, const std::string &server, int last)
 {
 	if (FILE *f = fopen((GameDir() + "/report.ini").c_str(), "w")) {
-		fprintf(f, "email=%s\nserver=%s\n", email.c_str(), server.c_str());
+		fprintf(f, "email=%s\nserver=%s\nlast=%d\n", email.c_str(), server.c_str(), last);
 		fclose(f);
 	}
 }
@@ -146,43 +140,40 @@ std::string Machine()
 
 int CclAmiwBugSave(lua_State *l)
 {
-	int n = 1;
-	while (n < 1000 && (Exists(BugDir(n)) || Exists(GameDir() + "/" + BugName(n) + ".txt"))) {
-		++n;
-	}
-	if (n >= 1000 || mkdir(BugDir(n).c_str(), 0755) != 0) {
+	const int n = atoi(IniValue("last", "0").c_str()) % 999 + 1;
+	const std::string name = BugName(n);
+	// the picture first: what the player sees (the frame was drawn again in full, AmiwBugReportKey)
+	IMG_SavePNG(TheScreen, TempPath(n, "-screen.png").c_str());
+	FILE *f = fopen(TempPath(n, ".txt").c_str(), "w");
+	if (!f) {
+		remove(TempPath(n, "-screen.png").c_str());
 		lua_pushnumber(l, 0);
 		return 1;
 	}
-	const std::string dir = BugDir(n), name = BugName(n);
-	// the picture first: before the saving changes anything on the screen
-	IMG_SavePNG(TheScreen, (dir + "/" + name + "-screen.png").c_str());
-	// the game as from the game menu (save/bugNNN.sav.gz), then into the drawer of the report
-	bool saved = false;
-	if (SaveGame(name + ".sav") == 0) {
-		const std::string from = GameDir() + "/save/" + name + ".sav.gz";
-		saved = rename(from.c_str(), (dir + "/" + name + ".sav.gz").c_str()) == 0;
-		if (!saved) {
-			remove(from.c_str());
-		}
-	}
-	if (FILE *f = fopen((dir + "/" + name + ".txt").c_str(), "w")) {
-		char date[64];
-		const time_t now = time(nullptr);
-		strftime(date, sizeof(date), "%d.%m.%Y %H:%M", localtime(&now));
-		fprintf(f, "AmiWargus %s - bug report %s (%s)\n\n", AMIW_VERSION_STR, name.c_str(), date);
-		fprintf(f, "Amiga: %s\n", Machine().c_str());
-		fprintf(f, "Screen: %dx%d, %d bits\n", Video.Width, Video.Height, TheScreen ? TheScreen->format->BitsPerPixel : 0);
-		fprintf(f, "Map: %s\n", Map.Info.Filename.c_str());
-		fprintf(f, "Game cycle: %lu\n", GameCycle);
-		fprintf(f, "Files: %s-screen.png, %s%s\n", name.c_str(), saved ? (name + ".sav.gz").c_str() : "(the game was not saved)",
-		        ", this file");
-		fprintf(f, "\nWhat happened (the player):\n");
-		fclose(f);
-	}
+	char date[64];
+	const time_t now = time(nullptr);
+	strftime(date, sizeof(date), "%d.%m.%Y %H:%M", localtime(&now));
+	fprintf(f, "AmiWargus %s - bug report %s (%s)\n\n", AMIW_VERSION_STR, name.c_str(), date);
+	fprintf(f, "Amiga: %s\n", Machine().c_str());
+	fprintf(f, "Screen: %dx%d, %d bits\n", Video.Width, Video.Height, TheScreen ? TheScreen->format->BitsPerPixel : 0);
+	fprintf(f, "Map: %s\n", Map.Info.Filename.c_str());
+	fprintf(f, "Game cycle: %lu\n", GameCycle);
+	fprintf(f, "Files: %s-screen.png, this file\n", name.c_str());
+	fprintf(f, "\nWhat happened (the player):\n");
+	fclose(f);
 	CurrentNumber = n;
 	lua_pushnumber(l, n);
 	return 1;
+}
+
+int CclAmiwBugDiscard(lua_State *)
+{
+	if (CurrentNumber > 0) {
+		remove(TempPath(CurrentNumber, "-screen.png").c_str());
+		remove(TempPath(CurrentNumber, ".txt").c_str());
+		CurrentNumber = 0;
+	}
+	return 0;
 }
 
 int CclAmiwBugNetwork(lua_State *l)
@@ -208,9 +199,8 @@ int CclAmiwBugSend(lua_State *l)
 		return 1;
 	}
 	const std::string server = IniValue("server", DefaultServer);
-	WriteIni(email, server);
-	const std::string dir = BugDir(n), name = BugName(n);
-	if (FILE *f = fopen((dir + "/" + name + ".txt").c_str(), "a")) {
+	WriteIni(email, server, n);
+	if (FILE *f = fopen(TempPath(n, ".txt").c_str(), "a")) {
 		fprintf(f, "%s\n", text.c_str());
 		fclose(f);
 	}
@@ -221,11 +211,11 @@ int CclAmiwBugSend(lua_State *l)
 		host = server.substr(0, colon);
 		port = atoi(server.c_str() + colon + 1);
 	}
-	const std::string files[3] = {dir + "/" + name + ".txt", dir + "/" + name + "-screen.png", dir + "/" + name + ".sav.gz"};
-	const char *list[3] = {files[0].c_str(), files[1].c_str(), files[2].c_str()};
+	const std::string files[2] = {TempPath(n, ".txt"), TempPath(n, "-screen.png")};
+	const char *list[2] = {files[0].c_str(), files[1].c_str()};
 	const std::string version = std::string("AmiWargus-") + AMIW_VERSION_STR;
 	const int started = Report_Send(host.c_str(), port, version.c_str(), "F10", email.c_str(), text.c_str(),
-	                                Machine().c_str(), list, 3);
+	                                Machine().c_str(), list, 2);
 	lua_pushnumber(l, started ? 1 : 0);
 	return 1;
 }
@@ -260,6 +250,7 @@ void Register()
 	lua_register(Lua, "AmiwBugEmail", CclAmiwBugEmail);
 	lua_register(Lua, "AmiwBugSend", CclAmiwBugSend);
 	lua_register(Lua, "AmiwBugResult", CclAmiwBugResult);
+	lua_register(Lua, "AmiwBugDiscard", CclAmiwBugDiscard);
 	static bool quitSet = false;
 	if (!quitSet) {
 		quitSet = true;

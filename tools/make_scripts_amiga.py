@@ -36,10 +36,10 @@ def write(rel, text):
 # Texts that only the Amiga scripts use (not in the upstream translation files)
 AMIGA_IDS = ["The new resolution is used when the game is started again.",
              # the bug report window (port/wargus/amiw_report.lua)
-             "Bug report %03d", "Saved in user/wc2/bug%03d: picture, saved game, description.",
-             "No network (TCP/IP): the report stays on the disk.", "Your e-mail:", "What happened (Enter: next line):",
-             "~!Send", "Sending...", "Not sent: a report is still being sent.", "Only save (~<Esc~>)",
-             "Report no. %s sent. Thank you!", "Not sent: %s. The report stays on the disk."]
+             "Bug report %03d", "The picture of the game and your description go to the game server.",
+             "No network (TCP/IP): the report cannot be sent.", "Your e-mail:", "What happened (Enter: next line):",
+             "~!Send", "Sending...", "Not sent: a report is still being sent.", "Cancel (~<Esc~>)",
+             "Report no. %s sent. Thank you!", "Not sent: %s."]
 
 
 def make_po(like, table, rel):

@@ -1601,6 +1601,20 @@ teraz ok. 26 ms zamiast ok. 35 ms (w 32 bitach rano: ok. 150 ms). Obraz: kopia w
 (kolory kafelka są te same w palecie ekranu) – do potwierdzenia okiem w grze. Numer wersji w menu głównym: „AmiWargus
 0.70 (Amiga)” (`AmiwVersion()`, łatka 0024).
 
+### Zgłoszenia błędów i zapis gry (28.11.2026, Amiga 1 i 2)
+
+- **Help** (`port/amiga/src/amiga_bugreport.cpp`, łatki 0023, 0024; okno `port/wargus/amiw_report.lua`): gra się
+  zatrzymuje, klatka jest rysowana od nowa w całości, obraz (`T:bugNNN-screen.png`, 8 bitów z paletą – prawdziwe
+  kolory) i opis (`T:bugNNN.txt`: wersja, Amiga, ekran, mapa, cykl, słowa gracza) idą na serwer gier osobnym procesem
+  (`amiga_report.c` z Diablo), wersja „AmiWargus-0.70”; potem pliki z `T:` są kasowane. Esc / Anuluj: nic nie idzie i nic
+  nie zostaje. E-mail, adres serwera i ostatni numer w `user/wc2/report.ini`. Pierwsza wersja (szuflada `bugNNN` z zapisem
+  gry) zmieniona na prośbę użytkownika. Użytkownik: „zgłoszenia dochodzą do serwera”.
+- **Zapis gry był ucinany** (łatka 0026): `snprintf` z libnix oddaje najwyżej 32 767 znaków, a silnik zapisywał cały
+  stan Lua jednym `printf("%s")` – każdy większy zapis kończył się w pół wiersza i nie dawał się wczytać („'=' expected
+  near SetActiveTriggers”, gra wychodziła). Teraz stan Lua idzie do pliku przez `write()`; zapis po poprawce (blok Lua
+  53 192 znaki) kończy się poprawnie, użytkownik: zapis i wczytanie działają. Stare, ucięte zapisy usunięte.
+- Menu kampanii bez dodatku, gdy nie jest zainstalowany; pole opisu w oknie zgłoszenia na kilka wierszy.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
@@ -1611,6 +1625,7 @@ teraz ok. 26 ms zamiast ok. 35 ms (w 32 bitach rano: ok. 150 ms). Obraz: kopia w
 | 26.11.2026 | **Warstwa platformy:** natywny backend AmigaOS z własnym podzbiorem SDL2 (wzór: Diablo `port/sdl`) | użytkownik |
 | 26.11.2026 | **Punkt startu: `master`** Stratagusa (f9e030b2c, 3.3.3) i Wargusa (24672aed) | użytkownik |
 | 26.11.2026 | Testy na **Amidze 2** (A4000 + Warp 7060); Amiga 1 niedostępna | użytkownik |
+| 28.11.2026 | **Zgłoszenia błędów pod klawiszem Help** (F10 to menu gry Warcrafta II); zgłoszenie idzie **tylko na serwer gier** – obraz i opis, bez zapisu gry, na dysku Amigi nic nie zostaje (odstępstwo od reguły szuflad `bugNNN` z PORTING_PLAN, faza 5) | użytkownik |
 | 28.11.2026 | **Obraz 8-bitowy z paletą domyślnie** (gałąź `render8` połączona z `main`); 640×480 lub 800×600 do wyboru w menu Video | użytkownik |
 
 ### Propozycje do decyzji użytkownika (❓)

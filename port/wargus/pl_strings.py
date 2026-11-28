@@ -533,17 +533,17 @@ GAME = {
     'The new resolution is used when the game is started again.':
         'Nowa rozdzielczość działa od następnego uruchomienia gry.',
     'Bug report %03d': 'Zgłoszenie błędu %03d',
-    'Saved in user/wc2/bug%03d: picture, saved game, description.':
-        'Zapisane w user/wc2/bug%03d: obraz, zapis gry, opis.',
-    'No network (TCP/IP): the report stays on the disk.': 'Brak sieci (TCP/IP): zgłoszenie zostaje na dysku.',
+    'The picture of the game and your description go to the game server.':
+        'Obraz gry i Twój opis trafią na serwer gier.',
+    'No network (TCP/IP): the report cannot be sent.': 'Brak sieci (TCP/IP): nie można wysłać zgłoszenia.',
     'Your e-mail:': 'Twój e-mail:',
     'What happened (Enter: next line):': 'Co się stało (Enter: nowa linia):',
     '~!Send': '~!Wyślij',
     'Sending...': 'Wysyłanie...',
     'Not sent: a report is still being sent.': 'Nie wysłano: poprzednie zgłoszenie jeszcze się wysyła.',
-    'Only save (~<Esc~>)': 'Tylko zapisz (~<Esc~>)',
+    'Cancel (~<Esc~>)': 'Anuluj (~<Esc~>)',
     'Report no. %s sent. Thank you!': 'Zgłoszenie nr %s wysłane. Dziękujemy!',
-    'Not sent: %s. The report stays on the disk.': 'Nie wysłano: %s. Zgłoszenie zostaje na dysku.',
+    'Not sent: %s.': 'Nie wysłano: %s.',
     'Full Screen': 'Pełny ekran',
     '~!Yes': 'Tak (~!Y)',
     '~!No': '~!Nie',

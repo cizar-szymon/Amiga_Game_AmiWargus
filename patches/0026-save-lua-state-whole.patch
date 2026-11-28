@@ -1,0 +1,43 @@
+AmiWargus: the Lua state of a saved game written whole (snprintf of libnix stops at 32767 characters)
+
+printf of a string through Format() cut the Lua state of every larger save after 32767 characters: the save
+had a broken last line and could not be loaded (user's report 28.11.2026). The preferences are written
+with fputs for the same reason.
+
+diff --git a/src/game/savegame.cpp b/src/game/savegame.cpp
+index fab74fe..b083fc6 100644
+--- a/src/game/savegame.cpp
++++ b/src/game/savegame.cpp
+@@ -169,7 +169,15 @@ int SaveGame(const std::string &filename)
+ 	// FIXME: find all state information which must be saved.
+ 	const std::string s = SaveGlobal(Lua);
+ 	if (!s.empty()) {
++#ifdef AMIWARGUS
++		// AmiWargus: snprintf of libnix gives at most 32767 characters, so printf("%s") cut the Lua state
++		// of every larger save in the middle and the save could not be loaded (user's report 28.11.2026)
++		file.printf("-- Lua state\n\n");
++		file.write(s);
++		file.printf("\n");
++#else
+ 		file.printf("-- Lua state\n\n%s\n", s.c_str());
++#endif
+ 	}
+ 	SaveTriggers(file); //Triggers are saved in SaveGlobal, so load it after Global
+ 	file.close();
+diff --git a/src/stratagus/script.cpp b/src/stratagus/script.cpp
+index 2f1283f..10ae969 100644
+--- a/src/stratagus/script.cpp
++++ b/src/stratagus/script.cpp
+@@ -2534,7 +2534,12 @@ void SavePreferences()
+ 		if (!GameName.empty()) {
+ 			fprintf(fd, "if (%s == nil) then %s = {} end\n", GameName.c_str(), GameName.c_str());
+ 		}
++#ifdef AMIWARGUS
++		fputs(s.c_str(), fd); // AmiWargus: not through the printf of libnix (at most 32767 characters)
++		fputs("\n", fd);
++#else
+ 		fprintf(fd, "%s\n", s.c_str());
++#endif
+ 		fclose(fd);
+ 	}
+ }
