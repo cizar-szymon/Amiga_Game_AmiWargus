@@ -139,8 +139,8 @@ def cut(rel, text, first, last, more=0):
 # times and more (measured, docs/PORTING.md): other fog types than "fast", bilinear fog, split view.
 # Out of the Preferences menu; whatever the preferences file holds, the fast ones are set.
 edit("stratagus.lua", [
-    # default game speed: 34 logic cycles a second (setting 30 gives 38, the top on the Amiga)
-    ('\tGameSpeed = 30,\n', '\tGameSpeed = 25, -- AmiWargus: 34 cycles a second, 30 is the top\n'),
+    # default game speed: 34 logic cycles a second (setting 30 gives 38; the slider goes up to 75, 60 at most)
+    ('\tGameSpeed = 30,\n', '\tGameSpeed = 25, -- AmiWargus: 34 cycles a second\n'),
     # title screens: no black picture first, the title for 4 s (any key or click ends it); the two
     # intro films stay in the list for the day the engine can play them
     ('  {Image = "ui/black_title.png", Timeout = 1},\n', ''),

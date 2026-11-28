@@ -1,0 +1,28 @@
+AmiWargus: the game speed slider works up to its end again (60 frames and 60 cycles a second at most)
+
+The top was setting 30 (38 cycles a second, 27.11.2026, the 32-bit frame); with the 8-bit frame a frame
+of mission 1 leaves 16-20 ms free (user's request 28.11.2026). The default stays setting 25.
+
+diff --git a/src/video/sdl.cpp b/src/video/sdl.cpp
+index d679140..2217a29 100644
+--- a/src/video/sdl.cpp
++++ b/src/video/sdl.cpp
+@@ -161,12 +161,13 @@ static int GetRefreshRate()
+ 		// then runs 2 * CyclesPerSecond logic cycles in a second, 60 at most (measured: speed 30 gives
+ 		// 19 and 38 cycles). With a fixed rate of 38 the faster settings did nothing here: the frame
+ 		// rate follows the setting, one frame per cycle up to 60 a second.
+-		// A 68060 does not hold more than the 38 cycles of setting 30 in a busy game: that is the top
+-		// here (user's decision 27.11.2026), also for the keys + and -; the default is setting 25.
+-		if (CyclesPerSecond > 19) {
+-			CyclesPerSecond = 19;
++		// 27.11.2026 the top was setting 30 (38 cycles); with the 8-bit frame a frame of mission 1 leaves
++		// 16-20 ms free, so the whole slider works again (user's request 28.11.2026), up to the upstream
++		// top of 60 frames and 60 cycles a second; the default stays setting 25.
++		if (CyclesPerSecond > 30) {
++			CyclesPerSecond = 30;
+ 		}
+-		RefreshRate = std::clamp(2 * CyclesPerSecond, 10, 38);
++		RefreshRate = std::clamp(2 * CyclesPerSecond, 10, 60);
+ 	}
+ #endif
+ 	if (!RefreshRate) {
