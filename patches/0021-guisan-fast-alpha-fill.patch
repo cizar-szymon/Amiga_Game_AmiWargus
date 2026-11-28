@@ -1,0 +1,82 @@
+AmiWargus: guisan fills a transparent rectangle with one colour mapping and one lock (all depths),
+through a table of the 256 screen colours on the 8-bit screen
+
+SDLputPixelAlpha locked the surface and searched the colour for every pixel: the full-screen fade of the
+act title of a campaign was so slow per frame that the sound broke up (user, 28.11.2026). On the 8-bit
+screen it did not blend at all.
+
+diff --git a/third-party/guisan/src/sdl/sdlgraphics.cpp b/third-party/guisan/src/sdl/sdlgraphics.cpp
+index c446031..8b5895b 100644
+--- a/third-party/guisan/src/sdl/sdlgraphics.cpp
++++ b/third-party/guisan/src/sdl/sdlgraphics.cpp
+@@ -93,6 +93,10 @@ static void AmiwLimitClip(SDL_Rect &r)
+ }
+ #endif
+ 
++#ifdef __amigaos__
++extern "C" Uint8 SDL_AmiwFindFast(Uint8 r, Uint8 g, Uint8 b); // SDL_pixels.c: nearest colour of the 8-bit screen
++#endif
++
+ namespace gcn
+ {
+ 
+@@ -220,6 +224,59 @@ namespace gcn
+                                                                      : top.y + top.height;
+ 
+             SDL_LockSurface(mTarget);
++#ifdef __amigaos__
++            // AmiWargus: the colour is mapped once for the whole rectangle and the surface locked once
++            // (SDLputPixelAlpha locked it and searched the colour for every pixel: the full-screen fade
++            // of the act title of a campaign took so long per frame that the sound broke up, user
++            // 28.11.2026). On the 8-bit screen the blend goes through a table of the 256 screen colours
++            // (it was not blended at all there: the screen stayed black until the fade ended).
++            if (mTarget->format->BytesPerPixel == 1 && mTarget->format->palette)
++            {
++                const SDL_Palette* pal = mTarget->format->palette;
++                const unsigned a = mColor.a;
++                Uint8 table[256];
++                for (int i = 0; i < 256; ++i)
++                {
++                    const SDL_Color c = i < pal->ncolors ? pal->colors[i] : SDL_Color{0, 0, 0, 255};
++                    table[i] = SDL_AmiwFindFast(static_cast<Uint8>((c.r * (255 - a) + mColor.r * a) >> 8),
++                                                static_cast<Uint8>((c.g * (255 - a) + mColor.g * a) >> 8),
++                                                static_cast<Uint8>((c.b * (255 - a) + mColor.b * a) >> 8));
++                }
++                for (int y = y1; y < y2; y++)
++                {
++                    Uint8* p = static_cast<Uint8*>(mTarget->pixels) + y * mTarget->pitch + x1;
++                    for (int x = x1; x < x2; x++, p++)
++                    {
++                        *p = table[*p];
++                    }
++                }
++            }
++            else if (mTarget->format->BytesPerPixel == 2)
++            {
++                const Uint32 pixel = SDL_MapRGB(mTarget->format, mColor.r, mColor.g, mColor.b);
++                for (int y = y1; y < y2; y++)
++                {
++                    Uint16* p = reinterpret_cast<Uint16*>(static_cast<Uint8*>(mTarget->pixels) + y * mTarget->pitch) + x1;
++                    for (int x = x1; x < x2; x++, p++)
++                    {
++                        *p = SDLAlpha16(pixel, *p, mColor.a, mTarget->format);
++                    }
++                }
++            }
++            else if (mTarget->format->BytesPerPixel == 4)
++            {
++                const Uint32 pixel = SDL_MapRGB(mTarget->format, mColor.r, mColor.g, mColor.b);
++                for (int y = y1; y < y2; y++)
++                {
++                    Uint32* p = reinterpret_cast<Uint32*>(static_cast<Uint8*>(mTarget->pixels) + y * mTarget->pitch) + x1;
++                    for (int x = x1; x < x2; x++, p++)
++                    {
++                        *p = SDLAlpha32(pixel, *p, mColor.a);
++                    }
++                }
++            }
++            else
++#endif
+             for (int y = y1; y < y2; y++)
+             {
+                 for (int x = x1; x < x2; x++)
