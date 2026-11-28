@@ -18,7 +18,7 @@ Set AMIW_BENCH_PLAY 1
 Set AMIW_BENCH_FF {ff$12000}
 Set AMIW_BENCH_OUT RAM:amibench.txt
 Delete RAM:amiw-out.txt RAM:amibench.txt RAM:amiw-prof.txt QUIET
-{prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W 640x480 -c scripts/singleplayer.lua -G "map={map$maps/skirmish/(4)nowhere-to-run.smp.gz},type=1,aiplayers={ais$4}"
+{prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W -c scripts/singleplayer.lua -G "map={map$maps/skirmish/(4)nowhere-to-run.smp.gz},type=1,aiplayers={ais$4}"
 Unset AMIW_BENCH
 Unset AMIW_BENCH_PLAY
 Unset AMIW_BENCH_FF

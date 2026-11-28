@@ -28,7 +28,7 @@ Set AMIW_BENCH_STEP 900
 Set AMIW_BENCH_PLAY 1
 Set AMIW_BENCH_OUT RAM:amibench.txt
 Delete RAM:amiw-out.txt RAM:amibench.txt RAM:amiw-prof.txt QUIET
-{prog}stratagus >RAM:amiw-out.txt -d {data} -u {prog}user -W 640x480
+{prog}stratagus >RAM:amiw-out.txt -d {data} -u {prog}user -W
 Unset AMIW_BENCH
 Unset AMIW_BENCH_PLAY
 Unset AMIW_PROFILE

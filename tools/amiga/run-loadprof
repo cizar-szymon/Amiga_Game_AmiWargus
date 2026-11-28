@@ -22,7 +22,7 @@ Set AMIW_BENCH_OUT RAM:amibench.txt
 Set AMIW_FRAMESKIP {skip}
 Delete RAM:amiw-prof.txt QUIET
 Delete RAM:amiw-out.txt RAM:amibench.txt QUIET
-{prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W 640x480 -c scripts/singleplayer.lua -G "map=maps/skirmish/(8)garden-of-war.smp.gz,type=1,aiplayers=8"
+{prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W -c scripts/singleplayer.lua -G "map=maps/skirmish/(8)garden-of-war.smp.gz,type=1,aiplayers=8"
 Unset AMIW_BENCH
 Unset AMIW_BENCH_SCROLL
 Unset AMIW_FRAMESKIP

@@ -69,7 +69,7 @@ int amiw_lstat(const char *path, struct stat *st)
 
 /* Start from the Workbench icon. libnix calls main() with argc == 0 then. The game gets the same
    arguments as the test scripts give it: data in <program dir>/data, the player's files
-   (preferences, saved games) in <program dir>/user, 640x480. Full paths, not PROGDIR:, because the
+   (preferences, saved games) in <program dir>/user; the screen size comes from the preferences. Full paths, not PROGDIR:, because the
    engine joins and compares paths. Everything the engine prints goes to RAM:amiw-out.txt: a write
    to stdout would make libnix open a console window on the Workbench (PORTING_PLAN, phase 3). */
 #include <stdio.h>
@@ -103,10 +103,12 @@ void AMIW_WorkbenchArgs(int *argc, char ***argv)
     amiwWbArgv[2] = amiwDataDir;
     amiwWbArgv[3] = (char *)"-u";
     amiwWbArgv[4] = amiwUserDir;
+    /* -W without a size: "-W 640x480" made the window (the RTG screen) 640x480 whatever size the
+       player chose in the Video menu (800x600 showed a cut picture, 28.11.2026) */
     amiwWbArgv[5] = (char *)"-W";
-    amiwWbArgv[6] = (char *)"640x480";
+    amiwWbArgv[6] = NULL;
     amiwWbArgv[7] = NULL;
-    *argc = 7;
+    *argc = 6;
     *argv = amiwWbArgv;
 }
 

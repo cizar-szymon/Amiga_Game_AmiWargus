@@ -18,7 +18,7 @@ Set AMIW_BENCH {cycles}
 Set AMIW_BENCH_STEP 300
 Set AMIW_BENCH_OUT RAM:amibench.txt
 Delete RAM:amiw-out.txt RAM:amibench.txt QUIET
-{prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W 640x480 -c scripts/singleplayer.lua -G "map={map},type=0,aiplayers=2"
+{prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W -c scripts/singleplayer.lua -G "map={map},type=0,aiplayers=2"
 Unset AMIW_BENCH
 Unset AMIW_NOSOUND
 Unset AMIW_FRAMESKIP

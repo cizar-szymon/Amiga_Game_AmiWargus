@@ -11,4 +11,4 @@ Unset AMIW_BENCH
 Unset AMIW_PROFILE
 Unset SDL_AUDIODRIVER
 Delete RAM:amiw-out.txt QUIET
-{prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W 640x480
+{prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W
