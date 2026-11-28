@@ -1547,6 +1547,9 @@ tło 5,7, panel 3,0), wysłanie 1,3 ms, wolne 15,4 ms na klatkę; odstępy > 50 
 gęstości) – gra kończy się zaraz po wczytaniu skryptów, czyli Warp nie ma takich trybów RTG (bez dodania ich w
 ustawieniach trybów ekranu).
 
+Ocena użytkownika: ekran aktu kampanii (rozjaśnianie, dźwięk) „super” – poprawka łatki 0021 działa; 960×540 – dół ekranu
+narysowany, „ok”. Nierysowany dół na zrzucie AmiAgenta przy szerokości 960 to więc błąd zrzutu (długość wiersza), nie gry.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
