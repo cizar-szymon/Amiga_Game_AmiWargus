@@ -40,7 +40,7 @@ index bec3eadd2..6e62e5353 100644
  	}
  }
 diff --git a/src/game/game.cpp b/src/game/game.cpp
-index ff4c86a47..b76c46cfd 100644
+index ff4c86a47..d0fc10fd5 100644
 --- a/src/game/game.cpp
 +++ b/src/game/game.cpp
 @@ -118,6 +118,9 @@ void SaveGameSettings(CFile &file)
@@ -130,10 +130,26 @@ index ff4c86a47..b76c46cfd 100644
  	LoadUnitSounds();
  	MapUnitSounds();
  	if (SoundEnabled()) {
-@@ -989,6 +1014,7 @@ void CreateGame(const fs::path &filename, CMap *map)
+@@ -989,6 +1014,23 @@ void CreateGame(const fs::path &filename, CMap *map)
  	//
  	// Spells
  	//
++#ifdef AMIWARGUS
++	// AmiWargus: the pictures of units are read when a unit is first drawn (DYNAMIC_LOAD). For the types
++	// that stand on the map already that would be a hitch of 40 to 90 ms each time the player scrolls
++	// to one for the first time (user's report 27.11.2026: scrolling jerked at first, later not).
++	// They are read here, behind the loading screen; types made later are still read on first use.
++	if (getenv("AMIW_PRELOAD") == nullptr || atoi(getenv("AMIW_PRELOAD")) != 0) {
++		int amiwLoaded = 0;
++		for (const CUnit *unit : UnitManager->GetUnits()) {
++			if (unit->Type && !unit->Type->Sprite) {
++				LoadUnitTypeSprite(*const_cast<CUnitType *>(unit->Type));
++				++amiwLoaded;
++			}
++		}
++		fprintf(stdout, "AmiWargus: pictures of %d unit types on the map read before the game\n", amiwLoaded);
++	}
++#endif
 +	AMIW_GAME_STAMP("sounds loaded");
  	InitSpells();
  
@@ -745,7 +761,7 @@ index a4a3020e4..42f1a9ede 100644
  	int i = AStarFindPath(input.GetUnitPos(),
  						  input.GetGoalPos(),
 diff --git a/src/stratagus/mainloop.cpp b/src/stratagus/mainloop.cpp
-index 1bcd3803b..255d137f8 100644
+index 1bcd3803b..7c5d98168 100644
 --- a/src/stratagus/mainloop.cpp
 +++ b/src/stratagus/mainloop.cpp
 @@ -53,6 +53,8 @@
@@ -802,7 +818,7 @@ index 1bcd3803b..255d137f8 100644
 +unsigned AmiwGapFlags;
 +static unsigned long AmiwGapList[48][3];
 +/// gaps over 60 ms with the range of profiler samples (port/amiga/src/amiga_prof.c) that fell into them
-+static unsigned long AmiwGapProf[24][6];
++static unsigned long AmiwGapProf[48][6];
 +static unsigned long AmiwProfRange[4]; // profiler samples of the drawn game frames: first, last (in code), first, last (outside)
 +static bool AmiwProfRangeSet;
 +static int AmiwGapProfLen;
@@ -855,7 +871,7 @@ index 1bcd3803b..255d137f8 100644
 +	        amiwincr::S.statDrawn, amiwincr::S.statStrip, amiwincr::S.statSkipped, amiwincr::S.statLate, amiwincr::S.statFull,
 +	        amiwincr::S.statFrames, amiwincr::S.statWhy[0], amiwincr::S.statWhy[1], amiwincr::S.statWhy[3], amiwincr::S.statScroll,
 +	        amiwincr::P.statDry, amiwincr::P.statDrawn, amiwincr::P.statClipRects, amiwincr::P.statPartial, amiwincr::P.statAll, amiwincr::P.statBlocks,
-+	        amiwincr::O.statDry, amiwincr::O.statRects, amiwincr::O.statObjDrawn, amiwincr::O.statObjSkipped, amiwincr::S.statDeferred, amiwincr::S.statSame, AmiwMenuFramesLeftOut, AmiwPanelRedrawnWhole);
++	        amiwincr::O.statDry, amiwincr::O.statRects, amiwincr::O.statObjDrawn, amiwincr::O.statObjSkipped, amiwincr::S.statDeferred, amiwincr::S.statSame, AmiwMenuFramesLeftOut, AmiwPanelRedrawnWhole); amiwincr::PrintMoveStats(stdout);
 +	fprintf(stdout, "AmiWargus frame to frame: %lu gaps, average %lu us, longest %lu us, over 33 ms %lu, over 50 ms %lu, over 100 ms %lu; the longest (us at cycle):",
 +	        AmiwGapCount, AmiwGapCount ? AmiwGapSumUs / AmiwGapCount : 0, AmiwGapMaxUs, AmiwGapOver33, AmiwGapOver50, AmiwGapOver100);
 +	for (int i = 0; i < 5; ++i) {
@@ -1314,7 +1330,7 @@ index 1bcd3803b..255d137f8 100644
  
  		if (CursorState == CursorStates::Rectangle) {
  			DrawCursor();
-@@ -200,7 +733,122 @@ void UpdateDisplay()
+@@ -200,7 +733,140 @@ void UpdateDisplay()
  			UiToggleBigMap();
  		}
  
@@ -1384,13 +1400,31 @@ index 1bcd3803b..255d137f8 100644
 +#ifdef AMIWARGUS
 +			static unsigned long lastSamples = 0, lastMissed = 0;
 +			const unsigned long nowSamples = amiw_prof_count(), nowMissed = amiw_prof_missed();
-+			if (last && GameCycle - lastCycle <= 2 && (now - last) * 1000000 / SDL_GetPerformanceFrequency() > 60000 && AmiwGapProfLen < 24) {
-+				AmiwGapProf[AmiwGapProfLen][0] = GameCycle;
-+				AmiwGapProf[AmiwGapProfLen][1] = static_cast<unsigned long>((now - last) * 1000000 / SDL_GetPerformanceFrequency());
-+				AmiwGapProf[AmiwGapProfLen][2] = lastSamples;
-+				AmiwGapProf[AmiwGapProfLen][3] = nowSamples;
-+				AmiwGapProf[AmiwGapProfLen][4] = lastMissed;
-+				AmiwGapProf[AmiwGapProfLen++][5] = nowMissed;
++			if (last && GameCycle - lastCycle <= 2 && (now - last) * 1000000 / SDL_GetPerformanceFrequency() > 60000) {
++				// the 48 longest gaps are kept (the first 24 were kept before: a whole mission showed only its first half minute)
++				const unsigned long amiwGapUs = static_cast<unsigned long>((now - last) * 1000000 / SDL_GetPerformanceFrequency());
++				int amiwSlot = -1;
++				if (AmiwGapProfLen < 48) {
++					amiwSlot = AmiwGapProfLen++;
++				} else {
++					int amiwMin = 0;
++					for (int i = 1; i < 48; ++i) {
++						if (AmiwGapProf[i][1] < AmiwGapProf[amiwMin][1]) {
++							amiwMin = i;
++						}
++					}
++					if (AmiwGapProf[amiwMin][1] < amiwGapUs) {
++						amiwSlot = amiwMin;
++					}
++				}
++				if (amiwSlot >= 0) {
++					AmiwGapProf[amiwSlot][0] = GameCycle;
++					AmiwGapProf[amiwSlot][1] = amiwGapUs;
++					AmiwGapProf[amiwSlot][2] = lastSamples;
++					AmiwGapProf[amiwSlot][3] = nowSamples;
++					AmiwGapProf[amiwSlot][4] = lastMissed;
++					AmiwGapProf[amiwSlot][5] = nowMissed;
++				}
 +			}
 +			if (!AmiwProfRangeSet) {
 +				AmiwProfRangeSet = true;
@@ -1438,7 +1472,7 @@ index 1bcd3803b..255d137f8 100644
  			for (auto &filler : UI.Fillers) {
  				filler.G->DrawSubClip(0, 0, filler.G->Width, filler.G->Height, filler.X, filler.Y);
  			}
-@@ -218,22 +866,175 @@ void UpdateDisplay()
+@@ -218,22 +884,175 @@ void UpdateDisplay()
  			UI.StatusLine.Draw();
  			UI.StatusLine.DrawCosts();
  			UI.ButtonPanel.Draw();
@@ -1615,7 +1649,7 @@ index 1bcd3803b..255d137f8 100644
  	Invalidate();
  }
  
-@@ -263,10 +1064,10 @@ static void GameLogicLoop()
+@@ -263,10 +1082,10 @@ static void GameLogicLoop()
  		++GameCycle;
  		MultiPlayerReplayEachCycle();
  		NetworkCommands(); // Get network commands
@@ -1630,7 +1664,7 @@ index 1bcd3803b..255d137f8 100644
  		UpdateTimer();      // update game timer
  
  
-@@ -284,6 +1085,7 @@ static void GameLogicLoop()
+@@ -284,6 +1103,7 @@ static void GameLogicLoop()
  			case 0: // At cycle 0, start all ai players...
  				if (GameCycle == 0) {
  					for (int player = 0; player < NumPlayers; ++player) {
@@ -1638,7 +1672,7 @@ index 1bcd3803b..255d137f8 100644
  						PlayersEachSecond(player);
  					}
  				}
-@@ -292,27 +1094,42 @@ static void GameLogicLoop()
+@@ -292,27 +1112,42 @@ static void GameLogicLoop()
  				break;
  			case 2:
  				break;
@@ -1685,7 +1719,7 @@ index 1bcd3803b..255d137f8 100644
  		if (Preference.AutosaveMinutes != 0 && !IsNetworkGame() && !IsReplayGame() && GameCycle > 0 && (GameCycle % (CYCLES_PER_SECOND * 60 * Preference.AutosaveMinutes)) == 0) { // autosave every X minutes (default is 5), if the option is enabled
  		//Wyrmgus end
  			UI.StatusLine.Set(_("Autosave"));
-@@ -320,12 +1137,77 @@ static void GameLogicLoop()
+@@ -320,12 +1155,77 @@ static void GameLogicLoop()
  		}
  	}
  
@@ -1765,7 +1799,7 @@ index 1bcd3803b..255d137f8 100644
  
  	if (!NetworkInSync) {
  		NetworkRecover(); // recover network
-@@ -336,6 +1218,11 @@ static void GameLogicLoop()
+@@ -336,6 +1236,11 @@ static void GameLogicLoop()
  #endif
  }
  
@@ -1777,7 +1811,7 @@ index 1bcd3803b..255d137f8 100644
  static void DisplayLoop()
  {
  	/* update only if viewmode changed */
-@@ -346,8 +1233,10 @@ static void DisplayLoop()
+@@ -346,8 +1251,10 @@ static void DisplayLoop()
  	 *	FIXME: still not secure
  	 */
  	if (UI.Minimap.UpdateCache) {
@@ -1788,7 +1822,7 @@ index 1bcd3803b..255d137f8 100644
  	}
  
  	//
-@@ -362,10 +1251,21 @@ static void DisplayLoop()
+@@ -362,10 +1269,21 @@ static void DisplayLoop()
  		// program, as we now still have a game on the background and
  		// need to go through the game-menu or supply a map file
  
@@ -1813,7 +1847,7 @@ index 1bcd3803b..255d137f8 100644
  	}
  }
  
-@@ -396,6 +1296,7 @@ void GameMainLoop(bool clean)
+@@ -396,6 +1314,7 @@ void GameMainLoop(bool clean)
  	old_callbacks = GetCallbacks();
  	SetCallbacks(&GameCallbacks);
  

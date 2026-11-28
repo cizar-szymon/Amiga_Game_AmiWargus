@@ -3,7 +3,7 @@ new file mode 100644
 index 000000000..43c080a97
 --- /dev/null
 +++ b/src/include/amiw_incr.h
-@@ -0,0 +1,1164 @@
+@@ -0,0 +1,1262 @@
 +//  AmiWargus: incremental drawing of the map view.
 +//
 +//  The engine redraws every tile of the view in every frame and the whole frame goes to the card.
@@ -31,9 +31,12 @@ index 000000000..43c080a97
 +#ifndef AMIW_INCR_H
 +#define AMIW_INCR_H
 +
++#include <cstdio>
 +#include <cstdlib>
 +#include <cstring>
 +#include <functional>
++
++extern unsigned long GameCycle; // stratagus.h (for the counters of NoteMoveWhy)
 +
 +namespace amiwincr
 +{
@@ -97,6 +100,20 @@ index 000000000..43c080a97
 +	int scrollDx = 0, scrollDy = 0; // moves its picture first, then takes the changed cells
 +	unsigned long statScroll = 0;
 +	unsigned long statLate = 0;  // cells redone because an object moved onto them (ForEachLateCell)
++	// Why a move of the view was not a scroll on the card (diagnosis of the slow stretches in the user's
++	// game 28.11.2026): 0 the size of the view or of the tiles changed, 1 a part of the panel was inside the
++	// view, 2 the view jumped by half of it or more, 3 the move came with a full redraw anyway (menu,
++	// palette, first frame)
++	unsigned long statMoveWhy[4] = {0, 0, 0, 0};
++	int jumpMaxDx = 0, jumpMaxDy = 0;
++	// the panel inside the view: the rectangle of panel cells (cell coordinates), how many times, the
++	// first and the last game cycle
++	struct PanelBox { short cx0, cy0, cx1, cy1; unsigned long count, first, last; };
++	PanelBox panelBox[8];
++	int panelBoxes = 0;
++	unsigned long panelBoxOther = 0;
++	unsigned long jumpCycles[8];
++	int jumpCycleCount = 0;
 +};
 +
 +inline State S;
@@ -268,6 +285,84 @@ index 000000000..43c080a97
 +	S.whyNext |= 1 << why;
 +}
 +
++/// The view moved: counts why the move will not be a scroll on the card (the same conditions as in
++/// BeginFrame, checked in the same order). Only counting, the drawing does not depend on it.
++inline void NoteMoveWhy(int originX, int originY, int tileW, int tileH,
++                        int clipX0, int clipY0, int clipX1, int clipY1, int mapX, int mapY)
++{
++	if (S.allDirty) {
++		++S.statMoveWhy[3];
++		return;
++	}
++	if (tileW != S.tileW || tileH != S.tileH || clipX0 != S.clipX0 || clipY0 != S.clipY0
++		|| clipX1 != S.clipX1 || clipY1 != S.clipY1) {
++		++S.statMoveWhy[0];
++		return;
++	}
++	if (memchr(S.panelNow, 1, sizeof(S.panelNow)) != nullptr) {
++		++S.statMoveWhy[1];
++		int cx0 = MaxCols, cy0 = MaxRows, cx1 = -1, cy1 = -1;
++		for (int cy = 0; cy < MaxRows; ++cy) {
++			for (int cx = 0; cx < MaxCols; ++cx) {
++				if (S.panelNow[cy * MaxCols + cx]) {
++					if (cx < cx0) cx0 = cx;
++					if (cx > cx1) cx1 = cx;
++					if (cy < cy0) cy0 = cy;
++					if (cy > cy1) cy1 = cy;
++				}
++			}
++		}
++		for (int k = 0; k < S.panelBoxes; ++k) {
++			State::PanelBox &b = S.panelBox[k];
++			if (b.cx0 == cx0 && b.cy0 == cy0 && b.cx1 == cx1 && b.cy1 == cy1) {
++				++b.count;
++				b.last = GameCycle;
++				return;
++			}
++		}
++		if (S.panelBoxes < 8) {
++			State::PanelBox &b = S.panelBox[S.panelBoxes++];
++			b.cx0 = static_cast<short>(cx0); b.cy0 = static_cast<short>(cy0);
++			b.cx1 = static_cast<short>(cx1); b.cy1 = static_cast<short>(cy1);
++			b.count = 1;
++			b.first = b.last = GameCycle;
++		} else {
++			++S.panelBoxOther;
++		}
++		return;
++	}
++	const int dx = (originX - mapX * tileW) - (S.originX - S.mapX * S.tileW);
++	const int dy = (originY - mapY * tileH) - (S.originY - S.mapY * S.tileH);
++	const int viewW = clipX1 - clipX0 + 1, viewH = clipY1 - clipY0 + 1;
++	if (abs(dx) >= viewW / 2 || abs(dy) >= viewH / 2) {
++		++S.statMoveWhy[2];
++		if (abs(dx) > S.jumpMaxDx) S.jumpMaxDx = abs(dx);
++		if (abs(dy) > S.jumpMaxDy) S.jumpMaxDy = abs(dy);
++		if (S.jumpCycleCount < 8) {
++			S.jumpCycles[S.jumpCycleCount++] = GameCycle;
++		}
++	}
++}
++
++/// Printed at the end of the game (mainloop.cpp, with the other counters).
++inline void PrintMoveStats(FILE *f)
++{
++	fprintf(f, "AmiWargus view moves without a scroll on the card: view or tile size %lu, panel inside the view %lu, "
++	        "jump of half the view or more %lu (largest %d x %d pixels, first cycles:", S.statMoveWhy[0], S.statMoveWhy[1],
++	        S.statMoveWhy[2], S.jumpMaxDx, S.jumpMaxDy);
++	for (int k = 0; k < S.jumpCycleCount; ++k) {
++		fprintf(f, " %lu", S.jumpCycles[k]);
++	}
++	fprintf(f, "), with a full redraw anyway %lu\n", S.statMoveWhy[3]);
++	fprintf(f, "AmiWargus panel inside the view at a move (cells x0-x1,y0-y1 of the view, %d x %d pixels each: times, first-last cycle):",
++	        S.tileW, S.tileH);
++	for (int k = 0; k < S.panelBoxes; ++k) {
++		const State::PanelBox &b = S.panelBox[k];
++		fprintf(f, " %d-%d,%d-%d: %lu, %lu-%lu", b.cx0, b.cx1, b.cy0, b.cy1, b.count, b.first, b.last);
++	}
++	fprintf(f, "; other rectangles %lu\n", S.panelBoxOther);
++}
++
 +/// Start of the background pass. Returns true when the frame is drawn incrementally.
 +inline bool BeginFrame(bool allowed, int originX, int originY, int tileW, int tileH,
 +                       int clipX0, int clipY0, int clipX1, int clipY1, int mapX, int mapY)
@@ -291,6 +386,9 @@ index 000000000..43c080a97
 +	static const bool alwaysFull = getenv("AMIW_INCR_FULL") != nullptr;
 +	S.scrolled = false;
 +	memset(S.strip, 0, sizeof(S.strip));
++	if (S.vramScroll && !alwaysFull && (originX != S.originX || originY != S.originY || mapX != S.mapX || mapY != S.mapY)) {
++		NoteMoveWhy(originX, originY, tileW, tileH, clipX0, clipY0, clipX1, clipY1, mapX, mapY);
++	}
 +	if (S.vramScroll && !alwaysFull && !S.allDirty && tileW == S.tileW && tileH == S.tileH
 +		&& clipX0 == S.clipX0 && clipY0 == S.clipY0 && clipX1 == S.clipX1 && clipY1 == S.clipY1
 +		&& (originX != S.originX || originY != S.originY || mapX != S.mapX || mapY != S.mapY)
@@ -1977,7 +2075,7 @@ index 64e28dfea..876a5edf3 100644
  }
  
 diff --git a/src/video/video.cpp b/src/video/video.cpp
-index ca44880ba..e19e34729 100644
+index ca44880ba..293ab3a01 100644
 --- a/src/video/video.cpp
 +++ b/src/video/video.cpp
 @@ -96,6 +96,8 @@
@@ -2117,14 +2215,20 @@ index ca44880ba..e19e34729 100644
  /**
  **  Color cycle.
  */
-@@ -527,10 +629,46 @@ static void ColorCycleSurface_Reverse(SDL_Surface &surface, unsigned int count)
+@@ -527,10 +629,52 @@ static void ColorCycleSurface_Reverse(SDL_Surface &surface, unsigned int count)
  void ColorCycle()
  {
  	/// MACRO defines speed of colorcycling FIXME: should be made configurable
 -	if ((FrameCounter % ColorCycleSpeed) != 0) {
 +	// AmiWargus: a step every third time (about every 2.4 s at 38 frames per second): every step
 +	// draws and sends all cells with water again (decision of the user, 27.11.2026)
-+	if ((FrameCounter % (amiwincr::Enabled() ? ColorCycleSpeed * 3 : ColorCycleSpeed)) != 0) {
++	// AMIW_CYCLE_EVERY=<n>: every n-th step (3 when not set); 0: the colours do not cycle at all (a test:
++	// what does the animated water cost)
++	static const int amiwCycleEvery = getenv("AMIW_CYCLE_EVERY") ? atoi(getenv("AMIW_CYCLE_EVERY")) : 3;
++	if (amiwincr::Enabled() && amiwCycleEvery <= 0) {
++		return;
++	}
++	if ((FrameCounter % (amiwincr::Enabled() ? ColorCycleSpeed * amiwCycleEvery : ColorCycleSpeed)) != 0) {
  		return;
  	}
  	CColorCycling &colorCycling = CColorCycling::GetInstance();
@@ -2165,7 +2269,7 @@ index ca44880ba..e19e34729 100644
  	if (colorCycling.ColorCycleAll) {
  		++colorCycling.cycleCount;
  		for (SDL_Surface *surface : colorCycling.PaletteList) {
-@@ -545,6 +683,17 @@ void ColorCycle()
+@@ -545,6 +689,17 @@ void ColorCycle()
  void RestoreColorCyclingSurface()
  {
  	CColorCycling &colorCycling = CColorCycling::GetInstance();
