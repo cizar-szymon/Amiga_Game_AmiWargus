@@ -1,3 +1,6 @@
+-- AmiWargus: the bug report window (the Help key)
+Load("scripts/amiw_report.lua")
+
 --       _________ __                 __
 --      /   _____//  |_____________ _/  |______     ____  __ __  ______
 --      \_____  \\   __\_  __ \__  \\   __\__  \   / ___\|  |  \/  ___/
@@ -1606,6 +1609,9 @@ function BuildProgramStartMenu()
   local offx = (Video.Width - 640) / 2
   local offy = (Video.Height - 480) / 2
   
+  if AmiwVersion then -- AmiWargus: the release of the Amiga port
+    menu:addLabel("AmiWargus " .. AmiwVersion() .. " (Amiga)", offx + 320, (Video.Height - 90) + 18*3, Fonts["small"])
+  end
   menu:addLabel(wargus.Name .. _(" V") .. wargus.Version .. ", " .. wargus.Copyright, offx + 320, (Video.Height - 90) + 18*4, Fonts["small"])
   
   menu:addFullButton(_("~!Single Player Game"), "s", offx + 208, offy + 104 + 36*0,
@@ -1688,6 +1694,15 @@ function RunModCampaignGameMenu()
 
   local path = "scripts/lists/campaigns/"
   local campaignList = ListFilesInDirectory(path, true)
+  if not wargus.expansion then -- AmiWargus: no buttons for the expansion that is not there
+    local only = {}
+    for _, f in ipairs(campaignList) do
+      if not string.find(f, "Dark Portal") then
+        table.insert(only, f)
+      end
+    end
+    campaignList = only
+  end
   local lastCampaign = 0
   local currentPrefix = nil
   local usedAccellerators = {}

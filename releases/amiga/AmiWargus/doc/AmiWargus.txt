@@ -8,7 +8,7 @@ przeniesionym na Amige z akceleratorem 68040/68060 i karta RTG. Obraz
 przewijanie w pamieci karty, dzwiek przez Paule, muzyka z dysku, kampanie
 i potyczki z komputerem, menu po polsku.
 
-Wersja programu: w Shellu  Version AmiWargus
+Wersja programu: w menu glownym (na dole) albo w Shellu  Version AmiWargus
 
 
 WYMAGANIA
@@ -55,7 +55,8 @@ STEROWANIE
 
 Mysz jak w oryginale: lewy przycisk wybiera (prostokat - grupa), prawy
 wydaje rozkaz. Skroty klawiszowe Warcrafta II na przyciskach rozkazow,
-strzalki przewijaja mape, F10 - menu gry, Esc - wyjscie z menu.
+strzalki przewijaja mape, F10 - menu gry, Esc - wyjscie z menu,
+Help - zgloszenie bledu (obraz gry i Twoj opis ida na serwer gier).
 
 
 OGRANICZENIA

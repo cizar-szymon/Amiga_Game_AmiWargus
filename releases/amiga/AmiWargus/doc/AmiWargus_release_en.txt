@@ -1,9 +1,22 @@
 AMIWARGUS (Amiga) - release history
 ===================================
 
-Reporting bugs: give the version (in a Shell: Version AmiWargus), the
-screen size, what happened and in which mission.
-Reports: github.com/cizar-szymon/Amiga_Game_AmiWargus (Issues).
+Reporting bugs: the Help key in a game - the picture of the game and your
+words go to the game server (the version and the Amiga are added). Also
+github.com/cizar-szymon/Amiga_Game_AmiWargus (Issues): give the version (main
+menu or in a Shell: Version AmiWargus) and what happened.
+
+
+0.71 (28.11.2026)
+-----------------
+
+- Bug reports from the game: the Help key. The picture of the game and your
+  words go to the game server; nothing stays on the disk of the Amiga.
+- Saving and loading a game work also for large saves.
+- The campaign menu shows the campaigns of the Beyond the Dark Portal
+  expansion only when the expansion is installed.
+- The release number in the main menu.
+- Faster drawing of the map after a jump of the view (minimap).
 
 
 0.70 (28.11.2026)

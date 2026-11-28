@@ -16,6 +16,7 @@ a Picasso96 card run it as well, slower.
   the map scrolls inside the graphics card memory, only the changed parts of a frame are drawn and sent
 - sound through Paula; music from pieces prepared on a PC (the Amiga does not play the MIDI files)
 - game speed from 15 to 75 (default 25)
+- bug reports from the game: the Help key sends the picture of the game and your words to the game server
 - not ported: the network game, the films
 
 Measured on the Warp 7060 (8-bit picture), mission 1 of the human campaign: 30 frames a second at the

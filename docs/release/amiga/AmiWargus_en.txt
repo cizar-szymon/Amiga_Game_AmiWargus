@@ -8,7 +8,8 @@ the palette of the original, 640x480, 800x600 or 960x540 screen,
 scrolling inside the card memory, sound through Paula, music from disk,
 campaigns and skirmishes against the computer, menus in English or Polish.
 
-Version of the program: in a Shell  Version AmiWargus
+Version of the program: in the main menu (at the bottom) or in a Shell
+  Version AmiWargus
 
 
 REQUIREMENTS
@@ -55,7 +56,8 @@ CONTROLS
 The mouse as in the original: the left button selects (a rectangle - a
 group), the right button gives an order. Warcraft II keyboard shortcuts on
 the order buttons, the arrow keys scroll the map, F10 - game menu, Esc -
-leaves a menu.
+leaves a menu, Help - bug report (the picture of the game and your words go
+to the game server).
 
 
 LIMITS

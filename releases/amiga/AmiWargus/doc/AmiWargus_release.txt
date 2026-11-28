@@ -1,9 +1,22 @@
 AMIWARGUS (Amiga) - historia wydan
 ==================================
 
-Zglaszanie bledow: podaj numer wersji (w Shellu: Version AmiWargus),
-rozdzielczosc i opisz, co sie stalo i w ktorej misji.
-Zgloszenia: github.com/cizar-szymon/Amiga_Game_AmiWargus (Issues).
+Zglaszanie bledow: w grze klawisz Help - obraz gry i opis ida na serwer
+gier (numer wersji i opis Amigi dolaczaja sie same). Mozna tez przez
+github.com/cizar-szymon/Amiga_Game_AmiWargus (Issues): podaj numer wersji
+(menu glowne albo w Shellu: Version AmiWargus) i opisz, co sie stalo.
+
+
+0.71 (28.11.2026)
+-----------------
+
+- Zgloszenie bledu z gry: klawisz Help. Obraz gry i Twoj opis ida na
+  serwer gier; na dysku Amigi nic nie zostaje.
+- Zapis gry i wczytanie dzialaja takze przy duzych zapisach.
+- Menu kampanii pokazuje kampanie dodatku Beyond the Dark Portal tylko
+  wtedy, gdy dodatek jest zainstalowany.
+- Numer wydania w menu glownym.
+- Szybsze rysowanie mapy po skoku widoku (minimapa).
 
 
 0.70 (28.11.2026)

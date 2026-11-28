@@ -2321,3 +2321,33 @@ msgstr "Zmiany wymagają ponownego uruchomienia gry. Uruchomić teraz?"
 
 msgid "The new resolution is used when the game is started again."
 msgstr "Nowa rozdzielczość działa od następnego uruchomienia gry."
+
+msgid "Bug report %03d"
+msgstr "Zgłoszenie błędu %03d"
+
+msgid "The picture of the game and your description go to the game server."
+msgstr "Obraz gry i Twój opis trafią na serwer gier."
+
+msgid "No network (TCP/IP): the report cannot be sent."
+msgstr "Brak sieci (TCP/IP): nie można wysłać zgłoszenia."
+
+msgid "Your e-mail:"
+msgstr "Twój e-mail:"
+
+msgid "What happened (Enter: next line):"
+msgstr "Co się stało (Enter: nowa linia):"
+
+msgid "~!Send"
+msgstr "~!Wyślij"
+
+msgid "Sending..."
+msgstr "Wysyłanie..."
+
+msgid "Not sent: a report is still being sent."
+msgstr "Nie wysłano: poprzednie zgłoszenie jeszcze się wysyła."
+
+msgid "Report no. %s sent. Thank you!"
+msgstr "Zgłoszenie nr %s wysłane. Dziękujemy!"
+
+msgid "Not sent: %s."
+msgstr "Nie wysłano: %s."
