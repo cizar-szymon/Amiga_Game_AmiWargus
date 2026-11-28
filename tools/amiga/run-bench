@@ -6,10 +6,20 @@
 ; Example: Execute AMIW:run-bench AMIW: AMIWDATA: 900 300 900 scripts/singleplayer.lua
 ; Variables are set with "Set" (local): getenv() of libnix does not see "SetEnv" (global) ones.
 ; Results: RAM:amibench.txt (timing), RAM:amiw-prof.txt (sampling profiler, tools/prof.sh), RAM:amiw-out.txt (program output), RAM:amiw-trace.txt (traced builds).
-.KEY prog/A,data/A,last/A,step/A,ff/A,script/A,show,gtype,ais,scroll,sound
+.KEY prog/A,data/A,last/A,step/A,ff/A,script/A,show,gtype,ais,scroll,sound,depth,drawall
 .BRA {
 .KET }
 FailAt 21
+; twelfth argument: 32 = the frame composed in 32 bits (AMIW_DEPTH=32), else 16 bits
+Unset AMIW_DEPTH
+IF "{depth}" EQ "32"
+  Set AMIW_DEPTH 32
+ENDIF
+; thirteenth argument FULL: every frame is drawn in full (AMIW_INCR=0, the cost of a frame after a jump of the view)
+Unset AMIW_INCR
+IF "{drawall}" EQ "FULL"
+  Set AMIW_INCR 0
+ENDIF
 Set AMIW_HEADLESS 1
 IF "{show}" EQ "ON"
   Unset AMIW_HEADLESS

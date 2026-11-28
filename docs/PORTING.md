@@ -1375,6 +1375,59 @@ Start `tools/amiga/run-play` (jak z ikony, z licznikami i profilerem). Pliki: `d
   przy kolejnych uruchomieniach.
 - **Błąd licznika:** „measured pace” liczy tylko ostatnią pętlę gry (tu 12 cykli drugiej misji).
 
+### Druga gra misji 1 z profilerem: skąd spowolnienia w środku gry (użytkownik, Amiga 1, 28.11.2026)
+
+Build z łatkami po `b947481`: 48 najdłuższych odstępów z całej gry z próbkami profilera (wcześniej pierwsze 24),
+grafiki jednostek z mapy czytane przed grą (`AMIW_PRELOAD`). Pliki: `docs/play-amiga1-run2-*-2026-11-28.txt`.
+
+- **Odstępy:** 12 698, średnio 34,2 ms; ponad 100 ms 168. Z 48 najdłuższych 44 to odstępy po ~150 ms (148–166 ms),
+  zbite w dwóch okresach: cykle 5255–6631 i 13422–14199 (oraz trzy około 8400). Inne: 344 ms (cykl 215, pierwsze
+  rysowanie mgły), 219 ms (1243), 182 ms (5058).
+- **Profil tych odstępów:** to samo co w zwykłej klatce – blity 8→32 bity (`SDL_CalculateBlit0/1`, kod bez własnych
+  symboli) i zamiana na 16 bitów (próbki „SDL_GetTicks” +448…575 to statyczna funkcja za nim). Nic nietypowego (Lua,
+  AI, ładowanie), tylko pełne narysowanie i wysłanie całego obrazu.
+- **Liczniki:** pełnych klatek 367, z tego „widok się przesunął” 296 (w grze 27.11: 88); przewinięć na karcie 847.
+  Okres 5400–6300: 41,3 ms na cykl (cel 31,25), rysowanie 21,4 ms (mapa 12,4, interfejs 7,9), wysyłanie 9,4 ms.
+- **Wniosek:** spowolnienia to seria pełnych klatek przy ruchu widoku, którego nie da się zrobić przewinięciem na
+  karcie: skok o ponad pół widoku (minimapa, wybór grupy) albo przesunięcie, gdy element panelu sięga w głąb widoku
+  (`panelNow`). Którego przypadku dotyczyło – licznik tego nie rozróżnia; do dodania.
+- **Pamięć** (`Avail FLUSH`, wolny Fast): przed 217 690 344, po pierwszym uruchomieniu (przerwane w drugiej misji)
+  217 648 864 (−41 KB), po drugim 217 514 752 (−134 KB); największy blok 213,9 → 207,8 MB. Możliwy wyciek przy wyjściu –
+  do sprawdzenia kilkoma uruchomieniami z rzędu.
+
+**Trzecia gra, z licznikiem przyczyn** (`NoteMoveWhy` w `amiw_incr.h`, wypis „view moves without a scroll on the
+card”; pliki `docs/play-amiga1-run3-*-2026-11-28.txt`). Użytkownik nie zauważył spowolnień i liczby to potwierdzają:
+pełnych klatek po ruchu widoku 7 (wszystkie: element panelu przy lewej krawędzi widoku, komórki x 0–3), skoków 0;
+przewinięć na karcie 1685; odstępów ponad 100 ms 15 (w drugiej grze 168), średnio 32,9 ms. Spowolnienia z drugiej
+gry się nie powtórzyły, więc ich przyczyna (skok widoku czy panel) zostaje nieustalona; podejrzenie: przesuwanie
+widoku przeciąganiem po minimapie, przy którym wolna pełna klatka daje jeszcze większy skok w następnej.
+Pamięć: przed 217 514 752, po 217 525 312 (+10 KB) – tym razem bez ubytku.
+
+### Klatka składana w 16 bitach (łatka 0018, 28.11.2026, prośba użytkownika)
+
+Profil gry użytkownika: ok. połowa czasu pracy gry to dwie zamiany formatu – blity 8 → 32 bity (~5 ms na klatkę)
+i zamiana 32 → 16 bitów przed wysłaniem (`AMI_Convert16`, ~4,8 ms). Teraz `TheScreen` ma 16 bitów R5G6B5, format ekranu
+Warpa: grafika 8-bitowa idzie do niego przez tablicę palety (SDL `Blit1to2`), wiersze są tylko kopiowane do VRAM
+długimi słowami (`AMI_Send16`). Linie i piksele silnik już miał w wersji 16-bitowej (`Video.Depth`). Mgła kafelkowa
+(32-bitowe kafelki z alfą) idzie przez blit SDL ARGB → 565. Zmienna `AMIW_DEPTH=32` przywraca klatkę 32-bitową
+(ten sam program do porównań). Narzędzia: `tools/depth_compare.sh`, `tools/depth_summary.py`,
+`frame_amiga.sh -depth 32 -full -dir`, `run-bench` parametry `depth`, `drawall` (FULL = `AMIW_INCR=0`).
+
+**Pomiar, Amiga 1 (A1200 + Warp 1260), człowiek z mgłą i 2 AI, 1200 klatek, ms na klatkę**
+(`docs/depth-render16-*-2026-11-28.txt`; w testowym użytkowniku w `RAM:` wyłączone okno „Tips”):
+
+| Scena | 32 bity | 16 bitów |
+|---|---|---|
+| każda klatka w całości (`AMIW_INCR=0`, jak po skoku widoku): klatka | 95,5 | **72,3** |
+| – rysowanie (tło mapy / panel) | 59,6 (15,4 / 25,2) | 52,4 (13,7 / 23,7) |
+| – wysłanie na kartę | 30,1 | **14,3** |
+| widok stoi (przyrostowo) | 5,9 | 5,8 |
+
+W scenach przyrostowych tego testu prawie nic się nie rysuje (widok w nieodkrytym rogu, przewijanie dochodzi od razu
+do krawędzi mapy), więc różnicę w zwykłej grze trzeba zmierzyć w grze użytkownika. Obraz: zrzut pełnej klatki
+poprawny, użytkownik: „wizualnie bardzo dobrze”. Jeden zrzut z AmiAgenta (koniec przebiegu z przewijaniem) był szumem –
+prawdopodobnie zrobiony przy zamykaniu ekranu; do potwierdzenia zrzutem w trakcie gry.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

@@ -9,8 +9,9 @@
    atexit handler when the program leaves through exit() (PORTING_PLAN: every open and close of
    an RTG screen loses a screen bitmap on the Warp, and a screen left open blocks the machine).
 
-   Picture: the game composes the frame in Fast RAM (32 bits, bytes X R G B). AMIW_PresentARGB()
-   sends it with p96WritePixelArray(); this first version always sends the whole frame.
+   Picture: the game composes the frame in Fast RAM, in 16 bits R5G6B5 (the format of the Warp
+   screen: the rows are only copied) or with AMIW_DEPTH=32 in 32 bits (bytes X R G B, converted
+   here); AMIW_SetSourceBytes() tells which. AMIW_PresentRect() sends the changed areas.
    Input: IDCMP mouse and raw keys -> SDL events. Ctrl-C and the close request -> SDL_QUIT. */
 #include "SDL_internal.h"
 
@@ -58,6 +59,8 @@ static UWORD amiBand[AMI_BAND_PIXELS];
 static int amiLockWrite;                /* 16-bit pixels go straight into the locked screen bitmap */
 static LONG amiHeldLock;                /* lock of the screen bitmap held for the areas of one frame */
 static struct RenderInfo amiHeldRi;
+static int amiSrc16;                    /* the game composes its frame in 16 bits R5G6B5 (AMIW_SetSourceBytes) */
+extern void AMIW_AudioPump(void);       /* amiga_audio.c: feeds the sound during long uploads */
 
 /* ---- mouse pointer ------------------------------------------------------------------------
    The cursor of the game becomes the Intuition pointer of our window (a sprite moved by the
@@ -427,6 +430,91 @@ static void AMI_Convert16(const ULONG *src, UWORD *dst, int n)
     }
 }
 
+/* n pixels of a 16-bit frame (R5G6B5, the format of the screen) into the screen bitmap: only a copy,
+   long words written (the card memory is never read) */
+static void AMI_Copy16(const UWORD *src, UWORD *dst, int n)
+{
+    if (((ULONG)dst & 2) && n > 0) { /* up to a long word boundary */
+        *dst++ = *src++;
+        --n;
+    }
+    {
+        ULONG *d32 = (ULONG *)dst;
+        const ULONG *s32 = (const ULONG *)src;
+        int quads = n >> 3;
+        int rest = (n >> 1) & 3;
+        while (quads-- > 0) { /* eight pixels */
+            d32[0] = s32[0];
+            d32[1] = s32[1];
+            d32[2] = s32[2];
+            d32[3] = s32[3];
+            d32 += 4;
+            s32 += 4;
+        }
+        while (rest-- > 0) {
+            *d32++ = *s32++;
+        }
+        dst = (UWORD *)d32;
+        src = (const UWORD *)s32;
+    }
+    if (n & 1) {
+        *dst = *src;
+    }
+}
+
+/* The game tells which frame it composes: 4 bytes per pixel (X R G B) or 2 (R5G6B5). */
+void AMIW_SetSourceBytes(int bytesPerPixel)
+{
+    amiSrc16 = bytesPerPixel == 2;
+}
+
+/* One area of a 16-bit frame (R5G6B5) to the screen; x, y, w, h are already clipped. On an R5G6B5
+   screen the rows are copied into the screen bitmap, otherwise Picasso96 converts them. */
+static void AMI_Send16(const UBYTE *pixels, int pitch, int x, int y, int w, int h)
+{
+    struct RenderInfo ri;
+    const UBYTE *src = pixels + (LONG)y * pitch + (LONG)x * 2;
+    int r;
+    if (amiFormat == RGBFB_R5G6B5 && amiLockWrite && amiHeldLock != 0) {
+        UBYTE *dst = (UBYTE *)amiHeldRi.Memory + (LONG)y * amiHeldRi.BytesPerRow + (LONG)x * 2;
+        for (r = 0; r < h; ++r) {
+            AMI_Copy16((const UWORD *)src, (UWORD *)dst, w);
+            src += pitch;
+            dst += amiHeldRi.BytesPerRow;
+            if ((r & 63) == 63 && w > 320) {
+                AMIW_AudioPump();
+            }
+        }
+        return;
+    }
+    if (amiFormat == RGBFB_R5G6B5 && amiLockWrite) {
+        struct BitMap *bm = amiScreen->RastPort.BitMap;
+        LONG lock = p96LockBitMap(bm, (UBYTE *)&ri, sizeof(ri));
+        if (lock != 0 && ri.Memory != NULL && ri.RGBFormat == amiFormat) {
+            UBYTE *dst = (UBYTE *)ri.Memory + (LONG)y * ri.BytesPerRow + (LONG)x * 2;
+            for (r = 0; r < h; ++r) {
+                AMI_Copy16((const UWORD *)src, (UWORD *)dst, w);
+                src += pitch;
+                dst += ri.BytesPerRow;
+                if ((r & 63) == 63 && w > 320) {
+                    AMIW_AudioPump();
+                }
+            }
+            p96UnlockBitMap(bm, lock);
+            return;
+        }
+        if (lock != 0) {
+            p96UnlockBitMap(bm, lock);
+        }
+        amiLockWrite = 0;
+    }
+    ri.Memory = (APTR)src;
+    ri.BytesPerRow = (WORD)pitch;
+    ri.RGBFormat = RGBFB_R5G6B5;
+    ri.pad = 0;
+    p96WritePixelArray(&ri, 0, 0, amiWindow->RPort, (UWORD)x, (UWORD)y, (UWORD)w, (UWORD)h);
+}
+
 /* One area of the frame to the screen; x, y, w, h are already clipped. On a 16-bit screen the
    pixels are converted here, a band at a time into a small buffer in Fast RAM, and written in
    the format of the screen (no conversion in the card driver, nothing is read from the card).
@@ -438,6 +526,10 @@ extern void AMIW_AudioPump(void);
 static void AMI_Send(const UBYTE *pixels, int pitch, int x, int y, int w, int h)
 {
     struct RenderInfo ri;
+    if (amiSrc16) {
+        AMI_Send16(pixels, pitch, x, y, w, h);
+        return;
+    }
     if (amiDirect16 && amiLockWrite && amiHeldLock != 0) {
         /* the bitmap is locked for all areas of this frame (AMIW_PresentBegin) */
         UBYTE *dst = (UBYTE *)amiHeldRi.Memory + (LONG)y * amiHeldRi.BytesPerRow + (LONG)x * 2;
