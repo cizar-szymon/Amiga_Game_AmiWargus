@@ -1,0 +1,148 @@
+AmiWargus, 8-bit screen: opaque map tiles copied as rows of bytes (AMIW_TILECOPY=0: through SDL as before)
+
+The terrain went through SDL's colour-key blit pixel by pixel. A tile without transparent pixels whose colours
+are the same in the screen palette is a copy of its rows; the colours are compared per tile (the colour cycling of
+water changes a few colours all the time). Other tiles and the 16/32-bit frame still go through SDL.
+
+diff --git a/src/map/map_draw.cpp b/src/map/map_draw.cpp
+index 41c2203..f3911d3 100644
+--- a/src/map/map_draw.cpp
++++ b/src/map/map_draw.cpp
+@@ -50,6 +50,7 @@
+ 
+ #include <cstdlib>
+ #include "amiw_incr.h"
++#include <vector>
+ 
+ #include "../video/intern_video.h"
+ 
+@@ -147,6 +148,120 @@ static void AmiwDrawFoggedTile(SDL_Surface *fogged, unsigned tile, int x, int y)
+ 	SDL_BlitSurface(fogged, &srect, TheScreen, &drect);
+ }
+ 
++// ---- AmiWargus, 8-bit screen: map tiles copied as rows of bytes ----------------------------------
++// The tiles of the terrain go through SDL's blit with a colour key, pixel by pixel (the tileset has a
++// transparent index for the fog tiles). On the 8-bit screen, with the palette of the tiles equal to the
++// screen palette in the colours the tile uses, a tile without transparent pixels is the same as a copy
++// of its rows (32 bytes, long words). The colour cycling of water changes a few colours of the tileset
++// palette all the time, so the colours are compared per tile: every tile keeps the set of palette indices
++// it uses. Tiles with transparent pixels or with a colour that differs now, and the 16/32-bit frame,
++// still go through SDL. AMIW_TILECOPY=0 turns it off (to compare).
++static bool AmiwTileCopy(unsigned tile, int x, int y)
++{
++	static int enabled = -1;
++	if (enabled < 0) {
++		const char *e = getenv("AMIW_TILECOPY");
++		enabled = (e && e[0] == '0') ? 0 : 1;
++	}
++	SDL_Surface *src = Map.TileGraphic ? Map.TileGraphic->getSurface() : nullptr;
++	if (!enabled || !src || !TheScreen || TheScreen->format->BytesPerPixel != 1 || src->format->BytesPerPixel != 1
++		|| !src->format->palette || !TheScreen->format->palette) {
++		return false;
++	}
++	// which tiles are opaque, once per tileset surface
++	static const SDL_Surface *opaqueFor = nullptr;
++	static std::vector<unsigned char> opaque;
++	static std::vector<Uint32> used; // per tile: 8 long words, bit i = palette index i is used
++	const int w = Map.TileGraphic->Width, h = Map.TileGraphic->Height;
++	if (opaqueFor != src) {
++		opaqueFor = src;
++		Uint32 key = 0xFFFFFFFFu;
++		const bool hasKey = SDL_GetColorKey(src, &key) == 0;
++		const int perRow = src->w / w, rows = src->h / h;
++		opaque.assign(static_cast<size_t>(perRow) * rows, 1);
++		used.assign(static_cast<size_t>(perRow) * rows * 8, 0);
++		for (int t = 0; t < perRow * rows; ++t) {
++			const Uint8 *p = static_cast<const Uint8 *>(src->pixels) + (t / perRow) * h * src->pitch + (t % perRow) * w;
++			Uint32 *mask = &used[static_cast<size_t>(t) * 8];
++			for (int yy = 0; yy < h; ++yy) {
++				for (int xx = 0; xx < w; ++xx) {
++					const Uint8 v = p[yy * src->pitch + xx];
++					if (hasKey && v == key) {
++						opaque[t] = 0;
++					}
++					mask[v >> 5] |= 1u << (v & 31);
++				}
++			}
++		}
++	}
++	if (tile >= opaque.size() || !opaque[tile]) {
++		return false;
++	}
++	// the palette indices whose colours differ between the tiles and the screen, once per pair of versions
++	static Uint32 srcVersion = 0, dstVersion = 0;
++	static const SDL_Palette *srcPal = nullptr, *dstPal = nullptr;
++	static Uint32 differ[8];
++	const SDL_Palette *sp = src->format->palette, *dp = TheScreen->format->palette;
++	if (sp != srcPal || dp != dstPal || sp->version != srcVersion || dp->version != dstVersion) {
++		srcPal = sp; dstPal = dp; srcVersion = sp->version; dstVersion = dp->version;
++		for (int k = 0; k < 8; ++k) {
++			differ[k] = 0;
++		}
++		for (int i = 0; i < 256; ++i) {
++			const bool d = i >= sp->ncolors || i >= dp->ncolors || sp->colors[i].r != dp->colors[i].r
++			               || sp->colors[i].g != dp->colors[i].g || sp->colors[i].b != dp->colors[i].b;
++			if (d) {
++				differ[i >> 5] |= 1u << (i & 31);
++			}
++		}
++	}
++	const Uint32 *mask = &used[static_cast<size_t>(tile) * 8];
++	for (int k = 0; k < 8; ++k) {
++		if (mask[k] & differ[k]) {
++			return false; // a colour of this tile is not the same on the screen now (colour cycling)
++		}
++	}
++	// clipped as CLIP_RECTANGLE (intern_video.h), which cannot be used here (it returns without a value)
++	int cw = w, ch = h;
++	const int oldx = x, oldy = y;
++	if (x < ClipX1) {
++		if (cw <= ClipX1 - x) {
++			return true;
++		}
++		cw -= ClipX1 - x;
++		x = ClipX1;
++	}
++	if (x + cw > ClipX2 + 1) {
++		if (x > ClipX2) {
++			return true;
++		}
++		cw = ClipX2 - x + 1;
++	}
++	if (y < ClipY1) {
++		if (ch <= ClipY1 - y) {
++			return true;
++		}
++		ch -= ClipY1 - y;
++		y = ClipY1;
++	}
++	if (y + ch > ClipY2 + 1) {
++		if (y > ClipY2) {
++			return true;
++		}
++		ch = ClipY2 - y + 1;
++	}
++	const int perRow = src->w / w;
++	const Uint8 *from = static_cast<const Uint8 *>(src->pixels) + ((tile / perRow) * h + (y - oldy)) * src->pitch
++	                    + (tile % perRow) * w + (x - oldx);
++	Uint8 *to = static_cast<Uint8 *>(TheScreen->pixels) + y * TheScreen->pitch + x;
++	for (int row = 0; row < ch; ++row) {
++		memcpy(to, from, cw);
++		from += src->pitch;
++		to += TheScreen->pitch;
++	}
++	return true;
++}
++
+ bool CViewport::ShowGrid = false;
+ bool CViewport::ShowAStarPassability = false;
+ 
+@@ -493,7 +608,7 @@ void CViewport::DrawMapBackgroundInViewport(const fieldHighlightChecker highligh
+ 			if (amiwFoggedCell) {
+ 				AmiwDrawFoggedTile(amiwFogged, tile, dx, dy);
+ 				amiwincr::SetFogDone(dx, dy);
+-			} else {
++			} else if (!AmiwTileCopy(tile, dx, dy)) {
+ 				Map.TileGraphic->DrawFrameClip(tile, dx, dy);
+ 			}
+ 			if (amiwPart) {

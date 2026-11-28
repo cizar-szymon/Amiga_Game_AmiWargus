@@ -1587,6 +1587,20 @@ Chip bez zmian, Fast po dwóch kolejnych wyjściach przez Ctrl-C identyczne; ró
 pliki wyników w `RAM:` (`amibench.txt`, `amiw-out.txt`, `amiw-prof.txt` zapisywane od nowa). **Wycieku nie ma.**
 Wcześniejsze „32 MB zajęte” po grach to pamięć podręczna systemu, nie gra.
 
+### Pełna klatka: kafelki terenu kopiowane wierszami (łatka 0025, 28.11.2026, Amiga 2)
+
+Kafelki tła szły przez blit SDL z kolorem przezroczystym, piksel po pikselu. Z 384 kafelków zestawu tylko 21–29
+(mgła) ma przezroczyste piksele. Na ekranie 8-bitowym kafelek nieprzezroczysty, którego kolory są takie same w palecie
+ekranu, jest teraz kopiowany wierszami (`AmiwTileCopy`, `map_draw.cpp`). Cykl kolorów wody zmienia stale kilka kolorów
+palety zestawu, więc zgodność sprawdzana jest dla każdego kafelka osobno (zbiór używanych indeksów; pierwsza wersja ze
+sprawdzaniem całej palety nie działała wcale). `AMIW_TILECOPY=0` wyłącza.
+
+Ciężka scena 640×480, każda klatka w całości: tło mapy 20,9 → **12,2 ms**, mapa 25,9 → 17,2, klatka 67,7 → **59,1 ms**.
+W zwykłej grze skok widoku rysuje od nowa tylko mapę (panel dalej przyrostowo): mapa + mgła + wysłanie obszaru mapy to
+teraz ok. 26 ms zamiast ok. 35 ms (w 32 bitach rano: ok. 150 ms). Obraz: kopia wierszy daje te same kolory co blit SDL
+(kolory kafelka są te same w palecie ekranu) – do potwierdzenia okiem w grze. Numer wersji w menu głównym: „AmiWargus
+0.70 (Amiga)” (`AmiwVersion()`, łatka 0024).
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
