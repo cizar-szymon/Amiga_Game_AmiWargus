@@ -1569,6 +1569,24 @@ Logika w tej scenie: **6,5 ms na cykl** (jednostki 2,6, wyzwalacze 2,1, AI 0,6, 
 (29,4 ms na cykl) zostaje przy przewijaniu ok. 13–15 ms wolnego, także w 800×600 i 960×540. Wcześniejsze zdanie, że
 w ciężkiej scenie „zapasu prawie nie ma, a logika AI to 18–20 ms”, było błędne.
 
+### Sprzątanie po wyjściu – test pamięci (Amiga 2, 28.11.2026, wersja 0.70, 8 bitów)
+
+Według planu (`Avail FLUSH` przed i po, kilka uruchomień, różne drogi wyjścia). Przed: Fast wolne 212 326 624,
+Chip 1 968 176 (zajęte ok. 22,5 MB to system: Workbench, stos sieci, WarpSSL, AmiAgent). Bez `FLUSH` `Avail` pokazywał
+ok. 32 MB zajęte – to biblioteki i czcionki w pamięci podręcznej systemu, `FLUSH` je zwalnia.
+
+| Po | Fast wolne | Chip wolne | proces gry |
+|---|---|---|---|
+| gra 1 (koniec sam, 300 cykli) | 212 463 944 | 1 968 176 | brak |
+| gra 2 | 212 461 832 | 1 968 176 | brak |
+| gra 3 | 212 459 720 | 1 968 176 | brak |
+| gra 4 (Ctrl-C w menu) | 212 468 168 | 1 968 176 | brak |
+| gra 5 (Ctrl-C w menu) | 212 468 168 | 1 968 176 | brak |
+
+Chip bez zmian, Fast po dwóch kolejnych wyjściach przez Ctrl-C identyczne; różnice po 2112 bajtów między grami 1–3 to
+pliki wyników w `RAM:` (`amibench.txt`, `amiw-out.txt`, `amiw-prof.txt` zapisywane od nowa). **Wycieku nie ma.**
+Wcześniejsze „32 MB zajęte” po grach to pamięć podręczna systemu, nie gra.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
