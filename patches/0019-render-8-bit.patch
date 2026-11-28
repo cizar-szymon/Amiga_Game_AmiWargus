@@ -308,10 +308,10 @@ index 876a5ed..6869495 100644
  			VideoDrawPixel = VideoDrawPixel16;
  			VideoDoDrawPixel = VideoDoDrawPixel16;
 diff --git a/src/video/sdl.cpp b/src/video/sdl.cpp
-index 49bf463..a8c18d9 100644
+index 49bf463..d679140 100644
 --- a/src/video/sdl.cpp
 +++ b/src/video/sdl.cpp
-@@ -363,6 +363,7 @@ extern "C" void AMIW_PresentRect(const void *pixels, int pitch, int x, int y, in
+@@ -363,12 +363,32 @@ extern "C" void AMIW_PresentRect(const void *pixels, int pitch, int x, int y, in
  extern "C" void AMIW_ScrollRect(int x, int y, int w, int h, int dx, int dy);
  extern "C" void AMIW_PresentBegin(void);
  extern "C" void AMIW_PresentEnd(void);
@@ -319,7 +319,52 @@ index 49bf463..a8c18d9 100644
  unsigned AmiwInputSerial; // counts input events: the panel is redrawn at once after input
  #include "amibench.h"
  #include "amiw_incr.h"
-@@ -1002,6 +1003,14 @@ void RealizeVideoMemory()
+ extern "C" int AMIW_HasDisplay(void);
+ #endif
+ 
++/// The fixed colours of the interface in the format of the screen. AmiWargus: called again when the
++/// palette of an 8-bit screen changes (video.cpp AmiwAdoptScreenPalette): an index found in an
++/// earlier palette would show another colour (own units on the minimap came out brown).
++void AmiwMapFixedColors()
++{
++	ColorBlack = Video.MapRGB(TheScreen->format, 0, 0, 0);
++	ColorDarkGreen = Video.MapRGB(TheScreen->format, 48, 100, 4);
++	ColorLightBlue = Video.MapRGB(TheScreen->format, 52, 113, 166);
++	ColorBlue = Video.MapRGB(TheScreen->format, 0, 0, 252);
++	ColorOrange = Video.MapRGB(TheScreen->format, 248, 140, 20);
++	ColorWhite = Video.MapRGB(TheScreen->format, 252, 248, 240);
++	ColorLightGray = Video.MapRGB(TheScreen->format, 192, 192, 192);
++	ColorGray = Video.MapRGB(TheScreen->format, 128, 128, 128);
++	ColorDarkGray = Video.MapRGB(TheScreen->format, 64, 64, 64);
++	ColorRed = Video.MapRGB(TheScreen->format, 252, 0, 0);
++	ColorGreen = Video.MapRGB(TheScreen->format, 0, 252, 0);
++	ColorYellow = Video.MapRGB(TheScreen->format, 252, 252, 0);
++}
++
+ /**
+ **  Initialize the video part for SDL.
+ */
+@@ -569,18 +589,7 @@ void InitVideoSdl()
+ 
+ 	InitKey2Str();
+ 
+-	ColorBlack = Video.MapRGB(TheScreen->format, 0, 0, 0);
+-	ColorDarkGreen = Video.MapRGB(TheScreen->format, 48, 100, 4);
+-	ColorLightBlue = Video.MapRGB(TheScreen->format, 52, 113, 166);
+-	ColorBlue = Video.MapRGB(TheScreen->format, 0, 0, 252);
+-	ColorOrange = Video.MapRGB(TheScreen->format, 248, 140, 20);
+-	ColorWhite = Video.MapRGB(TheScreen->format, 252, 248, 240);
+-	ColorLightGray = Video.MapRGB(TheScreen->format, 192, 192, 192);
+-	ColorGray = Video.MapRGB(TheScreen->format, 128, 128, 128);
+-	ColorDarkGray = Video.MapRGB(TheScreen->format, 64, 64, 64);
+-	ColorRed = Video.MapRGB(TheScreen->format, 252, 0, 0);
+-	ColorGreen = Video.MapRGB(TheScreen->format, 0, 252, 0);
+-	ColorYellow = Video.MapRGB(TheScreen->format, 252, 252, 0);
++	AmiwMapFixedColors();
+ 
+ 	UI.MouseWarpPos.x = UI.MouseWarpPos.y = -1;
+ }
+@@ -1002,6 +1011,14 @@ void RealizeVideoMemory()
  #ifdef AMIWARGUS
  	// AmiWargus: the frame goes straight from TheScreen to the RTG screen (port/amiga/sdl/amiga_video.c),
  	// not through a texture and the window surface of SDL's software renderer (two more copies of 1.2 MB)
@@ -335,10 +380,10 @@ index 49bf463..a8c18d9 100644
  		const void *px = TheScreen->pixels;
  		const int pitch = TheScreen->pitch;
 diff --git a/src/video/video.cpp b/src/video/video.cpp
-index 9f1dab1..06f7b53 100644
+index 9f1dab1..2235699 100644
 --- a/src/video/video.cpp
 +++ b/src/video/video.cpp
-@@ -97,9 +97,45 @@
+@@ -97,9 +97,47 @@
  #include <memory>
  #include <vector>
  #include "amiw_incr.h"
@@ -349,6 +394,7 @@ index 9f1dab1..06f7b53 100644
 +extern "C" void SDL_AmiwSetFastPalette(SDL_Palette *pal); // SDL_pixels.c
 +extern "C" void (*SDL_AmiwBigPictureHook)(SDL_Surface *src, SDL_Surface *dst, int w, int h); // SDL_surface.c
 +static void AmiwBigPicture(SDL_Surface *src, SDL_Surface *dst, int, int);
++extern void AmiwMapFixedColors(); // sdl.cpp
 +
 +/// AmiWargus, 8-bit screen: the screen takes the colours of this palette (a map tileset, a menu
 +/// background). Every picture on the screen is drawn again; the card gets the new palette with the
@@ -371,6 +417,7 @@ index 9f1dab1..06f7b53 100644
 +		amiwincr::InvalidateAll();
 +		amiwincr::PanelForget();
 +		Invalidate();
++		AmiwMapFixedColors();
 +	}
 +}
 +
@@ -384,7 +431,7 @@ index 9f1dab1..06f7b53 100644
  #endif
  
  extern std::unique_ptr<gcn::Gui> Gui;
-@@ -291,6 +327,40 @@ bool CVideo::ResizeScreen(int w, int h)
+@@ -291,6 +329,43 @@ bool CVideo::ResizeScreen(int w, int h)
  	// 32 bits every pixel was converted twice, 8 -> 32 in the blits and 32 -> 16 for the card (about
  	// half of the time the game drew, Amiga 1, 28.11.2026). AMIW_FRAMEBITS=32: the 32-bit frame, as before.
  	static const bool amiw32 = getenv("AMIW_FRAMEBITS") && atoi(getenv("AMIW_FRAMEBITS")) == 32;
@@ -418,6 +465,9 @@ index 9f1dab1..06f7b53 100644
 +					SDL_SetPaletteColors(TheScreen->format->palette, colors, 0, 256);
 +				}
 +				SDL_FreeSurface(pic);
++				fprintf(stdout, "AmiWargus: 8-bit screen, first palette from %s\n", summer.c_str());
++			} else {
++				fprintf(stdout, "AmiWargus: 8-bit screen, the summer palette not found (%s)\n", summer.c_str());
 +			}
 +			SDL_AmiwSetFastPalette(TheScreen->format->palette);
 +		}

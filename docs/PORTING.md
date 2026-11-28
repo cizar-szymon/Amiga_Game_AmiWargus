@@ -1469,6 +1469,15 @@ do karty przez `LoadRGB32`, gdy się zmieniła. Ten sam program działa dalej w 
 Wariant 16-bitowy w grze użytkownika jeszcze nie mierzony. Pamięć (`Avail FLUSH`, Fast) po kolejnych grach: 217 458 920,
 217 500 080 – bez stałego ubytku.
 
+**Poprawki po ocenie użytkownika (28.11.2026):** minimapa – silnik wpisywał kolor jednostki w formacie ekranu wprost do
+32-bitowej minimapy (przy 16 i 8 bitach złe kolory: własne jednostki niebieskie, kopalnia niebieska), teraz przeliczany
+(`minimap.cpp`, łatka 0018, także dla 16 bitów); w 8 bitach własne jednostki były potem brązowe (indeks 84 – zielony
+dopasowany do szarej palety tymczasowej) – stałe kolory interfejsu są teraz liczone od nowa po każdej zmianie palety
+ekranu (`AmiwMapFixedColors`). Log pokazuje, że paleta lata wczytuje się przy starcie ekranu, więc dokładna przyczyna
+złego indeksu nie jest znana; po zmianie użytkownik: „było teraz OK”. Podpisy w okienku pod minimapą (100 → 84):
+„na styk, ale się mieszczą”. Mgła w szachownicę: „bardzo dobrze”; wskaźnik: „ok”. Użytkownik zgłosi jeszcze kilka
+poprawek.
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
