@@ -9,6 +9,7 @@
 #   -ais N: AI players; -scroll D: the map scrolls all the time (1 up, 2 down, 4 left, 8 right)
 #   -sound: with sound through Paula (the run is silent without it)
 #   -depth 32: the frame composed in 32 bits (default 16); -full: every frame drawn in full (AMIW_INCR=0)
+#   -res WxH: screen size (default 640x480)
 #   -dir D: the program directory on the Amiga (default WorkSD:Games/AmiWargus-test)
 #   defaults: Amiga 1 (C:/amiga-dev/amiagent.cfg, lock amiga1), 100 cycles, 120 s
 # Result file: build/amiga/amibench.txt
@@ -25,6 +26,7 @@ SCROLL=0
 SOUND=OFF
 DEPTH=16
 FULL=NO
+RES=640x480
 while [ $# -gt 0 ]; do
   case "$1" in
     -tips) KEEP_TIPS=1; shift ;;
@@ -35,6 +37,7 @@ while [ $# -gt 0 ]; do
     -sound) SOUND=ON; shift ;;
     -depth) DEPTH=$2; shift 2 ;;
     -full) FULL=FULL; shift ;;
+    -res) RES=$2; shift 2 ;;
     -dir) D=$2; DIRSET=1; shift 2 ;;
     -cfg) CFG=$2; shift 2 ;;
     -lock) LOCK=$2; shift 2 ;;
@@ -51,7 +54,7 @@ trap 'python C:/amiga-dev/locks/lock.py release $LOCK amiwargus >/dev/null' EXIT
 if timeout 20 $R run Status 2>/dev/null | grep -q stratagus; then echo "stratagus already runs there"; exit 1; fi
 timeout 300 $R put build/amiga/stratagus $D/stratagus | tail -1
 timeout 60 $R put tools/amiga/run-bench $D/run-bench >/dev/null
-timeout 30 $R start "Execute $D/run-bench $D/ $D/data $((FF + CYCLES)) 50 $FF scripts/singleplayer.lua ON $GTYPE $AIS $SCROLL $SOUND $DEPTH $FULL" >/dev/null
+timeout 30 $R start "Execute $D/run-bench $D/ $D/data $((FF + CYCLES)) 50 $FF scripts/singleplayer.lua ON $GTYPE $AIS $SCROLL $SOUND $DEPTH $FULL $RES" >/dev/null
 T0=$(date +%s)
 SHOT_DONE=0
 ESC_DONE=0

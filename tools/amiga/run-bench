@@ -6,7 +6,7 @@
 ; Example: Execute AMIW:run-bench AMIW: AMIWDATA: 900 300 900 scripts/singleplayer.lua
 ; Variables are set with "Set" (local): getenv() of libnix does not see "SetEnv" (global) ones.
 ; Results: RAM:amibench.txt (timing), RAM:amiw-prof.txt (sampling profiler, tools/prof.sh), RAM:amiw-out.txt (program output), RAM:amiw-trace.txt (traced builds).
-.KEY prog/A,data/A,last/A,step/A,ff/A,script/A,show,gtype,ais,scroll,sound,depth,drawall
+.KEY prog/A,data/A,last/A,step/A,ff/A,script/A,show,gtype,ais,scroll,sound,depth,drawall,res
 .BRA {
 .KET }
 FailAt 21
@@ -19,6 +19,7 @@ ENDIF
 IF "{depth}" EQ "8"
   Set AMIW_FRAMEBITS 8
 ENDIF
+; fourteenth argument: screen size (default 640x480), e.g. 800x600
 ; thirteenth argument FULL: every frame is drawn in full (AMIW_INCR=0, the cost of a frame after a jump of the view)
 Unset AMIW_INCR
 IF "{drawall}" EQ "FULL"
@@ -45,4 +46,4 @@ IF NOT "{scroll$0}" EQ "0"
   Set AMIW_BENCH_SCROLL {scroll$0}
 ENDIF
 Delete RAM:amiw-trace.txt RAM:amiw-out.txt RAM:amibench.txt QUIET
-{prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W 640x480 -b -c {script} -G "map=maps/skirmish/(8)garden-of-war.smp.gz,type={gtype$1},aiplayers={ais$8}"
+{prog}stratagus >RAM:amiw-out.txt -d {data} -u RAM:amiwuser -W -v {res$640x480} -b -c {script} -G "map=maps/skirmish/(8)garden-of-war.smp.gz,type={gtype$1},aiplayers={ais$8}"
