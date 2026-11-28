@@ -1541,6 +1541,12 @@ amiga2b`), 8 bitów, ms na klatkę (ten przebieg z łatką 0020; porównywać w 
 | przewijanie: klatka | 27,9 | 30,1 | 30,7 |
 | pełne klatki: klatka (tło mapy / panel / wysłanie) | ok. 95 (gra wcześniej) | 109,8 (35,1 / 30,2 / 12,3) | 115,9 (40,7 / 29,4 / 13,6) |
 
+**Gra użytkownika w 960×540, misja 1 (Amiga 2, 28.11.2026, `docs/play-amiga2-960-*`):** rysowanie 14,1 ms (mapa 9,9,
+tło 5,7, panel 3,0), wysłanie 1,3 ms, wolne 15,4 ms na klatkę; odstępy > 50 ms 448, > 100 ms 10; pominięte 551 klatek;
+28,6 kl./s. Wyjście bez zawieszenia. Tryby 832×624 i 720×540 (pytanie użytkownika: 4:3 o tej samej liczbie pikseli /
+gęstości) – gra kończy się zaraz po wczytaniu skryptów, czyli Warp nie ma takich trybów RTG (bez dodania ich w
+ustawieniach trybów ekranu).
+
 ## Decyzje
 
 | Data | Decyzja | Kto |
