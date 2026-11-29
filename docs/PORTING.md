@@ -1615,6 +1615,89 @@ teraz ok. 26 ms zamiast ok. 35 ms (w 32 bitach rano: ok. 150 ms). Obraz: kopia w
   53 192 znaki) kończy się poprawnie, użytkownik: zapis i wczytanie działają. Stare, ucięte zapisy usunięte.
 - Menu kampanii bez dodatku, gdy nie jest zainstalowany; pole opisu w oknie zgłoszenia na kilka wierszy.
 
+### Zgłoszenie 28: zapis z okna zwycięstwa nie kończy misji (29.11.2026, wersja testowa 0.72)
+
+- **Zgłoszenie (0.71):** „problem z save, cofa do poprzedniej misji i nie zalicza jej”, mapa `level01h`, 640×480 8 bitów.
+  Użytkownik powtórzył na Amidze 1: po skończonej misji zapis (`auto_save.sav.gz`), po wczytaniu pierwsza plansza,
+  a gra się nie kończy mimo spełnionych warunków.
+- **Przyczyna (błąd upstreamu Wargusa, nie portu):** okno „You are victorious!” (`stratagus.lua`, `ActionVictory`) ma
+  przycisk „Save Game (F11)”. Okno otwiera się bez czekania (`confirm:run(false)`), akcja wyzwalacza zwraca `nil`, więc
+  silnik usuwa wyzwalacz zwycięstwa zaraz po otwarciu okna, zanim gracz naciśnie Save. Zapis ma
+  `SetActiveTriggers(false, true)`: po wczytaniu misja 1 nie ma już warunku zwycięstwa i trwa bez końca, a kampania stoi
+  na tej misji. Pobrane z Amigi 1 zapisy: `auto_save` (cykl 12989) – `false, true`; `koniec1` (12189, przed
+  zwycięstwem) – `true, true`. Stan kampanii (`currentCampaign`, `position = 2`) jest w obu poprawny; zapis nie jest
+  ucięty (kończy się modułem `triggers`, poprawka 0026 działa).
+- **Poprawka** (skrypty Amigi, `tools/make_scripts_amiga.py`, `stratagus.lua`):
+  1. okno zwycięstwa zwraca `true` – wyzwalacz zostaje do końca gry; zapis z okna ma `SetActiveTriggers(true, …)`
+     i po wczytaniu okno zwycięstwa pokazuje się w pierwszym cyklu;
+  2. najwyżej jedno okno naraz (`amiwVictoryOpen`, czyszczone przy końcu gry i na starcie każdej gry) – gdyby coś
+     zdjęło pauzę przy otwartym oknie (na PC robi to przełącznik pomiarowy `AMIW_BENCH`), okna nie mnożą się co cykl;
+  3. **odratowanie starych zapisów:** `SetActiveTriggers` (ostatnia linia każdego zapisu, po jednostkach) zostawia
+     wyzwalacz zapisany jako usunięty, jeśli jego akcja woła `ActionVictory` (nazwa w `string.dump` funkcji) i jego warunek
+     jest teraz spełniony. Inne usunięte wyzwalacze i zwycięstwo z niespełnionym warunkiem – usunięte jak dotąd.
+     Zapisy z 0.71 (i z upstreamu) działają bez zmiany pliku.
+- **Test na PC** (`sh tools/test_victory_save.sh upstream|fixed <zapis> [zapisz-jako] [ostatni cykl]`, wzorzec PC;
+  skrypt testowy `tools/test_victory_save.lua` sam naciska przyciski okna, kampania zatrzymana na następnym kroku):
+
+  | skrypty | zapis | wynik |
+  |---|---|---|
+  | upstream | `auto_save` użytkownika | brak zwycięstwa do cyklu 13600 (błąd odtworzony) |
+  | upstream | `koniec1` → zwycięstwo w cyklu 13389, Save z okna | zapis `SetActiveTriggers(false, true)`; po wczytaniu brak zwycięstwa |
+  | poprawione | `koniec1` → Save z okna | zapis `SetActiveTriggers(true, true)` |
+  | poprawione | ten zapis / zapis upstreamu / **`auto_save` użytkownika** | okno zwycięstwa w 1. cyklu po wczytaniu (13390 / 13390 / 12990), jedno; wynik zwycięstwo, kampania idzie do kroku 3 (misja 2) |
+  | poprawione | `game` (cykl 2998), `misja2` (misja 2) | brak fałszywego zwycięstwa, bez błędów Lua |
+
+- **Amiga 1 (A1200 + Warp 1260, 29.11.2026):** wersja testowa 0.72 w `WorkSD:Games/AmiWargus-test` (program
+  i nakładka skryptów z `build/scripts-amiga`; poprzednie w `old/`), zapis użytkownika `auto_save.sav.gz` skopiowany do
+  `user/wc2/save` wersji testowej (oryginał w `WorkSD:Games/AmiWargus` bez zmian). Start `Execute run-b28 auto_save.sav.gz`
+  (skrypt testowy w trybie `manual`: `LoadGame` jak z menu Wczytaj, dalej wszystko jak w grze, klawisze przez AmiAgenta).
+  Wynik: okno porad (Esc) → log `saved victory trigger 1 kept (condition holds)`, okno „Gratulacje! Zwyciężyłeś!”
+  w cyklu 12990 → V → ekran wyniku „Zwycięstwo!” → C → odprawa misji 2 „II. Ambush at Tarren Mill”. Zapis z 0.71
+  odratowany samymi skryptami, bez zmiany pliku.
+- Nie sprawdzone na Amidze: wczytanie przez menu Wczytaj myszą (ta sama funkcja `LoadGame`) i nowy zapis z okna
+  zwycięstwa w 0.72 (sprawdzone na PC).
+
+### Drzewa raz zielone, raz niebieskie (zgłoszenie użytkownika 29.11.2026, łatka 0027, wersja testowa 0.73)
+
+- **Zgłoszenie (Amiga 1, 0.71/0.72):** „czasami jak uruchamiam grę kolor drzew jest zielony, a czasami niebieski; po zapisie,
+  gdy są niebieskie, i ponownym wczytaniu są zielone”.
+- **Przyczyna:** ekran 8-bitowy przejmował paletę kafelków mapy w `DrawMapBackgroundInViewport` (łatka 0019) **raz na
+  powierzchnię zestawu terenu** (`static amiwAdopted` = wskaźnik). Grafika zestawu zostaje w pamięci podręcznej
+  `CGraphic::New` (`GraphicHash`, `shared_ptr`) przez całe działanie programu, więc powierzchnia jest ta sama w każdej grze
+  na tym samym zestawie. Między grami menu, odprawa i ekran wczytywania dają ekranowi paletę swojego obrazka tła
+  (`AmiwBigPicture`). Tylko pierwsza gra po starcie programu miała więc kolory kafelków; każda następna gra na tym
+  samym zestawie zostawała z paletą ostatniego obrazka, a mapa szła przez tablicę najbliższych kolorów tej obcej palety
+  (drzewa niebieskie albo inne, zależnie od ostatniego obrazka – stąd „czasami”).
+- **Poprawka (łatka 0027):** paleta kafelków jest przejmowana także wtedy, gdy paleta ekranu zmieniła się od ostatniego
+  przejęcia (wersja palety SDL). W grze paletę ekranu zmienia tylko to przejęcie (obrazki tła tylko poza grą), więc
+  nic nie dzieje się co klatkę. Log: `AmiWargus: screen palette from the map tiles` / `… (again)`.
+- **Test w WinUAE** (A1200 060, RTG 8 bitów; `tools/test_palette_two_games.lua`: ten sam zapis `game.sav` użytkownika
+  dwa razy w jednym uruchomieniu, między grami menu z obrazkiem tła):
+  - 0.72: w drugiej grze mapa w tym samym miejscu narysowana innymi kolorami niż w pierwszej (zrzuty AmiAgenta mają
+    fałszywe kolory, ale różnica w lesie jest wyraźna; błąd odtworzony);
+  - 0.73: `screen palette from the map tiles` w grze 1 i `(again)` w grze 2, obraz drugiej gry taki sam jak pierwszej.
+- Kolorów na prawdziwym ekranie (zielone drzewa w każdej grze) jeszcze nie sprawdził użytkownik na Amidze 1.
+- Ta sama pamięć „raz na powierzchnię” jest w `AmiwTileCopy` (łatka 0025) i `AmiwTileCycles`: tam liczy się tylko treść
+  pikseli zestawu, która przy tej samej powierzchni się nie zmienia, więc zostaje bez zmian.
+
+### Brak trybu RTG dla rozmiaru z preferencji: 640×480 (łatka 0028, 29.11.2026)
+
+- Użytkownik chciał zagrać w WinUAE w 960×540. Karta uaegfx w WinUAE bierze tryby z listy trybów monitora Windows
+  (na tym PC nie ma 960×540), więc gra kończyła się zaraz po wczytaniu skryptów, bez słowa (tak samo na Warpie
+  przy 832×624 i 720×540).
+- Łatka 0028 (`script_ui.cpp`, `SetVideoResolution`) i `AMIW_ScreenModeExists()` w `amiga_video.c`: gdy nie ma trybu
+  RTG dla rozmiaru z preferencji, gra bierze 640×480 i pisze w logu
+  `AmiWargus: no RTG screen mode 960x540, the game uses 640x480`. Sprawdzone w WinUAE (gra w 640×480, ok. 30 kl./s).
+- Próba dopisania 960×540 dla karty „UAE” w `Devs:Picasso96Settings` (prywatna kopia dysku systemowego WinUAE,
+  dwa układy wpisu) nie dała trybu. Na polecenie użytkownika zarzucona, konfiguracja WinUAE przywrócona, kopia
+  usunięta. 960×540 w WinUAE wymagałoby trybu dodanego w P96Prefs albo w systemie Windows.
+
+### Wydanie 0.73 (29.11.2026, zgoda użytkownika)
+
+Zawiera: zgłoszenie 28 (zwycięstwo z zapisu z okna zwycięstwa, odratowanie zapisów z 0.71), łatkę 0027 (paleta
+mapy w każdej grze), łatkę 0028 (brak trybu RTG → 640×480). Historia wydań także po niemiecku
+(`AmiWargus_release_de.txt`, dla okna WARP HUB).
+
 ## Decyzje
 
 | Data | Decyzja | Kto |

@@ -1,0 +1,46 @@
+AMIWARGUS (Amiga) - Versionsgeschichte
+======================================
+
+Fehler melden: im Spiel die Taste Help - das Bild des Spiels und deine
+Beschreibung gehen an den Spielserver (Version und Amiga werden
+mitgeschickt). Auch ueber github.com/cizar-szymon/Amiga_Game_AmiWargus
+(Issues): Version angeben (Hauptmenue oder in der Shell: Version AmiWargus)
+und beschreiben, was passiert ist.
+
+
+0.73 (29.11.2026)
+-----------------
+
+- Ein im Siegesfenster gespeichertes Spiel (Knopf Spiel speichern) endet
+  nach dem Laden mit dem Siegesfenster, und die Kampagne geht zur naechsten
+  Mission weiter. Das gilt auch fuer solche Spielstaende aus Version 0.71.
+- Die Karte hat in jedem Spiel die Farben ihres Gelaendes, auch nach den
+  Menues, der Einsatzbesprechung und dem Laden eines Spielstands.
+- Hat die Grafikkarte keinen Bildschirmmodus fuer die im Menue Video
+  gewaehlte Groesse, startet das Spiel in 640x480 und schreibt das ins
+  Protokoll (RAM:amiw-out.txt).
+
+
+0.71 (28.11.2026)
+-----------------
+
+- Fehlermeldung aus dem Spiel: Taste Help. Das Bild des Spiels und deine
+  Beschreibung gehen an den Spielserver; auf der Festplatte der Amiga
+  bleibt nichts.
+- Speichern und Laden funktionieren auch bei grossen Spielstaenden.
+- Das Kampagnenmenue zeigt die Kampagnen der Erweiterung Beyond the Dark
+  Portal nur, wenn die Erweiterung installiert ist.
+- Die Versionsnummer im Hauptmenue.
+- Schnelleres Zeichnen der Karte nach einem Sprung der Ansicht (Minikarte).
+
+
+0.70 (28.11.2026)
+-----------------
+
+Erste Version.
+- Kampagnen und Gefechte gegen den Computer, Menues auf Englisch oder
+  Polnisch.
+- Bildschirm 640x480, 800x600 oder 960x540 (Menue Video), 8-Bit-Bild mit
+  der Palette des Originals; die Karte scrollt im Speicher der Grafikkarte.
+- Ton ueber Paula, Musik aus Dateien, die auf einem PC vorbereitet werden.
+- Spieltempo von 15 bis 75 (Standard 25), auch mit den Tasten + und -.

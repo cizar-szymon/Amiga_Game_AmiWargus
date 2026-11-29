@@ -140,6 +140,37 @@ def cut(rel, text, first, last, more=0):
     return text[:a] + text[b:]
 
 
+# Bug report 28: saves made in the victory window by 0.71 and older (and by upstream Wargus) hold the victory
+# trigger as removed. SetActiveTriggers is the last line of every saved game, after the units: a trigger saved
+# as removed is kept when its action calls ActionVictory (the name is a constant in the dumped function) and its
+# condition holds now, so the loaded mission ends with the victory window as it should have. Any other removed
+# trigger, and a victory trigger whose condition does not hold, is removed as before.
+VICTORY_RESCUE = '''-- AmiWargus: a saved victory that had lost its trigger (bug report 28)
+local amiwSetActiveTriggers = SetActiveTriggers
+function SetActiveTriggers(...)
+  local n = select("#", ...)
+  local active = {...}
+  local t = _triggers_
+  if t ~= nil then
+    for j = 1, n do
+      local cond, action = t[2 * j - 1], t[2 * j]
+      if not active[j] and type(cond) == "function" and type(action) == "table" and type(action[1]) == "function" then
+        local okDump, code = pcall(string.dump, action[1])
+        if okDump and string.find(code, "ActionVictory", 1, true) then
+          local okCond, holds = pcall(cond)
+          if okCond and holds then
+            print("AmiWargus: saved victory trigger " .. j .. " kept (condition holds)")
+            active[j] = true
+          end
+        end
+      end
+    end
+  end
+  return amiwSetActiveTriggers(unpack(active, 1, n))
+end
+
+'''
+
 # Settings that switch off the incremental drawing of the Amiga version and slow the game 4 to 9
 # times and more (measured, docs/PORTING.md): other fog types than "fast", bilinear fog, split view.
 # Out of the Preferences menu; whatever the preferences file holds, the fast ones are set.
@@ -153,6 +184,28 @@ edit("stratagus.lua", [
     ('SetNewViewportMode(wc2.preferences.ViewportMode)\n', 'SetNewViewportMode(0) -- AmiWargus: one view only\n'),
     ('SetFogOfWarType(wc2.preferences.FogOfWarType)\nSetFogOfWarBilinear(wc2.preferences.FogOfWarBilinear)\n',
      'SetFogOfWarType("fast") -- AmiWargus: the only fog type the Amiga version draws fast\nSetFogOfWarBilinear(false)\n'),
+    # Bug report 28 (0.71): a game saved with "Save Game" in the "You are victorious!" window could never be won
+    # after loading. The window only opens there (run(false)) and the trigger action returned nil, so the engine
+    # removed the victory trigger before the player pressed Save; the save held SetActiveTriggers(false, ...),
+    # the loaded mission went on without an end and the campaign stayed at that mission. Returning true keeps
+    # the trigger; the game ends with OldActionVictory anyway. A loaded save then opens the window again in its
+    # first cycle. The game is paused while the window is open, so the trigger does not run again; if something
+    # unpaused it (the PC benchmark switch does), a second window is not opened (amiwVictoryOpen, cleared when
+    # the window ends the game and at the start of every game).
+    ('OldActionVictory = ActionVictory\nfunction ActionVictory()\n',
+     'OldActionVictory = ActionVictory\n'
+     '-- AmiWargus: one victory window at a time (bug report 28)\n'
+     'local amiwVictoryOpen = false\n'
+     'local amiwEngineVictory = ActionVictory\n'
+     'OldActionVictory = function() amiwVictoryOpen = false; amiwEngineVictory() end\n'
+     'InitFuncs:add(function() amiwVictoryOpen = false end)\n'
+     'function ActionVictory()\n'
+     '  if amiwVictoryOpen then return true end\n'
+     '  amiwVictoryOpen = true\n'),
+    ('        confirm:stop()\n        OldActionVictory()\n    end)\n  SetGamePaused(true)\n  confirm:run(false)\nend\n\nfunction SinglePlayerTriggers()',
+     '        confirm:stop()\n        OldActionVictory()\n    end)\n  SetGamePaused(true)\n  confirm:run(false)\n'
+     '  return true -- AmiWargus: the victory trigger stays until the game ends (a save from this window wins again)\n'
+     'end\n\n' + VICTORY_RESCUE + 'function SinglePlayerTriggers()'),
 ])
 
 edit("menus/help.lua", [

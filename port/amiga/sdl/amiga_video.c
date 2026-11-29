@@ -324,6 +324,22 @@ static ULONG AMI_FindMode(int w, int h, int *depth)
     return INVALID_ID;
 }
 
+/* Is there an RTG screen mode of this size (8 to 32 bits)? Asked by the game before it sets the size
+   (script_ui.cpp, SetVideoResolution, patch 0028): without the mode the game used to end right after the
+   scripts were loaded, with no word (960x540 in WinUAE, 29.11.2026). 1 also when it cannot be asked
+   (no Picasso96API.library): the error then comes with the screen, as before. */
+int AMIW_ScreenModeExists(int w, int h)
+{
+    int depth = 0;
+    if (!P96Base) {
+        P96Base = OpenLibrary((CONST_STRPTR)"Picasso96API.library", 2);
+    }
+    if (!P96Base) {
+        return 1;
+    }
+    return AMI_FindMode(w, h, &depth) != INVALID_ID;
+}
+
 static int AMI_OpenDisplay(SDL_Window *window)
 {
     int depth = 0;

@@ -51,10 +51,10 @@ short_lists "$R/$G/data"
 cp "$D/data_ReadMe.txt" "$R/$G/data/ReadMe.txt"
 
 # ALL texts in one drawer doc (the user's rule for every port, 3.11.2026)
-cp "$D/Install.txt" "$D/$G.txt" "$D/${G}_en.txt" "$D/${G}_release.txt" "$D/${G}_release_en.txt" "$R/$G/doc/"
+cp "$D/Install.txt" "$D/$G.txt" "$D/${G}_en.txt" "$D/${G}_release.txt" "$D/${G}_release_en.txt" "$D/${G}_release_de.txt" "$R/$G/doc/"
 cp upstream/stratagus/COPYING "$R/$G/doc/COPYING"	# GPL-2.0, goes with the program
-python tools/make_doc_icon.py "$R/$G/doc.info" --frame tools/release/icon/drawer.png --crop 0 0 46 40 --transparent --drawer --window 430 230 --pos 230 12 >/dev/null 2>&1
-for t in Install.txt:doc_i:72:10 $G.txt:doc_pl:72:80 ${G}_en.txt:doc_en:282:80 ${G}_release.txt:doc_pl:72:150 ${G}_release_en.txt:doc_en:282:150; do
+python tools/make_doc_icon.py "$R/$G/doc.info" --frame tools/release/icon/drawer.png --crop 0 0 46 40 --transparent --drawer --window 430 300 --pos 230 12 >/dev/null 2>&1
+for t in Install.txt:doc_i:72:10 $G.txt:doc_pl:72:80 ${G}_en.txt:doc_en:282:80 ${G}_release.txt:doc_pl:72:150 ${G}_release_en.txt:doc_en:282:150 ${G}_release_de.txt:doc_en:177:220; do
 	IFS=: read -r f pic x y <<EOT
 $t
 EOT

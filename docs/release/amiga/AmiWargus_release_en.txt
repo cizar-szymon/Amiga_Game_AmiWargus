@@ -7,6 +7,19 @@ github.com/cizar-szymon/Amiga_Game_AmiWargus (Issues): give the version (main
 menu or in a Shell: Version AmiWargus) and what happened.
 
 
+0.73 (29.11.2026)
+-----------------
+
+- A game saved in the victory window (Save Game button) ends the mission
+  with the victory window after loading, and the campaign goes on to the
+  next mission. This also holds for such saves made with 0.71.
+- The map has the colours of its terrain in every game, also after the
+  menus, the briefing and loading a saved game.
+- When the graphics card has no screen mode for the size chosen in the
+  Video menu, the game starts in 640x480 and says so in the log
+  (RAM:amiw-out.txt).
+
+
 0.71 (28.11.2026)
 -----------------
 

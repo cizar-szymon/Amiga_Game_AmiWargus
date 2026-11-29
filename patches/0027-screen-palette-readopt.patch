@@ -1,0 +1,36 @@
+AmiWargus, 8-bit screen: the map takes the palette of its tiles again after a menu picture
+
+The tileset graphic stays loaded from game to game (CGraphic cache); the screen adopted its palette
+only once per tileset surface, so a later game on the same tileset kept the palette of the last
+briefing / menu / loading picture and the trees and the ground went to its nearest colours (blue
+trees, bug report of 29.11.2026). Now the palette is adopted again whenever the screen palette
+changed since the last adoption.
+
+--- a/src/map/map_draw.cpp
++++ b/src/map/map_draw.cpp
+@@ -493,11 +493,24 @@
+ #ifdef AMIWARGUS
+ 	{
+ 		// AmiWargus, 8-bit screen: the screen takes the palette of the map tiles, once for each tileset
++		// and again whenever the screen palette changed since (bug report of 29.11.2026, trees blue in
++		// one game and green in the next): the tileset graphic stays loaded from game to game (the cache
++		// of CGraphic::New), while the menus, the briefing and the loading screen in between give the
++		// screen the palette of their background picture. With "once for each tileset" only the first
++		// game after the start of the program had the colours of the tiles; a later game on the same
++		// tileset kept the palette of the last picture and the map went to its nearest colours.
+ 		static const SDL_Surface *amiwAdopted = nullptr;
++		static const SDL_Palette *amiwAdoptedPal = nullptr;
++		static Uint32 amiwAdoptedVersion = 0;
+ 		const SDL_Surface *tiles = Map.TileGraphic ? Map.TileGraphic->getSurface() : nullptr;
+-		if (tiles && tiles != amiwAdopted && TheScreen->format->BytesPerPixel == 1 && tiles->format->palette) {
++		const SDL_Palette *screenPal = TheScreen->format->palette;
++		if (tiles && TheScreen->format->BytesPerPixel == 1 && tiles->format->palette && screenPal
++			&& (tiles != amiwAdopted || screenPal != amiwAdoptedPal || screenPal->version != amiwAdoptedVersion)) {
++			fprintf(stdout, "AmiWargus: screen palette from the map tiles%s\n", tiles == amiwAdopted ? " (again)" : "");
+ 			AmiwAdoptScreenPalette(tiles->format->palette);
+ 			amiwAdopted = tiles;
++			amiwAdoptedPal = screenPal;
++			amiwAdoptedVersion = screenPal->version;
+ 		}
+ 	}
+ #endif

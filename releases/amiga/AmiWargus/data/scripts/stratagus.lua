@@ -342,7 +342,14 @@ function ActionDefeat()
 end
 
 OldActionVictory = ActionVictory
+-- AmiWargus: one victory window at a time (bug report 28)
+local amiwVictoryOpen = false
+local amiwEngineVictory = ActionVictory
+OldActionVictory = function() amiwVictoryOpen = false; amiwEngineVictory() end
+InitFuncs:add(function() amiwVictoryOpen = false end)
 function ActionVictory()
+  if amiwVictoryOpen then return true end
+  amiwVictoryOpen = true
 	FastForwardCycle = 0
 	local confirm = WarGameMenu(panel(4))
 
@@ -364,6 +371,31 @@ function ActionVictory()
     end)
   SetGamePaused(true)
   confirm:run(false)
+  return true -- AmiWargus: the victory trigger stays until the game ends (a save from this window wins again)
+end
+
+-- AmiWargus: a saved victory that had lost its trigger (bug report 28)
+local amiwSetActiveTriggers = SetActiveTriggers
+function SetActiveTriggers(...)
+  local n = select("#", ...)
+  local active = {...}
+  local t = _triggers_
+  if t ~= nil then
+    for j = 1, n do
+      local cond, action = t[2 * j - 1], t[2 * j]
+      if not active[j] and type(cond) == "function" and type(action) == "table" and type(action[1]) == "function" then
+        local okDump, code = pcall(string.dump, action[1])
+        if okDump and string.find(code, "ActionVictory", 1, true) then
+          local okCond, holds = pcall(cond)
+          if okCond and holds then
+            print("AmiWargus: saved victory trigger " .. j .. " kept (condition holds)")
+            active[j] = true
+          end
+        end
+      end
+    end
+  end
+  return amiwSetActiveTriggers(unpack(active, 1, n))
 end
 
 function SinglePlayerTriggers()

@@ -1,0 +1,34 @@
+AmiWargus: a screen size without an RTG mode falls back to 640x480
+
+The size comes from the preferences (menu Video: 640x480, 800x600, 960x540). Without a matching RTG
+screen mode (960x540 in WinUAE) the program ended right after the scripts were loaded, with no word.
+Now it says so in the log and uses 640x480.
+
+--- a/src/ui/script_ui.cpp
++++ b/src/ui/script_ui.cpp
+@@ -239,6 +239,9 @@
+ **
+ ** <div class="example"><code><strong>SetVideoResolution</strong>(640,480)</code></div>
+ */
++#ifdef AMIWARGUS
++extern "C" int AMIW_ScreenModeExists(int w, int h); // port/amiga/sdl/amiga_video.c
++#endif
+ static int CclSetVideoResolution(lua_State *l)
+ {
+ 	LuaCheckArgs(l, 2);
+@@ -247,6 +250,15 @@
+ 		if (!Video.Width || !Video.Height) {
+ 			Video.Width = LuaToNumber(l, 1);
+ 			Video.Height = LuaToNumber(l, 2);
++#ifdef AMIWARGUS
++			// AmiWargus: a size from the preferences without an RTG screen mode (960x540 in WinUAE): 640x480
++			// instead of a silent end of the program right after the scripts
++			if ((Video.Width != 640 || Video.Height != 480) && !AMIW_ScreenModeExists(Video.Width, Video.Height)) {
++				fprintf(stdout, "AmiWargus: no RTG screen mode %dx%d, the game uses 640x480\n", Video.Width, Video.Height);
++				Video.Width = 640;
++				Video.Height = 480;
++			}
++#endif
+ 		}
+ 	}
+ 	return 0;
